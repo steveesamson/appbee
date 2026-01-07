@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Server as HTTPServer } from "http";
 import type { Application, RequestHandler, Request as ExpressRequest, Response, NextFunction } from "express";
 import type { ScheduledTask } from "node-cron";
-export type { RequestHandler, Application, Response, NextFunction };
 import * as useFetch from "../tools/use-fetch.js";
-import { Socket, Server } from "socket.io";
+import type { Socket, Server } from "socket.io";
 import type { PolicyMap } from "../utils/configure-policies.js";
 import type { Base } from '../utils/valibot/schema.js';
+export type { RequestHandler, Application, Response, NextFunction, Socket, Server, HTTPServer };
 
 export type HTTP_METHODS = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'head' | 'options';
 export type ConfigKeys = 'application' | 'bus' | 'ldap' | 'policy' | 'security' | 'smtp' | 'store' | 'view';
@@ -18,7 +19,8 @@ export type RequestAware<T = any> = {
     context: T;
 }
 
-type GetCtx<Q = any> = {
+//local
+export type GetCtx<Q = any> = {
     __client_time?: string;
     query: Q;
     params: Params;
@@ -301,6 +303,7 @@ export type AppConfig = {
     mountRestOn?: string;
     uploadDir?: string;
     templateDir?: string;
+    allowedOrigins?:string[];
 }
 
 export type ViewConfig = {
@@ -396,15 +399,15 @@ export type CronMaster = {
 // export type UseMailer = (smtpConfig: SMTPConfig) => SendMail;
 
 
-export type MailOptions = import('nodemailer/lib/mailer/index.js').Mail.Options & {
-    text?: string;
-    template?: string;
-    from?: string;
-    html?: string;
-    to: string;
-    subject: string;
-    data?: Params;
-}
+// export type MailOptions = import('nodemailer/lib/mailer/index.js').Mail.Options & {
+//     text?: string;
+//     template?: string;
+//     from?: string;
+//     html?: string;
+//     to: string;
+//     subject: string;
+//     data?: Params;
+// }
 
 export type EventHandler = (data: Params) => void;
 export type EventBusOptions = {
@@ -434,7 +437,7 @@ export type BeeQConfig = {
 
 export type JobEvent = 'completed' | 'failed';
 export type JobEventData = {
-    completed: { jobId: string; returnvalue?: Params; };
+    completed: { jobId: string; returnvalue?: any; };
     failed: { jobId: string; failedReason: string; };
 }
 export type JobEventHandler = (data: JobEventData[JobEvent]) => void;
@@ -559,7 +562,7 @@ export type WorkerState = {
         SECRET: string;
     },
     model: Models;
-    sendMail: (options: MailOptions) => Promise<import('nodemailer/lib/smtp-transport/index.js').SMTPTransport.SentMessageInfo>;
+    // sendMail: (options: MailOptions) => Promise<import('nodemailer/lib/smtp-transport/index.js').SMTPTransport.SentMessageInfo>;
     useBus: () => EventBusType;
     useQueue: (queueName: string) => BeeQueueType;
     useWorker: (queueName: string) => BeeQueueType;
@@ -585,7 +588,7 @@ export type AppState = {
         STATIC_DIR: string;
     },
     model: Models;
-    sendMail: (options: MailOptions) => Promise<import('nodemailer/lib/smtp-transport/index.js').SMTPTransport.SentMessageInfo>;
+    // sendMail: (options: MailOptions) => Promise<import('nodemailer/lib/smtp-transport/index.js').SMTPTransport.SentMessageInfo>;
     useBus: () => EventBusType;
     useQueue?: (queueName: string) => BeeQueueType;
     useWorker?: (queueName: string) => BeeQueueType;

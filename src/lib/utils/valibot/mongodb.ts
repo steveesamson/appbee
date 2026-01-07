@@ -7,14 +7,14 @@ import type {
 import { _addIssue } from 'valibot';
 import { importSync } from '../import-sync.js';
 
-let _ObjectId: import('mongodb').ObjectId | undefined = undefined;
+let _ObjectId: typeof import('mongodb').ObjectId | undefined = undefined;
 const isObjectId = function () {
     if (!_ObjectId) {
         const { ObjectId } = importSync('mongodb')
         _ObjectId = ObjectId;
     }
     return function (input: unknown) {
-        const res = { isOk: false, value: undefined };
+        const res: { isOk: boolean; value?: unknown } = { isOk: false, value: undefined };
         if (typeof input !== "string") {
             return res;
         }
@@ -23,9 +23,9 @@ const isObjectId = function () {
             return res;
         }
 
-        const isOk = _ObjectId.isValid(input);
-        res.isOk = isOk;
-        if (isOk) {
+        const isOk = _ObjectId?.isValid(input);
+        res.isOk = !!isOk;
+        if (isOk && _ObjectId) {
             res.value = new _ObjectId(input);
         }
         return res;
@@ -112,7 +112,7 @@ export function objectId(
             const { isOk, value } = isValid(dataset.value)
             if (isOk) {
                 dataset.value = value
-                // @ts-expect-error
+                // @ts-expect-error unknown
                 dataset.typed = true;
             } else {
                 _addIssue(this, 'objectId', dataset, config);
@@ -121,8 +121,8 @@ export function objectId(
             // } else {
             //     _addIssue(this, 'objectId', dataset, config);
             // }
-            // @ts-expect-error
+            // @ts-expect-error unknown
             return dataset as OutputDataset<ObjectId, ObjectIdIssue>;
         },
-    };
+    } as ObjectIdSchema<ErrorMessage<ObjectIdIssue> | undefined>;
 }

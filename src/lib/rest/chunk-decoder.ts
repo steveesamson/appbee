@@ -22,14 +22,14 @@ const useChunkDecoder = (req: Request, res: Response, next: NextFunction, { isJs
                 return next();
 
             } else if (isUrlEncoded) {
-                const body = qs.decode(chunk);
-                req.body = body;
+                const data = qs.decode(chunk);
+                req.body = {data};
                 return next();
             }
 
             console.log("No content type was specified for this request, passing body down as raw.");
 
-            req.body = chunk;
+            req.body = {data:chunk};
             next();
 
         } catch (e) {

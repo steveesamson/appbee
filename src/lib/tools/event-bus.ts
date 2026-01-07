@@ -1,7 +1,6 @@
 import type { Params, EventBusType, EventHandler, EventBusOptions } from "$lib/common/types.js";
 import { appState } from "$lib/tools/app-state.js";
 import { BusMessenger } from "./bus-messenger.js";
-// import type { RedisClientType } from "redis";
 
 
 class DevBus implements EventBusType {
@@ -61,7 +60,6 @@ class DevBus implements EventBusType {
 }
 
 class ProdBus implements EventBusType {
-	// private static instance: ProdBus;
 
 	private bm: BusMessenger;
 	private subscriber: import('redis').RedisClientType;
@@ -78,27 +76,25 @@ class ProdBus implements EventBusType {
 	}
 
 	on(eventName: string, fn: EventHandler) {
-		this.subscriber?.on("message", (channel: string, message: string) => {
+		const listener = (message: string, channel: string) => {
 			console.log("Receiving on channel: ", channel);
 			if (channel === eventName) {
 				fn(this.bm.toObject(message));
-			};
-		});
-		this.subscriber.subscribe(eventName);
+			}
+		};
+		this.subscriber.subscribe(eventName, listener);
 		return () => {
-			this.subscriber.unsubscribe();
+			this.subscriber.unsubscribe(eventName);
 		};
 	}
 	once(eventName: string, fn: EventHandler) {
-		const onceWrapper = (channel: string, message: string) => {
+		const onceWrapper = (message: string, channel: string) => {
 			if (channel === eventName) {
 				fn(this.bm.toObject(message));
-				this.subscriber.unsubscribe();
+				this.subscriber.unsubscribe(eventName);
 			}
-
 		};
-		this.subscriber.on("message", onceWrapper);
-		this.subscriber.subscribe(eventName);
+		this.subscriber.subscribe(eventName, onceWrapper);
 	}
 	emit(eventName: string, args: Params) {
 		this.publisher.publish(eventName, this.bm.toString(args));

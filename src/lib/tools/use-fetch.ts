@@ -69,12 +69,14 @@ const transport = async <T>(path: string, method: (HTTP_METHODS | 'upload'), par
 export const get = async <T>(path: string, params?: Params): Promise<Result<T>> => {
 	return await transport<T>(path, 'get', params);
 };
-export const post = async <T>(path: string, params?: Params): Promise<Result<T>> => {
-	return transport<T>(path, 'post', params);
+export const post = async <T>(path: string, data?: Params): Promise<Result<T>> => {
+	const payload = (!!data && 'testRawBody' in data)? data : { data };
+	return transport<T>(path, 'post', payload);
 };
 
-export const put = async <T>(path: string, params?: Params): Promise<Result<T>> => {
-	return transport<T>(path, 'put', params);
+export const put = async <T>(path: string, data?: Params): Promise<Result<T>> => {
+	const payload = (!!data && 'testRawBody' in data)? data : { data };
+	return transport<T>(path, 'put', payload);
 };
 export const destroy = async <T>(path: string, params?: Params): Promise<Result<T>> => {
 	return transport<T>(path, 'delete', params);

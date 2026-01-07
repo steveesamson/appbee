@@ -1,11 +1,11 @@
 import fs from "fs";
 import { join } from "path";
 import nodemailer from "nodemailer";
-import type Mail from "nodemailer/lib/mailer/index.js";
 import { appState } from "./app-state.js";
-import stud from "stud";
-import type { SendMail, MailOptions, SMTPConfig } from "../common/types.js";
-import type SMTPTransport from "nodemailer/lib/smtp-transport/index.js";
+import * as stud from "stud";
+import type { Mail, SMTPTransport, MailOptions, SMTPConfig } from "../common/types.js";
+// import type Mail from "nodemailer/lib/mailer/index.js";
+// import type SMTPTransport from "nodemailer/lib/smtp-transport/index.js";
 
 const mailConfig: SMTPTransport.MailOptions = {};
 

@@ -1,5 +1,5 @@
 import type { Params, BeeQueueType, RedisStoreConfig, JobEvent, JobEventHandler } from "$lib/common/types.js";
-import { Job, Queue, Worker, QueueEvents } from "bullmq";
+import { Job, Queue, Worker, QueueEvents, type QueueOptions } from "bullmq";
 
 
 type RedisConnection = {
@@ -12,6 +12,7 @@ class BullQueue implements BeeQueueType {
 	worker: Worker | undefined = undefined;
 	queueEvents: QueueEvents | undefined = undefined;
 	options: RedisConnection | undefined = undefined;
+	// options: QueueOptions | undefined = undefined;
 	queueName: string;
 	kind: "worker" | "queue";
 	isWorker: boolean = false;
@@ -29,6 +30,7 @@ class BullQueue implements BeeQueueType {
 		// }
 		// this.queue = new BeeQueue(queueName, options);
 
+
 		if (!isWorker) {
 			this.queue = new Queue(queueName, this.options);
 			console.log(`Created ${this.kind} for ${queueName}.`);
@@ -36,20 +38,22 @@ class BullQueue implements BeeQueueType {
 		this.queueEvents = new QueueEvents(this.queueName, this.options);
 	}
 
-	async addJob(jobSpec: Params, tag?: string) {
-		if (this.isWorker) {
+	async addJob<T = Params>(jobSpec: T, tag?: string) {
+		if (this.isWorker || !this.queue) {
 			throw new Error('You cannot add jobs to a worker, create a queue via "useQueue"');
 		}
 		const jobTag = tag || this.queueName;
-		return this.queue!.add(jobTag, jobSpec);
+		return this.queue.add(jobTag, jobSpec, { removeOnComplete: { count: 0 }, removeOnFail: { count: 5000 } });
 	}
 
-	processJob(processor: (job: Job) => Promise<any>) {
+	processJob<T = any>(processor: (job: Job<T>, token?: unknown, signal?: AbortSignal) => Promise<(void | unknown)>) {
 		if (!this.isWorker) {
 			throw new Error('You cannot process jobs on a non-worker, create a worker via "useWorker"');
 		}
 		this.worker = new Worker(this.queueName, processor, this.options);
-
+		this.worker.on('error', (err: Error) => {
+			console.error({ queue: this.queueName, error: err.message });
+		});
 	}
 
 	on(event: JobEvent, handler: JobEventHandler) {

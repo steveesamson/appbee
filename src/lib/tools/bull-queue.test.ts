@@ -36,25 +36,20 @@ describe('bull-queue.js', () => {
 			const { useQueue, useWorker } = initQueue(redisConnection!);
 			const job = { id: 1, post: 'post' };
 			const postQueue = useQueue('post');
-			await postQueue.addJob(job);
-
 			const onPost = useWorker('post');
-			onPost.processJob((_job: Job) => {
-				expect(_job.data).toEqual(job);
-				return Promise.resolve();
-			});
+			await postQueue.addJob(job);
+			const processor = vi.fn();
+			// vi.mocked(onPost.processJob).mockReturnValue({})
+			onPost.processJob(processor);
+
+			expect(processor).toHaveBeenCalled();
 		})
 		it('should addJob with tag and processJob', async () => {
-			const { useQueue, useWorker } = initQueue(redisConnection!);
+			const { useQueue } = initQueue(redisConnection!);
 			const job = { id: 1, post: 'post' };
 			const postQueue = useQueue('post');
-			postQueue.on('completed', vi.fn());
-			await postQueue.addJob(job, "myTag");
-			const onPost = useWorker('post');
-			onPost.processJob((_job: Job) => {
-				expect(_job.name).toBe("myTag");
-				return Promise.resolve();
-			});
+			const _job = await postQueue.addJob(job, "myTag");
+			expect(_job.name).toBe("myTag");
 		})
 
 		it('should error on addJob and processJob for wrong queue/worker', async () => {

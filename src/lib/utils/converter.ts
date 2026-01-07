@@ -52,7 +52,11 @@ export const createConverter = (options: Params, toObjectId?: ToObjectId) => {
             }
         },
         objectId(key: string, val: any) {
-            options[key] = toObjectId!(val);
+            if (Array.isArray(val)) {
+                options[key] = val.map(i => toObjectId!(i));
+            } else {
+                options[key] = toObjectId!(val);
+            }
         },
         timestamp(key: string, val: any) {
             toDateTime(key, val);

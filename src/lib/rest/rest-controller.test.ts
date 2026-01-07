@@ -278,7 +278,7 @@ describe("rest-controller.js", async () => {
 				headers: {
 					'content-type': 'multipart/form-data'
 				},
-				mode: 'cors'
+				// mode: 'cors'
 			});
 			const res = await response.json();
 			expect(res.error).toBeDefined();
@@ -389,7 +389,7 @@ describe("rest-controller.js", async () => {
 		});
 
 		it("expects post '/users' to return 'create' response ", async () => {
-			const res = await Transport.sync<User>("/users", 'post', { username: 'omoo', email: "some@some.com", password: 'secret', phone: '0803566221144' });
+			const res = await Transport.sync<User>("/users", 'post', {data:{ username: 'omoo', email: "some@some.com", password: 'secret', phone: '0803566221144' }});
 			expect(res.status).toBe(StatusCodes.OK);
 			expect(res.error).toBeUndefined();
 			inserteID = res.data.id;
@@ -447,8 +447,6 @@ describe("rest-controller.js", async () => {
 
 			const rt = Route('fakeModel', '/fakemodel');
 			expect(rt).toBeDefined();
-
-
 		})
 	})
 

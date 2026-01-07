@@ -111,11 +111,14 @@ describe("data-source.js", () => {
 			const { MongoClient } = await import('mongodb');
 			const { default: knex } = await import('knex');
 			const { createClient } = await import('redis');
-			vi.mocked(MongoClient).mockReturnValue({
-				connect: async () => {
-					throw new Error('Unable to connect');
-				}
-			});
+
+
+			// vi.mocked(MongoClient).mockReturnValue({
+			// 	connect: async () => {
+			// 		throw new Error('Unable to connect');
+			// 	}
+			// });
+			vi.mocked(MongoClient.prototype.connect).mockImplementation(async () => { throw new Error('Unable to connect') });
 			vi.mocked(knex).mockImplementation(() => {
 				throw new Error('Unable to connect');
 			});

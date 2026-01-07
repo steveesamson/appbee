@@ -50,7 +50,7 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			const { cursor } = prepWhere(this, expectedOptions);
 
 			const finalize = getMongoFinalizer(this);
-			return raa(finalize({ query, relaxExclude, beeSkipCount, includeMap }, cursor)) as FindData<T>;
+			return raa(finalize({ query: query as Params, relaxExclude, beeSkipCount, includeMap }, cursor)) as FindData<T>;
 		},
 		async create<T = Params>(options: CreateOptions): Promise<CreateData<T>> {
 			const extractOptions = validOptionsExtractor(this);

@@ -38,7 +38,9 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 			}
 			if (handler && handler.length) {
 				validators.push(...handler);
-			} else {
+			} 
+			
+			if(sanitizeRead) {
 				validators.push(handleGet(getModel!));
 			}
 			route[`get ${path}`] = [...validators];
@@ -80,10 +82,14 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 			path = normalizePath(path, mountPoint);
 			const validators: RestRequestHandler[] = [];
 
+			if (updateSchema) {
+				validators.push(validateSchema(updateSchema!));
+			}
 			if (handler.length) {
 				validators.push(...handler);
-			} else if (updateSchema) {
-				validators.push(validateSchema(updateSchema!));
+			} 
+			
+			if (updateSchema) {
 				validators.push(handleUpdate(getModel!));
 			}
 
@@ -94,10 +100,13 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 			path = normalizePath(path, mountPoint);
 			const validators: RestRequestHandler[] = [];
 
+			if (deleteSchema) {
+				validators.push(validateSchema(deleteSchema!));
+			}
 			if (handler.length) {
 				validators.push(...handler);
-			} else if (deleteSchema) {
-				validators.push(validateSchema(deleteSchema!));
+			} 
+			if (deleteSchema) {
 				validators.push(handleDelete(getModel!));
 			}
 			route[`delete ${path}`] = [...validators];
@@ -107,10 +116,13 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 		patch(path: string, ...handler: RestRequestHandler[]) {
 			path = normalizePath(path, mountPoint);
 			const validators: RestRequestHandler[] = [];
+			if (updateSchema) {
+				validators.push(validateSchema(updateSchema!));
+			}
 			if (handler.length) {
 				validators.push(...handler);
-			} else if (updateSchema) {
-				validators.push(validateSchema(updateSchema!));
+			}  
+			if (updateSchema) {
 				validators.push(handleUpdate(getModel!));
 			}
 			route[`patch ${path}`] = [...validators];

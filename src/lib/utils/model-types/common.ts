@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import type { AppModel, CreateData, DeleteData, FindData, Model, Params, RequestAware, UpdateData, AfterData, PubData } from "$lib/common/types.js";
+import type { AppModel, CreateData, DeleteData, FindData, Model, Params, RequestAware, UpdateData, AfterData, PubData, DeleteOptions, FindOptions, CreateOptions, UpdateOptions } from "$lib/common/types.js";
 import capitalize from "lodash/capitalize.js";
 import { getBroadcastPayload, broadcast } from "./index.js";
+import type { Base } from "../valibot/schema.ts";
 
 export const commonModel = (modelName: string, preferredCollection?: string): Model => {
 	const instance = capitalize(modelName),
@@ -13,7 +14,7 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 		collection: _collection,
 		instanceName: instance,
 		dbSchema: "",
-		schema: {},
+		schema: {} as Base,
 		uniqueKeys: ["id"],
 		excludes: [],
 		includes: [],
@@ -55,17 +56,17 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 				console.log("PublishDestroy to %s", _modelName);
 			}
 		},
-		async find<T = any>(options: Params): Promise<FindData<T>> {
-			return { data: [], recordCount: 0 };
+		async find<T = any>(options: FindOptions<T>): Promise<FindData<T>> {
+			return { data: undefined, recordCount: 0 };
 		},
-		async create(options: Params): Promise<CreateData> {
+		async create<T = any>(options: CreateOptions): Promise<CreateData> {
 			return { data: {} };
 		},
-		async update(options: Params): Promise<UpdateData> {
+		async update<T = any>(options: UpdateOptions): Promise<UpdateData> {
 			return { data: {} };
 		},
-		async destroy(options: Params): Promise<DeleteData> {
-			return { data: {} };
+		async destroy<T = any>(options: DeleteOptions): Promise<DeleteData<T>> {
+			return { data: undefined };
 		},
 	};
 

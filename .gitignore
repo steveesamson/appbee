@@ -1,7 +1,5 @@
 test-results
 node_modules
-coverage
-backup
 
 # Output
 .output

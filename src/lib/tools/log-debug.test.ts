@@ -1,4 +1,4 @@
-import { expect, describe, it } from "vitest";
+import { expect, describe, it, vi } from "vitest";
 import logDebug from "./log-debug.js";
 
 describe('log-debug.js', () => {
@@ -9,10 +9,20 @@ describe('log-debug.js', () => {
         })
 
         it('should log out', async () => {
+            const ol = console.log;
+            const nl = vi.fn();
+            console.log = nl;
             logDebug(true)("Should log out");
+            expect(nl).toHaveBeenCalled();
+            console.log = ol;
         })
         it('should not log out', async () => {
-            logDebug(true)("Should not log out")
+            const ol = console.log;
+            const nl = vi.fn();
+            console.log = nl;
+            logDebug(false)("Should not log out")
+            expect(nl).not.toHaveBeenCalled();
+            console.log = ol;
         })
     })
 });

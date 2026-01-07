@@ -8,11 +8,30 @@ const interfaceSet = new Set<string>();
 
 const writeGlobals = (base: string) => async (list: string[]) => {
   const globalTemplate = `
-	import type { AppModel, DBAware } from "appbee";
+  export { };
+	import type { AppModel, DBAware, Server, Socket, HTTPServer, Context, Source, Params, MultiPartFile } from "appbee";
 	declare global {
-	  interface Models {
+    
+    namespace Express {
+        export interface Request {
+            context: Context;
+            files?: MultiPartFile[];
+            source?: Source;
+            io?: Socket;
+            _query: { sid: string };
+            currentUser?: Params;
+            aware: () => ({ io?: Socket; source?: Source; context: Context });
+        }
+        export interface Application {
+            io?: Server;
+            server?: HTTPServer;
+        }
+    }
+
+	  export interface Models {
 		${list.join("\n\t\t")}
 	  }
+    export interface Jobs { }
 	}
 	`;
   await fs.ensureDir(base);

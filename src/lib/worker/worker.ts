@@ -19,17 +19,17 @@ export const work = async (base: string, app: WorkerApp): Promise<void> => {
 export const createWorker = async (base: string, app: WorkerApp, extension?: Params): Promise<void> => {
 	await configureWorker(base, extension);
 	const { configuration, models: model } = components;
-	const { application, security, bus, smtp } = configuration;
+	const { application, security, bus/*, smtp*/ } = configuration;
 	const { useMultiTenant, uploadDir = "", templateDir = "", appName = "" } = application;
 
 	if (objectIsEmpty(bus)) {
 		throw Error("Sorry, am bailing; I cannot find working config for bus.");
 	}
 
-	if (!objectIsEmpty(smtp)) {
-		const { useMailer } = await import("../tools/mailer.js");
-		workerState({ sendMail: useMailer(smtp) });
-	}
+	// if (!objectIsEmpty(smtp)) {
+	// 	const { useMailer } = await import("../tools/mailer.js");
+	// 	workerState({ sendMail: useMailer(smtp) });
+	// }
 	workerState({
 		env: {
 			APP_NAME: appName,

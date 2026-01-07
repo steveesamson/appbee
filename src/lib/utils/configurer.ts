@@ -8,7 +8,7 @@ import loader, { isDev } from "./loader.js";
 import registerRealtimePolicies from "./register-realtime-policies.js";
 import dedupeArray from "./dedupe-array.js";
 import restRouter from "../rest/rest-router.js";
-import { realtimeSessionUser } from "../rest/middlewares/session-user.js";
+import { decodeToken } from "../rest/middlewares/session-user.js";
 import { configurePolicies, type PolicyMap } from "./configure-policies.js";
 import { useGlobals } from "./use-globals.js";
 
@@ -90,16 +90,18 @@ const configureRestRoutes = async (policiesMap: PolicyMap) => {
 
 const configureRealtimeRoutes = (app: Application) => {
 
-	app.io?.engine.use(realtimeSessionUser());
+	// app.io?.engine.use(realtimeSessionUser());
 
 	app.io?.sockets.on("connection", (socket: Socket) => {
 		socket.once("disconnect", () => {
 			socket.disconnect();
 		});
-
+		const authToken = socket.handshake.auth.token;
+		
 		["get", "post", "delete", "put", "patch", "options"].forEach((method: string) => {
 			socket.on(method, (req: IOSocketRequest, cb: (re: Params) => void) => {
-				const request: IORequest = {
+				decodeToken(authToken, req).then(() => {
+					const request: IORequest = {
 					req,
 					cb,
 					method,
@@ -108,6 +110,9 @@ const configureRealtimeRoutes = (app: Application) => {
 				};
 
 				realtimeRouter(request);
+
+				}).catch((e) => console.log('configurRealtimeRoutes::', e.message));
+				
 			});
 		});
 	});

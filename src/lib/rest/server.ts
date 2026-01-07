@@ -21,7 +21,7 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 
 	const { configuration, modules, models: model } = components;
 
-	const { view, application, security, bus, smtp } = configuration;
+	const { view, application, security, bus /*, smtp*/ } = configuration;
 	const { staticDir = "", viewDir = "", } = view;
 	const { useMultiTenant, port, host, mountRestOn, ioTransport: transports, uploadDir = "", templateDir = "", appName = "" } = application;
 	const { policies, middlewares, controllers } = modules;
@@ -36,10 +36,10 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 
 	resources.push({ name: "Core", value: "core", id: resources.length + 1 });
 
-	if (!objectIsEmpty(smtp)) {
-		const { useMailer } = await import('../tools/mailer.js');
-		appState({ sendMail: useMailer(smtp) });
-	}
+	// if (!objectIsEmpty(smtp)) {
+	// 	const { useMailer } = await import('../tools/mailer.js');
+	// 	appState({ sendMail: useMailer(smtp) });
+	// }
 
 	appState({
 		env: {
@@ -92,13 +92,13 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	app.set("trust proxy", true);
 
 	const { env: { PUBLIC_DIR, APP_PORT, APP_HOST = "127.0.0.1", MOUNT_PATH = "" } } = appState();
-	// const corsOptions = {
-	// 	origin: ['*']
-	// }
+	const corsOptions = application.allowedOrigins? {
+		origin: application.allowedOrigins
+	}: undefined
 	// 	cors(corsOptions),
 	app.use(
 		helmet(),
-		cors(),
+		cors(corsOptions),
 		express.static(PUBLIC_DIR!),
 		compression({ threshold: 0 }),
 		methodOverride(),
@@ -111,8 +111,8 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 		app.use(restRouter(), ...middlewares as RequestHandler[]);
 	}
 	const ioServerOptions = {
-		// cors: corsOptions,
-		transports
+		cors: corsOptions,
+		transports,
 	};
 	const httpServer = createHTTPServer(app);
 	const io = new Server(httpServer, ioServerOptions);

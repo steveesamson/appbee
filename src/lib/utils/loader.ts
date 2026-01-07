@@ -10,6 +10,8 @@ let ext = ".js";
 if (isDev) {
 	ext = ".ts";
 }
+
+console.log({ isDev, fileExtension: ext })
 const fetchTypeFiles = ofExtension(ext);
 
 const loader = (base: string) => {

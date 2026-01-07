@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cleanDataKey, commonModel, getUniqueKeyChecker, removeModelExcludes } from "./common.js";
 import { mockModules, clearMocks } from "@testapp/index.js";
-import type { AppModel, RequestAware } from "$lib/common/types.js";
+import type { AppModel, CreateOptions, DeleteOptions, RequestAware, UpdateOptions } from "$lib/common/types.js";
 
 describe('common.js', () => {
 	beforeAll(async () => {
@@ -18,17 +18,17 @@ describe('common.js', () => {
 			expect(commonModel).toBeTypeOf('function');
 		})
 
-		it('should return { data: [], recordCount: 0 } for find', async () => {
+		it('should return { data: undefined, recordCount: 0 } for find', async () => {
 			const model = commonModel('users', 'people') as AppModel;
 			expect(model).toBeDefined();
 			const find = await model.find({});
 			expect(find).toBeDefined();
-			expect(find).toEqual({ data: [], recordCount: 0 });
+			expect(find).toEqual({ data: undefined, recordCount: 0 });
 		})
 		it('should return { data: {} } for create', async () => {
 			const model = commonModel('users', 'people') as AppModel;
 			expect(model).toBeDefined();
-			const create = await model.create({});
+			const create = await model.create({} as CreateOptions);
 			expect(create).toBeDefined();
 			expect(create).toEqual({ data: {} });
 		})
@@ -36,17 +36,17 @@ describe('common.js', () => {
 		it('should return { data: {} } for update', async () => {
 			const model = commonModel('users', 'people') as AppModel;
 			expect(model).toBeDefined();
-			const update = await model.update({});
+			const update = await model.update({} as UpdateOptions);
 			expect(update).toBeDefined();
 			expect(update).toEqual({ data: {} });
 		})
 
-		it('should return { data: {} } for destroy', async () => {
+		it('should return { data: undefined } for destroy', async () => {
 			const model = commonModel('users', 'people') as AppModel;
 			expect(model).toBeDefined();
-			const destroy = await model.destroy({});
+			const destroy = await model.destroy({} as DeleteOptions);
 			expect(destroy).toBeDefined();
-			expect(destroy).toEqual({ data: {} });
+			expect(destroy).toEqual({ data: undefined });
 		})
 
 		it('should resolve publishCreate', async () => {
@@ -54,8 +54,8 @@ describe('common.js', () => {
 			expect(model).toBeDefined();
 			expect(model.publishCreate).toBeDefined();
 			expect(model.publishCreate).toBeTypeOf('function');
-			await model.publishCreate({ context: {}, io: {}, db: {} } as RequestAware, {});
-			await model.publishCreate({ context: {}, io: {}, db: {} } as RequestAware, [{}]);
+			await model.publishCreate({ context: {}, io: {}, db: {} } as unknown as RequestAware, {});
+			await model.publishCreate({ context: {}, io: {}, db: {} } as unknown as RequestAware, [{}]);
 		})
 
 		it('should resolve publishUpdate', async () => {
@@ -63,8 +63,8 @@ describe('common.js', () => {
 			expect(model).toBeDefined();
 			expect(model.publishUpdate).toBeDefined();
 			expect(model.publishUpdate).toBeTypeOf('function');
-			await model.publishUpdate({ context: {}, io: {}, db: {} } as RequestAware, {});
-			await model.publishUpdate({ context: {}, io: {}, db: {} } as RequestAware, [{}]);
+			await model.publishUpdate({ context: {}, io: {}, db: {} } as unknown as RequestAware, {});
+			await model.publishUpdate({ context: {}, io: {}, db: {} } as unknown as RequestAware, [{}]);
 		})
 
 		it('should resolve publishDestroy', async () => {
@@ -72,8 +72,8 @@ describe('common.js', () => {
 			expect(model).toBeDefined();
 			expect(model.publishDestroy).toBeDefined();
 			expect(model.publishDestroy).toBeTypeOf('function');
-			model.publishDestroy({ context: {}, io: {}, db: {} } as RequestAware, {});
-			model.publishDestroy({ context: {}, io: {}, db: {} } as RequestAware, [{}]);
+			model.publishDestroy({ context: {}, io: {}, db: {} } as unknown as RequestAware, {});
+			model.publishDestroy({ context: {}, io: {}, db: {} } as unknown as RequestAware, [{}]);
 		})
 	})
 

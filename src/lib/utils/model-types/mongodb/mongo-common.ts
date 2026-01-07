@@ -3,6 +3,8 @@
 import clone from "lodash/clone.js";
 import type { AppModel, FindOptions, Params, DbFinalizer, FindData } from "$lib/common/types.js";
 import { cleanDataKey, getUniqueKeyChecker, removeModelExcludes } from "../common.js";
+// import { createConverter } from "$lib/utils/converter.ts";
+// import { ObjectId } from "mongodb";
 
 export const toProjection = (list: string[] = []) => {
 
@@ -98,13 +100,15 @@ export const getMongoParams = (opts: Params) => {
 export const validOptionsExtractor = (context: AppModel) => (opts: Params = {}) => {
 	const optsCopy: Params = clone(opts);
 	const { transients = [] } = context;
+	// const convert = createConverter(optsCopy, (x:string) => new ObjectId(x));
 
-	for (const keyWithOperator of Object.keys(optsCopy)) {
+	for (const [keyWithOperator, val] of Object.entries(optsCopy)) {
 		const key = cleanDataKey(keyWithOperator);
 		if (transients.length && transients.includes(key)) {
 			delete optsCopy[keyWithOperator];
 		}
 		if (key === "id") {
+			// convert('objectId', keyWithOperator, val);
 			const newKey = keyWithOperator.replace("id", "_id");
 			optsCopy[newKey] = optsCopy[keyWithOperator];
 			delete optsCopy[keyWithOperator];

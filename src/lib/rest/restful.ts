@@ -1,9 +1,10 @@
 import { StatusCodes } from "http-status-codes";
-import type { Response, Request, PreCreate, GetModel, FindOptions, CreateOptions, Params, MongoUpdateType } from "../common/types.js";
+import type { Response, Request, PreCreate, GetModel, PutContext, DeleteContext, GetContext } from "../common/types.js";
+import type { PostContext } from "../../../dist/index.js";
 
 const handleGet = (getModel: GetModel) => async (req: Request, res: Response) => {
 	const model = getModel(req);
-	const { context: { query = {}, params = {}, ...rem } } = req;
+	const { query = {}, params = {}, ...rem }  = req.context as GetContext;
 	const { error, ...rest } = await model.find({ query: { ...query, ...params }, ...rem });
 	if (error) {
 		console.error(error);
@@ -15,8 +16,12 @@ const handleCreate = (getModel: GetModel, preCreate?: PreCreate) => async (
 	req: Request,
 	res: Response,
 ) => {
-	const { data: inData } = req.context;
-	const { relaxExclude, includes, ..._data } = inData || {};
+	const { data: _data, params, ...rest } = req.context as PostContext;
+	console.log({_data});
+	// if(!Array.isArray(inData)){
+
+	// }
+	// const { relaxExclude, includes, ..._data } = inData || {};
 	const model = getModel(req);
 	let injection = {};
 
@@ -27,10 +32,7 @@ const handleCreate = (getModel: GetModel, preCreate?: PreCreate) => async (
 		injection = preCreate(req);
 	}
 
-	// const load = Array.isArray(_data) ? _data.map((next) => ({ ...next, ...injection })) : { ..._data, ...injection };
-	// const { error, data } = await model.create({ relaxExclude, includes, data: load });
-
-	const { error, data } = await model.create({ relaxExclude, includes, data: { ..._data, ...injection } });
+	const { error, data } = await model.create({ ...rest, data: { ..._data, ...injection } });
 
 	if (data) {
 		model.publishCreate(req.aware(), data);
@@ -59,11 +61,11 @@ const handleUpdate = (getModel: GetModel) => async (
 	req: Request,
 	res: Response,
 ) => {
-	const { context } = req;
-	const { query: qry = {}, params = {}, ...rest } = context;
+	const { query: qry = {}, params = {}, data:input } = req.context as PutContext;
+	console.log({qry, params, input});
 	const model = getModel(req);
 	const query = { ...qry, ...params }
-	const { error, data } = await model.update({ query, ...rest });
+	const { error, data } = await model.update({ query, data:input });
 	if (error) {
 		return res.status(StatusCodes.OK).json({ error });
 	}
@@ -74,8 +76,7 @@ const handleUpdate = (getModel: GetModel) => async (
 	}
 };
 const handleDelete = (getModel: GetModel) => async (req: Request, res: Response) => {
-	const { context } = req;
-	const { query: qry = {}, params = {} } = context;
+	const { query: qry = {}, params = {} } = req.context as DeleteContext;
 	const model = getModel(req);
 	const query = { ...qry, ...params }
 	const { data } = await model.find({ query });

@@ -3,6 +3,7 @@ import { expect, vi } from 'vitest';
 import { appState } from "$lib/tools/app-state.js";
 import type { Params, Response } from "$lib/common/types.js";
 import { ObjectId } from 'mongodb';
+import type { Job } from 'bullmq';
 
 export const SECRET = 'top-secret';
 
@@ -76,7 +77,7 @@ export const mockModules = () => {
         });
         return { default: knex };
     });
-
+    /*
     vi.mock("redis", () => {
         const createClient = vi.fn().mockImplementation(() => {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -136,8 +137,78 @@ export const mockModules = () => {
 
         });
         return { createClient };
-    })
+    })*/
+    vi.mock("redis", () => {
+        const createClient = vi.fn().mockImplementation(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            let messages: Params<(e: string, d: any) => void> = {};
+            const handlers = {} as Record<string, ((m: string, c: string) => void)[]>;
+            const ls = {
+            } as any;
 
+            const client = {
+                async connect() {
+
+                    if ('ready' in ls) {
+                        ls['ready'](this);
+                    }
+                    // if (withError) {
+                    //     throw Error("connection error");
+                    //     // if ('error' in ls) {
+                    //     //     ls['error']('test error');
+                    //     // }
+                    // } else {
+                    //     if ('ready' in ls) {
+                    //         ls['ready'](this);
+                    //     }
+                    // }
+                },
+
+                quit() {
+
+                },
+                duplicate() {
+                    return this;
+                },
+                flushAll() { },
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                on(event: string, fn: (chan: string, data?: any) => void) {
+                    if (event === 'message') {
+                        messages[event] = fn;
+                    } else {
+                        ls[event] = fn;
+                    }
+
+                    return this;
+                },
+                psubscribe() { },
+                subscribe(evt: string, h: (d: string, c: string) => void) {
+                    const hands = handlers[evt] ?? [];
+                    hands.push(h);
+                    handlers[evt] = hands;
+                    // return this.unsubscribe.bind(eventName);
+                },
+                unsubscribe(event: string) {
+                    messages = {};
+                    const hands = handlers[event] ?? [];
+                    hands.pop();
+                    handlers[event] = hands;
+                },
+                publish(event: string, data: string) {
+                    // Object.values(messages).forEach((next: (ch: string, d: any) => void) => {
+                    //     next(data, event);
+                    // })
+                    const hands = handlers[event] ?? [];
+                    for (const h of hands) {
+                        h(data, event);
+                    }
+                }
+            }
+            return client;
+
+        });
+        return { createClient };
+    })
 
     vi.mock('jsonwebtoken', () => ({
         default: {
@@ -157,25 +228,37 @@ export const mockModules = () => {
     }));
 
     vi.mock('bullmq', () => {
-        const Queue = vi.fn();
-        const QueueEvents = vi.fn();
-        const Worker = vi.fn();
+        const bull = () => {
+            const jobs: Job[] = [];
+            const Queue = vi.fn();
+            const QueueEvents = vi.fn();
+            class Worker {
+                constructor(queue: string, processor: (job: Job<T>, token?: unknown, signal?: AbortSignal) => Promise<(void | unknown)>) {
+                    if (jobs.length) {
+                        const [jb] = jobs;
+                        processor(jb);
+                    }
+                }
+                on(evnt: string, fn: (par: Params) => void) {
 
-        Queue.prototype.add = function (job: Params) {
-            this.job = job;
-            return ({
-                ...job
+                }
+            }
+            Queue.prototype.add = async function (name: string, job: Job,) {
+                job.name = name;
+                this.job = job;
+                jobs.push(job);
+                return ({
+                    ...job
 
-            });
-        };
+                });
+            };
 
-        Worker.prototype.process = function (processor: (job: Params) => Promise<any>) {
-            processor(this.job);
-        };
+            QueueEvents.prototype.on = vi.fn();
 
-        QueueEvents.prototype.on = vi.fn();
+            return { Queue, Worker, QueueEvents };
+        }
+        return bull();
 
-        return { Queue, Worker, QueueEvents };
     })
     vi.mock('@socket.io/redis-emitter', () => {
         const Emitter = vi.fn();

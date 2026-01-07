@@ -25,7 +25,7 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 
 	req.io = socket;
 	req.url = req.path;
-	req.currentUser = socket.request.currentUser;
+	// req.currentUser = socket.request.currentUser;
 
 
 

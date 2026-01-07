@@ -2,6 +2,7 @@ import { Route } from "$lib/rest/route.js";
 import type { Request, Response, MultiPartFile, Params } from "$lib/common/types.js";
 import { appState } from "$lib/index.js";
 import { StatusCodes } from "http-status-codes";
+import type { PostContext } from "../../../../dist/index.js";
 
 const { get, post, put, patch, destroy } = Route("Users", "/users");
 
@@ -47,7 +48,8 @@ post(`/users`, (req: Request, res: Response) => {
 });
 
 post(`/users/upload`, async (req: Request, res: Response) => {
-    const { context: { data: { withError } }, files } = req;
+    const { context , files } = req;
+    const { data: { withError } } = context as PostContext;
     if (files && files.length) {
         const firstFile: MultiPartFile = files[0];
         const tempDir = withError ? '/tmpppp' : '/tmp';

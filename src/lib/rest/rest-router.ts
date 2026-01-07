@@ -14,20 +14,20 @@ const restRouter = () => (req: Request, res: Response, next: NextFunction) => {
 		req.context = { params, query };
 	}
 	if (mtd === 'post') {
-		if (body && '__client_time' in body) {
-			const { __client_time, ...rest } = body;
-			req.context = { __client_time, data: rest, params };
-		} else {
-			req.context = { data: body, params };
-		}
+		// if (body && '__client_time' in body) {
+		// 	const { __client_time, ...rest } = body;
+		// 	req.context = { __client_time, data: rest, params };
+		// } else {
+			req.context = { ...body, params };
+		// }
 	}
 	if (['put', 'patch'].includes(mtd)) {
-		if (body && '__client_time' in body) {
-			const { __client_time, ...rest } = body;
-			req.context = { __client_time, data: rest, params, query };
-		} else {
-			req.context = { data: body, params, query };
-		}
+		// if (body && '__client_time' in body) {
+		// 	const { __client_time, ...rest } = body;
+		// 	req.context = { __client_time, data: rest, params, query };
+		// } else {
+			req.context = { ...body, params, query };
+		// }
 	}
 
 	req.aware = () => {
