@@ -1,4 +1,4 @@
-import type { DataPager, DataPagerOptions } from "$lib/common/types.js";
+import type { DataPager, DataPagerOptions } from "$lib/types.js";
 import logDebug from "./log-debug.js";
 
 export const useDataPager: DataPager = <T = any>({

@@ -1,4 +1,4 @@
-import type { SMTPConfig } from "$lib/common/types.js";
+import type { SMTPConfig } from "$lib/types.js";
 
 const smtp: SMTPConfig = {
     sender: 'Domain Supports <support@domain.net>',

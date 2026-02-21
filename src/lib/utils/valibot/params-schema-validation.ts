@@ -1,13 +1,12 @@
-import { type Request, type Response, type NextFunction, type Context, type DeleteContext, type PutContext } from "$lib/common/types.js";
+import type { Request,  Response,  NextFunction,  DeleteContext,PutContext, GetContext, RestMiddleware } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
 import { useUnwrap } from "$lib/utils/unwrapper.js";
 import type { Base } from "$lib/utils/valibot/schema.js";
 import { StatusCodes } from "http-status-codes";
-import type { GetContext } from "../../../../dist/index.js";
 
-export const validateParams = <T extends Base>(schema: T) => {
+export const validateParams = <T extends Base>(schema: T): RestMiddleware => {
 
-    return (req: Request, res: Response, next?: NextFunction) => {
+    return (req: Request, res: Response, next: NextFunction) => {
 
 
         // const { context = {} } = req;
@@ -16,7 +15,7 @@ export const validateParams = <T extends Base>(schema: T) => {
         const { issues, output, success } = v.safeParse(schema, nuInput);
         if (success) {
             req.context.params = unWrap(output);
-            next!();
+            next();
         } else {
             const error = v.flatten(issues);
             const errorArray: string[] = [];
@@ -29,7 +28,7 @@ export const validateParams = <T extends Base>(schema: T) => {
                 }
             }
             const eStr = errorArray.join("; ");
-            return res.status(StatusCodes.BAD_REQUEST).json({ error: eStr });
+            res.status(StatusCodes.BAD_REQUEST).json({ error: eStr });
         }
     }
 

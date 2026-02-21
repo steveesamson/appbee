@@ -1,5 +1,5 @@
-import type { Request, Response } from "$lib/common/types.js";
 import { StatusCodes } from "http-status-codes";
+import type { Request, Response } from "$lib/types.js";
 
 export default (req: Request, res: Response): void => {
 

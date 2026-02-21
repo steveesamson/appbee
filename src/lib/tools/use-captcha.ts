@@ -1,5 +1,5 @@
 import { StatusCodes } from "http-status-codes";
-import type { Request, Response } from "../common/types.js";
+import type { Request, Response } from "$lib/types.js";
 import svgCaptcha from "svg-captcha";
 
 export const useCaptcha = () => async (req: Request, res: Response) => {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Route } from "./route.js";
-import type { RouteMethods, Request, Response } from "../common/types.js";
+import type { RouteMethods,Request, Response } from "../types.js";
 import { configureRestServer } from "../utils/configurer.js";
 import { base, clearMocks, mockModules } from "@testapp/index.js";
 

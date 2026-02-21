@@ -1,5 +1,5 @@
 import { Socket } from "socket.io";
-import type { Application, Components, RequestHandler, HTTP_METHODS, IORequest, IORoutes, IOSocketRequest, Modules, Params, Configuration, Source, DataSource, PolicyConfig } from "$lib/common/types.js";
+import type { Application, Components, HTTP_METHODS, IORequest, IORoutes, IOSocketRequest, Modules, Params, Configuration, Source, DataSource, PolicyConfig, RestMiddleware, RestHandler } from "$lib/types.js";
 import { Router } from "express";
 import { routes } from "$lib/rest/route.js";
 import realtimeRouter from "$lib/rest/realtime-router.js";
@@ -76,11 +76,11 @@ const configureRestRoutes = async (policiesMap: PolicyMap) => {
 			const nextPolicy = nextPolicyParams[key];
 			const policyNames: string[] = dedupeArray<string>((nextPolicy && nextPolicy.length) ? nextPolicy : nextGlobalPolicy);
 			const policies = [restRouter(), ...await loadPolicy(policyNames), ...handler];
-			router[method as HTTP_METHODS](rpath, ...policies as RequestHandler[]);
+			router[method as HTTP_METHODS](rpath, ...policies as RestHandler[]);
 			const ioRoute = components.ioRoutes[method as HTTP_METHODS];
 
 			if (ioRoute) {
-				ioRoute[rpath] = registerRealtimePolicies([...policies as RequestHandler[]]);
+				ioRoute[rpath] = registerRealtimePolicies([...policies as RestMiddleware[]]);
 			}
 
 		}

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cleanDataKey, commonModel, getUniqueKeyChecker, removeModelExcludes } from "./common.js";
 import { mockModules, clearMocks } from "@testapp/index.js";
-import type { AppModel, CreateOptions, DeleteOptions, RequestAware, UpdateOptions } from "$lib/common/types.js";
+import type { AppModel, CreateOptions, DeleteOptions, RequestAware, UpdateOptions } from "$lib/types.js";
 
 describe('common.js', () => {
 	beforeAll(async () => {

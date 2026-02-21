@@ -1,4 +1,4 @@
-import type { HTTP_METHODS, Params } from "../common/types.js";
+import type { HTTP_METHODS, Params } from "../types.js";
 import stringToSet from "./string-to-dedupe-array.js";
 
 type GlobalPolicy = {

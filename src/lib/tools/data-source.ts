@@ -1,4 +1,4 @@
-import type { StoreConfigMap, StoreConfig, DB, Source, DataSource } from "../common/types.js";
+import type { StoreConfigMap, StoreConfig, DB, Source, DataSource } from "../types.js";
 import { errorMessage } from "../utils/handle-error.js";
 import { useRedis } from "./redis.js";
 
@@ -41,7 +41,7 @@ const createSource = ({
 					console.log(`Connected successfully to ${database} db on ${type}`);
 					return re({
 						db: knx.db,
-						storeType: type
+						storeType: type!
 					});
 
 

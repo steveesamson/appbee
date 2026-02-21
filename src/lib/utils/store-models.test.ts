@@ -2,7 +2,7 @@ import { expect, describe, it, beforeAll, afterAll } from 'vitest';
 import { base, clearMocks, mockModules } from '@testapp/index.js';
 import loader from './loader.js';
 import { baseModel, makeModel } from './store-models.js';
-import type { Model, Source } from '../common/types.js';
+import type { Model, Source } from '../types.js';
 const useSource = (): Source | undefined => ({ db: {}, storeType: 'mysql' });
 const user: Model = {
 	schema: {

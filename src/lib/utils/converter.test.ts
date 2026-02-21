@@ -2,7 +2,7 @@
 import { expect, describe, it } from "vitest";
 import { isNotOk, createConverter, type Converter } from "./converter.js";
 import { ObjectId } from "mongodb";
-import type { Params } from "../common/types.js";
+import type { Params } from "../types.js";
 
 describe('converter.js', () => {
     describe('isNotOk', () => {

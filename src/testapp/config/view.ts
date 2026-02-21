@@ -1,5 +1,5 @@
 
-import type { ViewConfig } from "$lib/common/types.js";
+import type { ViewConfig } from "$lib/types.js";
 
 const view: ViewConfig = {
         engine: 'stud',

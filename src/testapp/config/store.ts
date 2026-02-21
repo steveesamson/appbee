@@ -1,4 +1,4 @@
-import type { StoreConfigMap } from "$lib/common/types.js";
+import type { StoreConfigMap } from "$lib/types.js";
 
 const store: StoreConfigMap = {
   core: {

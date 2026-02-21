@@ -1,6 +1,6 @@
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
-import type { Token, Encrypt, Params } from "$lib/common/types.js";
+import type { Token, Encrypt, Params } from "$lib/types.js";
 import { appState } from "$lib/tools/app-state.js";
 
 const scryptAsync = promisify(scrypt);

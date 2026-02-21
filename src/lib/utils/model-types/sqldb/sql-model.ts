@@ -1,6 +1,6 @@
 import isArray from "lodash/isArray.js";
 import raa from "$lib/tools/resolve-asyn-await.js";
-import type { FindOptions, DeleteOptions, FindData, SqlUpdateOptions, AppModel, CreateData, CreateOptions, UpdateData, DeleteData, ResolveData, IncludeMap, Params } from "$lib/common/types.js";
+import type { FindOptions, DeleteOptions, FindData, SqlUpdateOptions, AppModel, CreateData, CreateOptions, UpdateData, DeleteData, ResolveData, IncludeMap, Params } from "$lib/types.js";
 
 import {
 	collectionInstance,

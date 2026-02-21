@@ -1,5 +1,5 @@
 
-import type { CronConfig } from "$lib/common/types.js";
+import type { CronConfig } from "$lib/types.js";
 
 const RateUpdater: CronConfig = {
     key: "jsdkadjad",

@@ -1,5 +1,5 @@
 
-import type { Params } from "$lib/common/types.js";
+import type { Params } from "$lib/types.js";
 
 const security: Params = {
     secret: 'my53cr3t',

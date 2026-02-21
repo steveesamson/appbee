@@ -1,4 +1,4 @@
-import type { Params } from "$lib/common/types.js";
+import type { Params } from "$lib/types.js";
 
 export const removeUndefined = (params: Params): Params | Params[] => {
     const next = (o: Params) => {

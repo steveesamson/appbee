@@ -1,4 +1,4 @@
-import type { Params, ToObjectId } from "../common/types.js";
+import type { Params, ToObjectId } from "../types.js";
 
 
 export const isNotOk = (val: any): boolean => {

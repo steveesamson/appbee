@@ -1,12 +1,12 @@
 import clone from "lodash/cloneDeep.js";
-import type { RequestHandler, Request, Response } from "../common/types.js";
+import type { Request, Response, RestHandler } from "$lib/types.js";
 
-const registerRealtimePolicies = (policies: RequestHandler[]) => {
+const registerRealtimePolicies = (policies: RestHandler[]) => {
     return (req: Request, res: Response) => {
         const routePolicies = clone(policies);
         const next = () => {
             if (routePolicies.length) {
-                const nxt: RequestHandler = routePolicies.shift()!;
+                const nxt: RestHandler = routePolicies.shift()!;
                 nxt(req, res, next);
             }
         };

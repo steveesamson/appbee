@@ -1,4 +1,4 @@
-import type { LdapConfig } from "$lib/common/types.js";
+import type { LdapConfig } from "$lib/types.js";
 
 const ldap: LdapConfig = {
   host: 'localhost',

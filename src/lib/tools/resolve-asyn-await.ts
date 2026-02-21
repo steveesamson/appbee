@@ -1,4 +1,4 @@
-import type { Result, Params } from "$lib/common/types.js";
+import type { Result, Params } from "$lib/types.js";
 import handleError from "../utils/handle-error.js";
 
 const resolveAsyncAwait = (promise: Promise<Params>): Promise<Result> => {

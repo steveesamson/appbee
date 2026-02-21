@@ -1,6 +1,6 @@
 import fs from "fs-extra";
 import { expect, describe, it, beforeAll } from 'vitest';
-import type { Request } from "../common/types.js";
+import type { Request } from "$lib/types.js";
 import { appState } from '$lib/tools/app-state.js';
 
 import { useUnlink } from './use-unlink.js';

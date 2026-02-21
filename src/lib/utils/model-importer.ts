@@ -1,5 +1,5 @@
 import fs from "fs";
-import type { ModelFactory } from "../common/types.js";
+import type { ModelFactory } from "../types.js";
 import { makeModel } from "./store-models.js";
 import capitalize from "./capitalize.js";
 import type { BeeBase } from "./valibot/schema.js";

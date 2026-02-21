@@ -1,4 +1,4 @@
-import { type NextFunction, type Params, type Request, type GetCtx } from "$lib/common/types.js";
+import { type Params, type GetContext, type NextFunction,  type Request } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
 
 
@@ -38,7 +38,7 @@ export const useSchema = <
     })
     const sanitizeRead = (req: Request, res: Response, next: NextFunction) => {
 
-        const { query, params, ...rest } = req.context as GetCtx;
+        const { query, params, ...rest } = req.context as GetContext;
         for (const [key, schema] of Object.entries(baseSchema.entries)) {
             if (query[key] !== undefined) {
                 const { output, success } = v.safeParse(schema, query[key]);

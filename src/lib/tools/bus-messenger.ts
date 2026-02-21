@@ -1,4 +1,4 @@
-import type { Params } from "$lib/common/types.js";
+import type { Params } from "$lib/types.js";
 import { Emitter } from "@socket.io/redis-emitter";
 import type { RedisClientType } from "redis";
 

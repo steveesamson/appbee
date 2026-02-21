@@ -1,4 +1,4 @@
-import type { Params } from "../common/types.js";
+import type { Params } from "../types.js";
 import { cleanDataKey } from "./model-types/common.js";
 
 export const useUnwrap = (input: Params): { nuInput: Params; unWrap: (input: Params) => Params } => {

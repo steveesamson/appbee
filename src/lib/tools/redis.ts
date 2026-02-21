@@ -1,4 +1,4 @@
-import type { StoreConfig } from "$lib/common/types.js";
+import type { StoreConfig } from "$lib/types.js";
 import type { RedisClientOptions, RedisClientType } from "redis";
 import { errorMessage } from "../utils/handle-error.js";
 

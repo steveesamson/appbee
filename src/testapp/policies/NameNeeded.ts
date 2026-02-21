@@ -1,4 +1,4 @@
-import type { Request, Response, NextFunction } from "$lib/common/types.js";
+import type { Request, Response, NextFunction } from "$lib/types.js";
 import { StatusCodes } from "http-status-codes";
 
 export default (req: Request, res: Response, next: NextFunction) => {

@@ -1,5 +1,5 @@
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
-import type { Request, Response } from "$lib/common/types.js";
+import type { Request, Response } from "$lib/types.js";
 import multiTenancy from "./multi-tenancy.js";
 import { appState } from "../tools/app-state.js";
 import { mockResponse } from "@testapp/index.js";

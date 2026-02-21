@@ -3,11 +3,11 @@
  * Created by steve Samson <stevee.samson@gmail.com> on 2/16/14.
  */
 
-import type { Response, NextFunction, Request, RequestHandler } from "$lib/common/types.js";
+import type { Response, NextFunction, Request, RestMiddleware } from "$lib/types.js";
 import useChunkDecoder from "./chunk-decoder.js";
 import useFileUploader from "./file-uploader.js";
 
-const multipart = (): RequestHandler => (req: Request, res: Response, next: NextFunction) => {
+const multipart = (): RestMiddleware => (req: Request, res: Response, next: NextFunction) => {
 
 	const contentType = req.headers["content-type"];
 
@@ -17,11 +17,13 @@ const multipart = (): RequestHandler => (req: Request, res: Response, next: Next
 
 	if (!isUpload) {
 		if (["GET", "HEAD", "DELETE", "get", "head", "delete"].indexOf(req.method) !== -1) {
-			return next();
+			next();
+			return;
 		}
 
 		const decodeChunks = useChunkDecoder(req, res, next, { isJson, isUrlEncoded })
-		return decodeChunks();
+		 decodeChunks();
+		 return;
 	}
 
 

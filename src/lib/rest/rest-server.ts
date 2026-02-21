@@ -1,6 +1,6 @@
 import { existsSync as x } from "fs";
 import { join } from "path";
-import type { Application } from "$lib/common/types.js";
+import type { Application } from "$lib/types.js";
 import { createRestServer } from "./server.js";
 
 export const serve = async (base: string): Promise<Application> => {

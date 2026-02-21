@@ -1,5 +1,5 @@
 
-import type { AppConfig } from "$lib/common/types.js";
+import type { AppConfig } from "$lib/types.js";
 
 const app: AppConfig = {
     appName: "TestApp",

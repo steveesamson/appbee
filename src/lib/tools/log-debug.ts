@@ -1,4 +1,4 @@
-import type { Params } from "../common/types.js";
+import type { Params } from "../types.js";
 
 type Debuggable = (line: Params | string) => void;
 // type Debugger = (debuggable: boolean) => Debuggable;

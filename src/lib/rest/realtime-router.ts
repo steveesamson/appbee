@@ -1,6 +1,5 @@
 import { match } from "path-to-regexp";
-import type { HTTP_METHODS, IORequest, Params, Request, Response } from "$lib/common/types.js";
-import qs from "node:querystring";
+import type { HTTP_METHODS, IORequest, Params, Request, Response } from "$lib/types.js";
 import { StatusCodes } from "http-status-codes";
 
 const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
@@ -25,7 +24,6 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 
 	req.io = socket;
 	req.url = req.path;
-	// req.currentUser = socket.request.currentUser;
 
 
 
@@ -34,7 +32,9 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 	if (parts.length > 1) {
 		const _path = parts[0];
 		req.path = _path;
-		req.query = { ...qs.decode(parts[1]) };
+		const searchParams = new URLSearchParams(parts[1]);
+        req.query = Object.fromEntries(searchParams.entries());
+		// req.query = { ...qs.decode(parts[1]) };
 	}
 
 	delete req.data;
@@ -42,6 +42,8 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 	req.method = mtd;
 	if (['post', 'put', 'patch'].includes(method.toLowerCase())) {
 		req.body = data;
+	}else{
+
 	}
 	const routes = ioRoutes[mtd];
 
@@ -59,9 +61,6 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 		return res.status(StatusCodes.NOT_FOUND).error("Not Found");
 	}
 
-	// req.aware = () => {
-	// 	return { io: req.io, source: req.source, context: req.context };
-	// }
 
 	const handler = ioRoutes[mtd][url];
 	handler(req as unknown as Request, res as unknown as Response);

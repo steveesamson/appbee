@@ -5,7 +5,7 @@ import { base, clearMocks, mockModules, SECRET } from "@testapp/index.js";
 import { createRestServer } from "./server.js";
 import { configure, get, post, put, destroy, head, options, setOptions, type TTransport, type Result, uploadFile } from "../tools/use-fetch.js";
 import { components } from "../utils/configurer.js";
-import type { MultiPartFile, Params, Application } from "../common/types.js";
+import type { MultiPartFile, Params, Application } from "../types.js";
 import { useToken } from "../tools/security.js";
 import { appState } from "../tools/app-state.js";
 import { Route } from "./route.js";

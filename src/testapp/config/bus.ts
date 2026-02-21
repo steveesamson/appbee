@@ -1,4 +1,4 @@
-import type { RedisStoreConfig } from "$lib/common/types.js";
+import type { RedisStoreConfig } from "$lib/types.js";
 
 const bus: RedisStoreConfig = {
     host: '127.0.0.1',

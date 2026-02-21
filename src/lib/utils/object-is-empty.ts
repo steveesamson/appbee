@@ -1,4 +1,4 @@
-import type { BoolType } from "../common/types.js";
+import type { BoolType } from "../types.js";
 
 const objectIsEmpty = (o: any): BoolType => {
     if (!o) {

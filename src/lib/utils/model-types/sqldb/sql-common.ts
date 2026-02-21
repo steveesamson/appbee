@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import isArray from "lodash/isArray.js";
 
-import type { FindOptions, AppModel, Params, DbFinalizer, FindData } from "$lib/common/types.js";
+import type { FindOptions, AppModel, Params, DbFinalizer, FindData } from "$lib/types.js";
 import { cleanDataKey, getUniqueKeyChecker, removeModelExcludes } from "../common.js";
 
 

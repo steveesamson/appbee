@@ -1,6 +1,6 @@
 import clone from "lodash/cloneDeep.js";
 import union from "lodash/union.js";
-import type { DBAware, ModelFactory, AppModel } from "$lib/common/types.js";
+import type { DBAware, ModelFactory, AppModel } from "$lib/types.js";
 import { commonModel } from "./model-types/common.js";
 import { sqlModel } from "./model-types/sqldb/sql-model.js";
 import { mongoDBModel } from "./model-types/mongodb/mongo-model.js";

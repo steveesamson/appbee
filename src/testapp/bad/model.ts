@@ -1,4 +1,4 @@
-import type { Model } from "$lib/common/types.js";
+import type { Model } from "$lib/types.js";
 
 
 const Accounts: Model = {

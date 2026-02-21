@@ -1,6 +1,5 @@
 import { StatusCodes } from "http-status-codes";
-import type { Response, Request, PreCreate, GetModel, PutContext, DeleteContext, GetContext } from "../common/types.js";
-import type { PostContext } from "../../../dist/index.js";
+import type {  Response, Request , PreCreate, GetModel, PutContext, DeleteContext, GetContext, PostContext } from "../types.js";
 
 const handleGet = (getModel: GetModel) => async (req: Request, res: Response) => {
 	const model = getModel(req);
@@ -62,7 +61,6 @@ const handleUpdate = (getModel: GetModel) => async (
 	res: Response,
 ) => {
 	const { query: qry = {}, params = {}, data:input } = req.context as PutContext;
-	console.log({qry, params, input});
 	const model = getModel(req);
 	const query = { ...qry, ...params }
 	const { error, data } = await model.update({ query, data:input });

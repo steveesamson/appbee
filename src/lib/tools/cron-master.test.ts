@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { useCronMaster } from './cron-master.js';
 import { workerState } from './app-state.js';
 import { addDays } from 'date-fns/addDays';
-import { type AddCronReturn, type AppModel, type CronConfig, type Model } from '../common/types.js';
+import { type AddCronReturn, type AppModel, type CronConfig, type Model } from '../types.js';
 import { Mango } from '@testapp/index.js';
 import { commonModel } from '../utils/model-types/common.js';
 import { mongoDBModel } from '../utils/model-types/mongodb/mongo-model.js';

@@ -1,8 +1,7 @@
 import { Route } from "$lib/rest/route.js";
-import type { Request, Response, MultiPartFile, Params } from "$lib/common/types.js";
+import type {  MultiPartFile, Params, PostContext, PutContext, DeleteContext, GetContext } from "$lib/types.js";
 import { appState } from "$lib/index.js";
 import { StatusCodes } from "http-status-codes";
-import type { PostContext } from "../../../../dist/index.js";
 
 const { get, post, put, patch, destroy } = Route("Users", "/users");
 
@@ -21,9 +20,8 @@ let users: Params[] = [
     }
 ];
 
-get(`/:id?`, (req: Request, res: Response) => {
-
-    const { search = '', params = {}, query: { ROW_COUNT } } = req.context;
+get(`/:id?`, (req, res) => {
+    const { search = '', params = {}, query: { ROW_COUNT } } = req.context as GetContext;
 
     if (search) {
         return res.status(StatusCodes.OK).json({ data: users.filter((u: Params) => u.username.indexOf(search) !== -1) });
@@ -37,8 +35,8 @@ get(`/:id?`, (req: Request, res: Response) => {
     res.status(StatusCodes.OK).json({ data: users });
 })
 
-post(`/users`, (req: Request, res: Response) => {
-    const { context: { data } } = req;
+post(`/users`, (req, res) => {
+    const { data }  = req.context as PostContext;
     data.id = 4;
     users = [...users, data];
     const { model } = appState();
@@ -47,7 +45,7 @@ post(`/users`, (req: Request, res: Response) => {
     res.status(StatusCodes.OK).json({ data });
 });
 
-post(`/users/upload`, async (req: Request, res: Response) => {
+post(`/users/upload`, async (req, res) => {
     const { context , files } = req;
     const { data: { withError } } = context as PostContext;
     if (files && files.length) {
@@ -60,8 +58,8 @@ post(`/users/upload`, async (req: Request, res: Response) => {
     res.status(StatusCodes.OK).json({ error: 'upload failed' });
 });
 
-put(`/users/:id?`, (req: Request, res: Response) => {
-    const { query, params, data } = req.context;
+put(`/users/:id?`, (req, res) => {
+    const { query, params, data } = req.context as PutContext; 
     if (!params.id && !query.id) {
         return res.status(StatusCodes.BAD_REQUEST).json({ error: "You need a query object to update any model" });
     }
@@ -71,8 +69,8 @@ put(`/users/:id?`, (req: Request, res: Response) => {
     res.status(StatusCodes.OK).json({ data: target });
 });
 
-destroy(`/users/:id?`, (req: Request, res: Response) => {
-    const { params, query } = req.context;
+destroy(`/users/:id?`, (req, res) => {
+    const { params, query } = req.context as DeleteContext;
     if (!params.id && !query.id) {
 
         return res.status(StatusCodes.BAD_REQUEST).json({ error: "You need a query object to delete any model" });
@@ -83,8 +81,8 @@ destroy(`/users/:id?`, (req: Request, res: Response) => {
     res.status(StatusCodes.OK).json({ data: user });
 });
 
-patch(`/users/:id?`, (req: Request, res: Response) => {
-    const { params, query, data } = req.context;
+patch(`/users/:id?`, (req, res) => {
+    const { params, query, data } = req.context as PutContext;
 
     if (!params.id && !query.id) {
         return res.status(StatusCodes.BAD_REQUEST).json({ error: "You need a query object to update any model" });

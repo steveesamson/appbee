@@ -1,4 +1,4 @@
-import type { Response, NextFunction, Params, Request, RequestHandler, IOSocketRequest } from "$lib/common/types.js";
+import type { IOSocketRequest, RestMiddleware, Request, Response, NextFunction } from "$lib/types.js";
 import { useToken } from "$lib/tools/security.js";
 
 export const decodeToken = async (token: string, req: Request | IOSocketRequest) => {
@@ -20,7 +20,7 @@ const patchOnCurrentUser = async (req: Request) => {
 		}
 	}
 }
-export const restSessionUser = (): RequestHandler => async (req: Request, res: Response, next: NextFunction) => {
+export const restSessionUser = (): RestMiddleware => async (req: Request, res: Response, next: NextFunction) => {
 	await patchOnCurrentUser(req);
 	next();
 };

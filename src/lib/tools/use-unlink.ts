@@ -1,6 +1,6 @@
 import fs from "fs-extra";
 import path from "path";
-import type { Request, Response } from "../common/types.js";
+import type { Request, Response } from "$lib/types.js";
 import { appState } from "./app-state.js";
 import { errorMessage } from "../utils/handle-error.js";
 import { StatusCodes } from "http-status-codes";

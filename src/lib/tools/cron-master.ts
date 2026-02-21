@@ -1,6 +1,6 @@
 import cronRunner, { type ScheduledTask } from 'node-cron';
 import { format } from 'date-fns/format';
-import type { AddCronReturn, BoolType, CronConfig, CronJob, CronMaster, DBAware, Params } from '../common/types.js';
+import type { AddCronReturn, BoolType, CronConfig, CronJob, CronMaster, DBAware, Params } from '../types.js';
 import { workerState } from './app-state.js';
 import { useDataPager } from './data-pager.js';
 

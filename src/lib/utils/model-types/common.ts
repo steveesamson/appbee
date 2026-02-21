@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import type { AppModel, CreateData, DeleteData, FindData, Model, Params, RequestAware, UpdateData, AfterData, PubData, DeleteOptions, FindOptions, CreateOptions, UpdateOptions } from "$lib/common/types.js";
+import type { AppModel, CreateData, DeleteData, FindData, Model, Params, RequestAware, UpdateData, AfterData, PubData, DeleteOptions, FindOptions, CreateOptions, UpdateOptions } from "$lib/types.js";
 import capitalize from "lodash/capitalize.js";
 import { getBroadcastPayload, broadcast } from "./index.js";
 import type { Base } from "../valibot/schema.ts";

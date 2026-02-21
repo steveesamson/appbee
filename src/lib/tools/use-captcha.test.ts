@@ -1,5 +1,6 @@
 import { expect, describe, it } from 'vitest';
-import type { Request, Response, Params } from "../common/types.js";
+import type {  Params } from "../types.js";
+import type { Request, Response } from "$lib/types.js";
 import { useCaptcha } from "./use-captcha.js";
 
 

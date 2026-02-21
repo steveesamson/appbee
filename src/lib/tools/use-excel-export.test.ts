@@ -1,5 +1,5 @@
 import { expect, describe, it, beforeAll, vi } from 'vitest';
-import type { Request, Response } from "../common/types.js";
+import type { Request, Response } from "$lib/types.js";
 import { appState } from '$lib/tools/app-state.js';
 import { useExcelExport } from "./use-excel-export.js";
 
@@ -27,11 +27,14 @@ describe('use-excell-export.js', () => {
 
             const req = {
                 context: {
-                    storeName: 'test-store', content: `<table>
+                    data: {
+                        storeName: 'test-store',
+                        content: `<table>
                     <tr>
                     <td>Steve S. Samson</td>
                     </tr>
                     </table>` }
+                }
             } as unknown as Request;
 
 

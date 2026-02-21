@@ -1,4 +1,4 @@
-import type { Params, EventBusType, EventHandler, EventBusOptions } from "$lib/common/types.js";
+import type { Params, EventBusType, EventHandler, EventBusOptions } from "$lib/types.js";
 import { appState } from "$lib/tools/app-state.js";
 import { BusMessenger } from "./bus-messenger.js";
 

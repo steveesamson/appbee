@@ -1,4 +1,4 @@
-import type { Params, BeeQueueType, RedisStoreConfig, JobEvent, JobEventHandler } from "$lib/common/types.js";
+import type { Params, BeeQueueType, RedisStoreConfig, JobEvent, JobEventHandler } from "$lib/types.js";
 import { Job, Queue, Worker, QueueEvents, type QueueOptions } from "bullmq";
 
 

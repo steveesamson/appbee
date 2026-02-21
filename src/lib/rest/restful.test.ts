@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleGet, handleCreate, handleUpdate, handleDelete } from "./restful.js";
-import type { AppModel, DBAware, Request, PreCreate } from "../common/types.js";
+import type { AppModel, DBAware, PreCreate, Request } from "../types.js";
+
 import { mockResponse } from "@testapp/index.js";
 
 

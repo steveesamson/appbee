@@ -11,7 +11,7 @@ import { components, configureRealtimeRoutes, configureRestRoutes, configureRest
 import { appState } from "../tools/app-state.js";
 import { restSessionUser } from "./middlewares/session-user.js";
 import beeMultiparts from "./multiparts.js";
-import type { Params, Resource, Application, RequestHandler } from "../common/types.js";
+import type { Params, Resource, Application, RestHandler, RestMiddleware } from "../types.js";
 import objectIsEmpty from "../utils/object-is-empty.js";
 import restRouter from "./rest-router.js";
 
@@ -108,7 +108,7 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	);
 
 	if (middlewares && middlewares.length) {
-		app.use(restRouter(), ...middlewares as RequestHandler[]);
+		app.use(restRouter(), ...middlewares as RestMiddleware[]);
 	}
 	const ioServerOptions = {
 		cors: corsOptions,
@@ -135,4 +135,3 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	httpServer.listen(APP_PORT, () => console.log(`Server running at http://${APP_HOST}:${APP_PORT}`));
 	return app;
 };
-

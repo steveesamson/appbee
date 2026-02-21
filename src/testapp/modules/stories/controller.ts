@@ -1,16 +1,16 @@
 import { Route } from "$lib/rest/route.js";
-import type { Request, Response } from "$lib/common/types.js";
+import type { GetContext } from "$lib/types.js";
 import { StatusCodes } from "http-status-codes";
 
 const { get, post, put, destroy, patch } = Route("Stories", "/stories");
 
-get(`/send`, (req: Request, res: Response) => {
+get(`/send`, (req, res) => {
 
-  const { query } = req.context;
+  const { query } = req.context as GetContext;
   res.status(StatusCodes.OK).send(`${query.story}`);
 });
 
-get(`/`, (req: Request, res: Response) => {
+get(`/`, (req, res) => {
 
   res.status(StatusCodes.OK).json({
     data: [
@@ -20,14 +20,14 @@ get(`/`, (req: Request, res: Response) => {
   });
 });
 
-post(`/`, (req: Request, res: Response) => {
+post(`/`, (req, res) => {
 
   res.status(StatusCodes.OK).json({
     data: req.body
   });
 });
 
-put(`/:id`, (req: Request, res: Response) => {
+put(`/:id`, (req, res) => {
   res.status(StatusCodes.OK).json({
     data: {
       ...req.body
@@ -35,12 +35,12 @@ put(`/:id`, (req: Request, res: Response) => {
   });
 });
 
-destroy(`/:id?`, async (req: Request, res: Response) => {
+destroy(`/:id?`, async (req, res) => {
   res.status(StatusCodes.OK).json({ message: "Account removed" });
 });
 
 
-patch(`/:id`, (req: Request, res: Response) => {
+patch(`/:id`, (req, res) => {
 
   res.status(StatusCodes.OK).json({
     data: {

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { base, clearMocks, mockModules } from "@testapp/index.js";
 import { components, configureRealtimeRoutes, configureRestRoutes, configureRestServer, configureWorker, useConfig, usePlugin, useSource } from './configurer.js';
 import { createRestServer } from "../rest/server.js";
-import type { Application } from '$lib/common/types.js';
+import type { Application } from '$lib/types.js';
 
 
 let app: Application;

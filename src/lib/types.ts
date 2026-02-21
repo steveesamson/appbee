@@ -1,58 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Server as HTTPServer } from "http";
-import type { Application, RequestHandler, Request as ExpressRequest, Response, NextFunction } from "express";
 import type { ScheduledTask } from "node-cron";
-import * as useFetch from "../tools/use-fetch.js";
+import * as useFetch from "./tools/use-fetch.ts";
 import type { Socket, Server } from "socket.io";
-import type { PolicyMap } from "../utils/configure-policies.js";
-import type { Base } from '../utils/valibot/schema.js';
-export type { RequestHandler, Application, Response, NextFunction, Socket, Server, HTTPServer };
+import type { PolicyMap } from "./utils/configure-policies.ts";
+import type { Base } from './utils/valibot/schema.ts';
+import type { Application, NextFunction, Request, Response } from "express";
 
-export type HTTP_METHODS = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'head' | 'options';
-export type ConfigKeys = 'application' | 'bus' | 'ldap' | 'policy' | 'security' | 'smtp' | 'store' | 'view';
-export type DBAware = {
-    source?: Source;
-}
-export type RequestAware<T = any> = {
-    source?: Source;
-    io?: Socket;
-    context: T;
-}
-
-//local
-export type GetCtx<Q = any> = {
-    __client_time?: string;
-    query: Q;
-    params: Params;
-    includes?: any;
-    offset?: any;
-    limit?: any;
-    orderBy?: any;
-    orderDirection?: any;
-    search?: any;
-}
-type PostCtx<D = any> = {
-    __client_time?: string;
-    data: D;
-    params: Params;
-    includes?: any;
-}
-type PutCtx<D = any> = {
-    __client_time?: string;
-    data: D;
-    params: Params;
-    query: Partial<D>
-    includes?: any;
-}
-type DeleteCtx<Q = any> = {
-    __client_time?: string;
-    params: Params;
-    query: Partial<Q>
-    includes?: any;
-}
-
-export type Context = GetCtx | PostCtx | PutCtx | DeleteCtx;
-
+export type Params<K = any> = Record<string, K>;
 // export 
 type FileRenameTo = {
     renameTo: (dir: string, fileName: string) => Promise<{
@@ -70,17 +25,90 @@ export type MultiPartFile = FileRenameTo & {
     ext: string;
     mimetype: string;
 }
-export interface Request extends ExpressRequest {
-    context: Context;
-    files?: MultiPartFile[];
-    source?: Source;
-    io?: Socket;
-    _query: { sid: string };
-    currentUser?: Params;
-    aware: () => ({ io?: Socket; source?: Source; context: Context });
+// export 
+type DBType =
+    | "pg"
+    | "mysql"
+    | "mysql2"
+    | "oracledb"
+    | "mssql"
+    | "sqlite3"
+    | "mongodb"
+    | "redis"
+    | "kafka"
+    | "rabbitmq";
+
+export type Source = {
+    db: any,
+    storeType: DBType
 }
 
-export type Params<K = any> = Record<string, K>;
+//local
+type BaseContext = {
+    tenant?:string;
+    __client_time?: string;
+     params: Params;
+    //  includes?: string | string[] | 1;
+     includes?: string ;
+}
+
+export type GetContext<T = any> = BaseContext & {
+    query: Partial<T>;
+    offset?: number;
+    limit?: number;
+    orderBy?: string;
+    search?: string;
+    orderDirection?: "ASC" | "DESC" | "asc" | "desc";
+}
+export type PostContext<T = any> = BaseContext & {
+    data: T;
+};
+export type PutContext<T = any> = BaseContext & {
+    data: Partial<T>;
+    query: Partial<T>;
+};
+export type DeleteContext<T = any> = BaseContext & {
+    query: Partial<T>;
+};
+
+export type Context = (GetContext | PostContext | PutContext | DeleteContext);
+
+declare global {
+  namespace Express {
+    export interface Request {
+      context: Context;
+      files?: MultiPartFile[];
+      source?: Source;
+      io?: Socket;
+      _query: { sid: string };
+      currentUser?: Params;
+      aware: () => ({ io?: Socket; source?: Source; context: Context });
+    }
+  }
+  export interface Application {
+            io?: Server;
+            server?: HTTPServer;
+    }
+}
+
+export type { Application, Request, Response, NextFunction, Socket, Server, HTTPServer };
+
+export type RestHandler = (req:Request, res:Response, next?:NextFunction) => void | Promise<void>;
+export type RestMiddleware = (req:Request, res:Response, next:NextFunction) => void | Promise<void>;
+export type PreCreate = (req: Request) => Params;
+
+
+export type HTTP_METHODS = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'head' | 'options';
+export type ConfigKeys = 'application' | 'bus' | 'ldap' | 'policy' | 'security' | 'smtp' | 'store' | 'view';
+export type DBAware = {
+    source?: Source;
+}
+export type RequestAware<T = any> = {
+    source?: Source;
+    io?: Socket;
+    context: T;
+}
+
 export type IncludeMap = Params<1 | string>;
 export type Result = {
     data?: Params;
@@ -88,33 +116,6 @@ export type Result = {
     recordCount?: number;
 };
 
-export type GetContext<T = any> = {
-    __client_time?: string;
-    query: Partial<T>;
-    params: Params;
-    includes?: string | string[] | 1;
-    offset?: number;
-    limit?: number;
-    orderBy?: string;
-    search?: string;
-    orderDirection?: "ASC" | "DESC" | "asc" | "desc";
-}
-export type PostContext<T = any> = {
-    __client_time?: string;
-    params: Params;
-    data: T;
-};
-export type PutContext<T = any> = {
-    __client_time?: string;
-    data: Partial<T>;
-    params: Params;
-    query: Partial<T>;
-};
-export type DeleteContext<T = any> = {
-    __client_time?: string;
-    params: Params;
-    query: Partial<T>;
-};
 
 type PolicyValue = string | true | false | string[];
 
@@ -233,36 +234,22 @@ export type AppModel = {
 export type Model<T extends Base = Base> = Partial<AppModel> & {
     schema: T;
 };
-export type RestRequestHandler = (req: Request, res: Response, next?: NextFunction) => any;
-
-export type PreCreate = (req: Request) => Params;
 
 // export 
 type IORoute = {
-    [key: string]: RestRequestHandler;
+    [key: string]: RestHandler;
 }
 export type IORoutes = {
     [key in HTTP_METHODS]: IORoute;
 }
 
 //method path is the key, ControllerRequest, the handler is the value
-export type RouteConfig = Record<string, RestRequestHandler[] | string>;
+export type RouteConfig = Record<string, RestHandler[] | string>;
 
 //controller name is the key, its Routes is the value
 export type RouteMap = Record<string, RouteConfig>;
 
-// export 
-type DBType =
-    | "pg"
-    | "mysql"
-    | "mysql2"
-    | "oracledb"
-    | "mssql"
-    | "sqlite3"
-    | "mongodb"
-    | "redis"
-    | "kafka"
-    | "rabbitmq";
+
 
 export type BoolType = true | false;
 
@@ -370,7 +357,7 @@ export type Modules = {
     policies: PolicyMap;
     plugins: Plugins;
     jobs: Jobs;
-    middlewares: ((req: Request, res: Response, next?: NextFunction) => any)[];
+    middlewares: RestMiddleware[];
 }
 
 export type AddCronReturn = (() => void) | undefined;
@@ -476,13 +463,13 @@ export type DataLoaderOptions<T> = {
 export type DataLoader = <T>() => (dataLoaderOptions: DataLoaderOptions<T>) => Promise<ResolveData<T>>;
 
 export type RouteMethods = {
-    get: (path: string, ...handler: RestRequestHandler[]) => RouteMethods;
-    post: (path: string, ...handlerOrPreCreate: (RestRequestHandler | PreCreate)[]) => RouteMethods;
-    put: (path: string, ...handler: RestRequestHandler[]) => RouteMethods;
-    destroy: (path: string, ...handler: RestRequestHandler[]) => RouteMethods;
-    patch: (path: string, ...handler: RestRequestHandler[]) => RouteMethods;
-    options: (path: string, ...handler: RestRequestHandler[]) => RouteMethods;
-    head: (path: string, ...handler: RestRequestHandler[]) => RouteMethods;
+    get: (path: string, ...handler: RestHandler[]) => RouteMethods;
+    post: (path: string, ...handlerOrPreCreate: (RestHandler | PreCreate)[]) => RouteMethods;
+    put: (path: string, ...handler: RestHandler[]) => RouteMethods;
+    destroy: (path: string, ...handler: RestHandler[]) => RouteMethods;
+    patch: (path: string, ...handler: RestHandler[]) => RouteMethods;
+    options: (path: string, ...handler: RestHandler[]) => RouteMethods;
+    head: (path: string, ...handler: RestHandler[]) => RouteMethods;
 }
 
 export type IOSocketRequest = Params;
@@ -521,10 +508,7 @@ export type Components = {
     ioRoutes: IORoutes;
 }
 
-export type Source = {
-    db: any,
-    storeType: DBType
-}
+
 
 
 
@@ -543,10 +527,10 @@ export type Utils = {
 
 }
 export type Use = {
-    captcha: () => RestRequestHandler;
-    excelExport: () => RestRequestHandler;
-    unlink: () => RestRequestHandler;
-    schema: (schema: Base) => RestRequestHandler;
+    captcha: () => RestMiddleware;
+    excelExport: () => RestMiddleware;
+    unlink: () => RestMiddleware;
+    schema: (schema: Base) => RestMiddleware;
 }
 
 export type ToObjectId = (value: any) => any | any[];

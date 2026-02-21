@@ -1,6 +1,6 @@
 import { it, describe, expect, vi } from 'vitest';
 import { useDataPager } from './data-pager.js';
-import type { Params } from '../common/types.js';
+import type { Params } from '../types.js';
 
 const mockModel = (withError = false) => {
 	return {

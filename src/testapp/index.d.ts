@@ -1,4 +1,4 @@
-import type { Response } from "$lib/common/types.js";
+import type { Response } from "$lib/types.js";
 export declare const SECRET = "top-secret";
 export declare const base: string;
 export declare const mockModules: () => void;

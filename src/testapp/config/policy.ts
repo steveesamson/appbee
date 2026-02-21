@@ -1,5 +1,5 @@
 
-import type { PolicyConfig } from "$lib/common/types.js";
+import type { PolicyConfig } from "$lib/types.js";
 
 const policies: PolicyConfig = {
     '*': true,//Global

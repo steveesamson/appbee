@@ -1,33 +1,24 @@
 import multiTenancy from "./multi-tenancy.js";
-import type { Request, Response, NextFunction } from "../common/types.js";
+import type {  DeleteContext, GetContext,NextFunction, Request, Response } from "../types.js";
 import { removeUndefined } from "$lib/utils/remove-undefined.js";
 
-const restRouter = () => (req: Request, res: Response, next: NextFunction) => {
+const restRouter = () => (req:Request, res: Response, next: NextFunction) => {
 	const { method, body = {}, params: _params = {}, query = {} } = req;
 	const mtd = method.toLowerCase();
 	const params = removeUndefined(_params);
 	if (mtd === 'get') {
-		const { includes, limit, search = '', offset, orderBy, orderDirection, ...rest } = query;
-		req.context = { query: rest || {}, params, includes, limit, search, offset, orderBy, orderDirection };
+		const { includes, limit, search = '', offset, orderBy, orderDirection, __client_time, ...rest } = query;
+		req.context = { query: rest || {}, params, includes, limit, search, offset, orderBy, orderDirection, __client_time } as GetContext;
 	}
 	if (mtd === 'delete') {
-		req.context = { params, query };
+		const { __client_time, ...rest } = query;
+		req.context = { params, query: rest, __client_time } as DeleteContext;
 	}
 	if (mtd === 'post') {
-		// if (body && '__client_time' in body) {
-		// 	const { __client_time, ...rest } = body;
-		// 	req.context = { __client_time, data: rest, params };
-		// } else {
-			req.context = { ...body, params };
-		// }
+		req.context = { ...body, params };
 	}
 	if (['put', 'patch'].includes(mtd)) {
-		// if (body && '__client_time' in body) {
-		// 	const { __client_time, ...rest } = body;
-		// 	req.context = { __client_time, data: rest, params, query };
-		// } else {
-			req.context = { ...body, params, query };
-		// }
+		req.context = { ...body, params, query };
 	}
 
 	req.aware = () => {
