@@ -4,11 +4,13 @@
 		"rewriteRelativeImportExtensions": true,
 		"allowJs": true,
 		"checkJs": true,
+		"verbatimModuleSyntax": false,
 		"forceConsistentCasingInFileNames": true,
 		"resolveJsonModule": true,
 		"skipLibCheck": true,
 		"sourceMap": true,
 		"strict": true,
+		"isolatedModules": false,
 		"declaration": true,
 		"module": "NodeNext",
 		"moduleResolution": "NodeNext"

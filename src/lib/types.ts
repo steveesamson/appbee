@@ -5,7 +5,7 @@ import * as useFetch from "./tools/use-fetch.ts";
 import type { Socket, Server } from "socket.io";
 import type { PolicyMap } from "./utils/configure-policies.ts";
 import type { Base } from './utils/valibot/schema.ts';
-import type { Application, NextFunction, Request, Response } from "express";
+import type { Application, NextFunction, Request as ExpressRequest, Response } from "express";
 
 export type Params<K = any> = Record<string, K>;
 // export 
@@ -74,8 +74,24 @@ export type DeleteContext<T = any> = BaseContext & {
 export type Context = (GetContext | PostContext | PutContext | DeleteContext);
 
 declare global {
-  namespace Express {
-    export interface Request {
+//   namespace Express {
+//     export interface Request {
+//       context: Context;
+//       files?: MultiPartFile[];
+//       source?: Source;
+//       io?: Socket;
+//       _query: { sid: string };
+//       currentUser?: Params;
+//       aware: () => ({ io?: Socket; source?: Source; context: Context });
+//     }
+//   }
+  export interface Application {
+            io?: Server;
+            server?: HTTPServer;
+    }
+}
+
+export interface Request extends ExpressRequest {
       context: Context;
       files?: MultiPartFile[];
       source?: Source;
@@ -83,15 +99,9 @@ declare global {
       _query: { sid: string };
       currentUser?: Params;
       aware: () => ({ io?: Socket; source?: Source; context: Context });
-    }
-  }
-  export interface Application {
-            io?: Server;
-            server?: HTTPServer;
-    }
 }
 
-export type { Application, Request, Response, NextFunction, Socket, Server, HTTPServer };
+export type { Application, Response, NextFunction, Socket, Server, HTTPServer };
 
 export type RestHandler = (req:Request, res:Response, next?:NextFunction) => void | Promise<void>;
 export type RestMiddleware = (req:Request, res:Response, next:NextFunction) => void | Promise<void>;
