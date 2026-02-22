@@ -1,4 +1,3 @@
-/// <reference path="./types.ts" />
 import { useCaptcha as captcha } from "$lib/tools/use-captcha.js";
 import { useExcelExport as excelExport } from "$lib/tools/use-excel-export.js";
 import { useUnlink as unlink } from "$lib/tools/use-unlink.js";

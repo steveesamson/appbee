@@ -1,5 +1,5 @@
 import multiTenancy from "./multi-tenancy.js";
-import type {  DeleteContext, GetContext,NextFunction, Request, Response } from "../types.js";
+import type {  DeleteContext, GetContext,NextFunction, Request, Response, RestMiddleware } from "../types.js";
 import { removeUndefined } from "$lib/utils/remove-undefined.js";
 
 const restRouter = () => (req:Request, res: Response, next: NextFunction) => {

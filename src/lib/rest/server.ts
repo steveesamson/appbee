@@ -1,17 +1,17 @@
-import { join } from "path";
-import express, { Router } from "express";
+import { join } from "node:path";
+import express, { Router, type Request } from "express";
 import compression from "compression";
 import errorHandler from "errorhandler";
 import cors from "cors";
 import helmet from "helmet";
 import { Server } from "socket.io";
-import { createServer as createHTTPServer } from "http";
+import { createServer as createHTTPServer } from "node:http";
 import methodOverride from "method-override";
 import { components, configureRealtimeRoutes, configureRestRoutes, configureRestServer } from "../utils/configurer.js";
 import { appState } from "../tools/app-state.js";
 import { restSessionUser } from "./middlewares/session-user.js";
 import beeMultiparts from "./multiparts.js";
-import type { Params, Resource, Application, RestHandler, RestMiddleware } from "../types.js";
+import type { Params, Resource, Application, RestMiddleware, RestHandler } from "../types.js";
 import objectIsEmpty from "../utils/object-is-empty.js";
 import restRouter from "./rest-router.js";
 

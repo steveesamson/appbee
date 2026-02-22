@@ -7,7 +7,9 @@ const registerRealtimePolicies = (policies: RestHandler[]) => {
         const next = () => {
             if (routePolicies.length) {
                 const nxt: RestHandler = routePolicies.shift()!;
-                nxt(req, res, next);
+                if(nxt){
+                    nxt(req, res, next);
+                }
             }
         };
         next();

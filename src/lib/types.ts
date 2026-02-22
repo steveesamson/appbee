@@ -5,7 +5,7 @@ import * as useFetch from "./tools/use-fetch.ts";
 import type { Socket, Server } from "socket.io";
 import type { PolicyMap } from "./utils/configure-policies.ts";
 import type { Base } from './utils/valibot/schema.ts';
-import type { Application, NextFunction, Request, Response } from "express";
+import type { Application as ExpressApplication, NextFunction as ExpressNextFunction, Request as ExpressRequest, Response as ExpressResponse } from "express";
 
 export type Params<K = any> = Record<string, K>;
 // export 
@@ -45,11 +45,11 @@ export type Source = {
 
 //local
 type BaseContext = {
-    tenant?:string;
+    tenant?: string;
     __client_time?: string;
-     params: Params;
+    params: Params;
     //  includes?: string | string[] | 1;
-     includes?: string ;
+    includes?: string;
 }
 
 export type GetContext<T = any> = BaseContext & {
@@ -73,28 +73,109 @@ export type DeleteContext<T = any> = BaseContext & {
 
 export type Context = (GetContext | PostContext | PutContext | DeleteContext);
 
-declare global {
-  namespace Express {
-    export interface Request {
-      context: Context;
-      files?: MultiPartFile[];
-      source?: Source;
-      io?: Socket;
-      _query: { sid: string };
-      currentUser?: Params;
-      aware: () => ({ io?: Socket; source?: Source; context: Context });
-    }
-  }
-  export interface Application {
-            io?: Server;
-            server?: HTTPServer;
-    }
+
+/**
+ * Augmented express Request. Inlines the properties consumers actually use
+ * so that no "express" import appears in the emitted .d.ts file.
+ *
+ * The `context` field is added here directly — no namespace merging needed,
+ * no dependency on the augmentation being in scope.
+ */
+export interface Request extends ExpressRequest {
+    // ── Core express Request properties ──
+    params: Record<string, string>;
+    query: Record<string, string | string[] | undefined>;
+    body: any;
+    headers: Record<string, string | undefined>;
+    method: string;
+    path: string;
+    url: string;
+    originalUrl: string;
+    baseUrl: string;
+    hostname: string;
+    ip: string;
+    ips: string[];
+    protocol: string;
+    secure: boolean;
+    xhr: boolean;
+    cookies: Record<string, string>;
+    signedCookies: Record<string, string>;
+    get(name: string): string | undefined;
+    get(name: "set-cookie"): string[] | undefined;
+    header(name: "set-cookie"): string[] | undefined;
+    header(name: string): string | undefined;
+    accepts(): string[];
+    accepts(type: string): string | false;
+    accepts(type: string[]): string | false;
+    accepts(...type: string[]): string | false;
+    is(type: string): string | false;
+    // ── Augmented field ──
+    context: Context;
+    files?: MultiPartFile[];
+    source?: Source;
+    io?: Socket;
+    _query: { sid: string };
+    currentUser?: Params;
+    aware: () => ({ io?: Socket; source?: Source; context: Context });
 }
 
-export type { Application, Request, Response, NextFunction, Socket, Server, HTTPServer };
+export interface Response extends ExpressResponse {
+    status(code: number): this;
+    json(body: unknown): this;
+    send(body?: unknown): this;
+    sendStatus(code: number): this;
+    set(field: string, value: string | string[]): this;
+    set(fields: Record<string, string | string[]>): this;
+    get(field: string): string | undefined;
+    type(type: string): this;
+    redirect(url: string): void;
+    redirect(status: number, url: string): void;
+    end(data?: unknown): this;
+    locals: Record<string, unknown>;
+}
 
-export type RestHandler = (req:Request, res:Response, next?:NextFunction) => void | Promise<void>;
-export type RestMiddleware = (req:Request, res:Response, next:NextFunction) => void | Promise<void>;
+export interface NextFunction extends ExpressNextFunction{
+    (err?: unknown): void;
+}
+
+export interface Application extends ExpressApplication{
+    io?: Server;
+    server?: HTTPServer;
+}
+
+
+// declare global {
+//   namespace Express {
+//     export interface Request {
+//       context: Context;
+//       files?: MultiPartFile[];
+//       source?: Source;
+//       io?: Socket;
+//       _query: { sid: string };
+//       currentUser?: Params;
+//       aware: () => ({ io?: Socket; source?: Source; context: Context });
+//     }
+//   }
+//   export interface Application {
+//             io?: Server;
+//             server?: HTTPServer;
+//     }
+// }
+
+// export interface Request extends ExpressRequest {
+//       context: Context;
+//       files?: MultiPartFile[];
+//       source?: Source;
+//       io?: Socket;
+//       _query: { sid: string };
+//       currentUser?: Params;
+//       aware: () => ({ io?: Socket; source?: Source; context: Context });
+// }
+
+export type { Socket, Server, HTTPServer };
+
+export type RestHandler = (req: Request, res: Response, next?: NextFunction) => void | Promise<void>;
+export type RestMiddleware = (req: Request, res: Response, next: NextFunction) => void | Promise<void>;
 export type PreCreate = (req: Request) => Params;
 
 
@@ -290,7 +371,7 @@ export type AppConfig = {
     mountRestOn?: string;
     uploadDir?: string;
     templateDir?: string;
-    allowedOrigins?:string[];
+    allowedOrigins?: string[];
 }
 
 export type ViewConfig = {
