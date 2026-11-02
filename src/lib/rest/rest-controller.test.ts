@@ -2,7 +2,7 @@ import { io, Socket } from "socket.io-client";
 import fs from "fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { base, clearMocks, mockModules, SECRET } from "@testapp/index.js";
-import { createRestServer } from "./server.js";
+import { closeRestServer, createRestServer } from "./server.js";
 import { configure, get, post, put, destroy, head, options, setOptions, type TTransport, type Result, uploadFile } from "../tools/use-fetch.js";
 import { components } from "../utils/configurer.js";
 import type { MultiPartFile, Params, Application } from "../types.js";
@@ -21,7 +21,7 @@ type UploadType = MultiPartFile & {
 configure("http://localhost:8000", {});
 
 let inserteID = 3;
-let socket: Socket;
+// let socket: Socket;
 
 const Transport = {} as TTransport;
 
@@ -35,7 +35,7 @@ const startIO = async () => {
 
 	return new Promise((r) => {
 
-		socket = io("http://localhost:8000", {
+		const socket = io("http://localhost:8000", {
 			transports: ioTransport || ["polling", "websocket"], extraHeaders: {
 				authorization: `Bearer ${token}`
 			}
@@ -69,11 +69,7 @@ const startServer = async (ext: Params = {}) => {
 	});
 }
 
-const stopServer = () => {
-	if (app) {
-		app.server?.close();
-	}
-}
+const stopServer = () => closeRestServer(app);
 
 describe("rest-controller.js", async () => {
 
@@ -83,9 +79,8 @@ describe("rest-controller.js", async () => {
 	})
 
 	afterAll(async () => {
-
 		// clearMocks();
-		stopServer();
+		await stopServer();
 	})
 
 	describe("Accounts Rest Controller", async () => {
@@ -329,17 +324,18 @@ describe("rest-controller.js", async () => {
 	})
 
 	describe("IO Controller", () => {
+		let localSocket: Socket | undefined;
 		beforeAll(async () => {
-			await startIO();
+			localSocket = await startIO() as Socket;
 		})
 		afterAll(() => {
-			if (socket && socket?.connected) {
-				socket.disconnect();
+			if (localSocket?.connected) {
+				localSocket.disconnect();
 			}
 		})
 		it("expects socket to be defined", () => {
 
-			expect(socket).toBeDefined();
+			expect(localSocket).toBeDefined();
 		});
 
 		it("expects Transport to be defined, indicating connection", () => {
@@ -437,7 +433,7 @@ describe("rest-controller.js", async () => {
 
 		});
 		it(`expects get '/nonexistent' to return a 'HTTP Read Error'.`, async () => {
-			app.server?.close();
+			await closeRestServer(app);
 			const res = await get(`/nonexistent`);
 			expect(res.status).toBe(444);
 			expect(res.error).toBe('fetch failed');
@@ -472,22 +468,23 @@ describe("IO Sessions & Policies", async () => {
 	afterAll(async () => {
 
 		clearMocks();
-		stopServer();
+		await stopServer();
 	})
 
 
 	describe("Session & Policies", () => {
+		let localSocket: Socket | undefined;
 		beforeAll(async () => {
-			await startIO();
+			localSocket = await startIO() as Socket;
 		})
 		afterAll(() => {
-			if (socket && socket?.connected) {
-				socket.disconnect();
+			if (localSocket?.connected) {
+				localSocket.disconnect();
 			}
 		})
 		it("expects socket to be defined", () => {
 
-			expect(socket).toBeDefined();
+			expect(localSocket).toBeDefined();
 		});
 
 		it("expects Transport to be defined, indicating connection", () => {

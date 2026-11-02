@@ -2,7 +2,7 @@
 import type { AppModel, CreateData, DeleteData, FindData, Model, Params, RequestAware, UpdateData, AfterData, PubData, DeleteOptions, FindOptions, CreateOptions, UpdateOptions } from "$lib/types.js";
 import capitalize from "lodash/capitalize.js";
 import { getBroadcastPayload, broadcast } from "./index.js";
-import type { Base } from "../valibot/schema.ts";
+import type { Base } from "../valibot/schema.js";
 
 export const commonModel = (modelName: string, preferredCollection?: string): Model => {
 	const instance = capitalize(modelName),

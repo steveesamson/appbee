@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import express, { Router, type Request } from "express";
+import express, { Router } from "express";
 import compression from "compression";
 import errorHandler from "errorhandler";
 import cors from "cors";
@@ -9,11 +9,9 @@ import { createServer as createHTTPServer } from "node:http";
 import methodOverride from "method-override";
 import { components, configureRealtimeRoutes, configureRestRoutes, configureRestServer } from "../utils/configurer.js";
 import { appState } from "../tools/app-state.js";
-import { restSessionUser } from "./middlewares/session-user.js";
 import beeMultiparts from "./multiparts.js";
-import type { Params, Resource, Application, RestMiddleware, RestHandler } from "../types.js";
+import type { Params, Resource, Application } from "../types.js";
 import objectIsEmpty from "../utils/object-is-empty.js";
-import restRouter from "./rest-router.js";
 
 
 export const createRestServer = async (base: string, extension: Params = {}): Promise<Application> => {
@@ -24,7 +22,7 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	const { view, application, security, bus /*, smtp*/ } = configuration;
 	const { staticDir = "", viewDir = "", } = view;
 	const { useMultiTenant, port, host, mountRestOn, ioTransport: transports, uploadDir = "", templateDir = "", appName = "" } = application;
-	const { policies, middlewares, controllers } = modules;
+	const { controllers } = modules;
 
 	const resources: Resource[] = Object.keys(controllers)
 		.sort()
@@ -94,22 +92,17 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	const { env: { PUBLIC_DIR, APP_PORT, APP_HOST = "127.0.0.1", MOUNT_PATH = "" } } = appState();
 	const corsOptions = application.allowedOrigins? {
 		origin: application.allowedOrigins
-	}: undefined
-	// 	cors(corsOptions),
+	}: undefined;
 	app.use(
-		helmet(),
+		[helmet(),
 		cors(corsOptions),
 		express.static(PUBLIC_DIR!),
 		compression({ threshold: 0 }),
 		methodOverride(),
-		restSessionUser(),
 		beeMultiparts(),
-		errorHandler()
+		errorHandler()]
 	);
 
-	if (middlewares && middlewares.length) {
-		app.use(restRouter(), ...middlewares as RestMiddleware[]);
-	}
 	const ioServerOptions = {
 		cors: corsOptions,
 		transports,
@@ -127,11 +120,40 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	const { env: oenv } = appState();
 	appState({ env: { ...oenv, IO: io } });
 
-	const router: Router = await configureRestRoutes(policies);
+	const router: Router = await configureRestRoutes();
 	configureRealtimeRoutes(app);
 	app.use(MOUNT_PATH, router);
 
+	const listenPort = typeof extension.port === "number" ? extension.port : APP_PORT;
+	await new Promise<void>((resolve, reject) => {
+		const onError = (error: Error) => {
+			httpServer.off("listening", onListening);
+			reject(error);
+		};
+		const onListening = () => {
+			httpServer.off("error", onError);
+			resolve();
+		};
+		httpServer.once("error", onError);
+		httpServer.once("listening", onListening);
+		httpServer.listen(listenPort);
+	});
 
-	httpServer.listen(APP_PORT, () => console.log(`Server running at http://${APP_HOST}:${APP_PORT}`));
+	const address = httpServer.address();
+	const boundPort = typeof address === "object" && address ? address.port : listenPort;
+	if (boundPort !== APP_PORT) {
+		const { env } = appState();
+		appState({ env: { ...env, APP_PORT: boundPort } });
+	}
+	console.log(`Server running at http://${APP_HOST}:${boundPort}`);
 	return app;
 };
+
+export const closeRestServer = (app?: Application) => new Promise<void>((resolve) => {
+	const server = app?.server;
+	if (!server?.listening) {
+		resolve();
+		return;
+	}
+	server.close(() => resolve());
+});

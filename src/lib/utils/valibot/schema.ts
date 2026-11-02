@@ -54,7 +54,6 @@ export const useSchema = <
             }
         }
         req.context = { query, params, ...rest };
-        console.log('DBUG: ctx - ', req.context)
         next();
     }
 

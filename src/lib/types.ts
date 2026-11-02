@@ -1,183 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Server as HTTPServer } from "http";
 import type { ScheduledTask } from "node-cron";
-import * as useFetch from "./tools/use-fetch.ts";
+import * as useFetch from "./tools/use-fetch.js";
 import type { Socket, Server } from "socket.io";
-import type { PolicyMap } from "./utils/configure-policies.ts";
-import type { Base } from './utils/valibot/schema.ts';
-import type { Application as ExpressApplication, NextFunction as ExpressNextFunction, Request as ExpressRequest, Response as ExpressResponse } from "express";
+import type { PolicyMap } from "./utils/configure-policies.js";
+import type { Base } from './utils/valibot/schema.js';
+import type { Request, Response, Application, NextFunction } from "./common/express-extension.js";
+import type { DBType, Params, Source, MultiPartFile, GetContext, PostContext, PutContext, DeleteContext, Context } from "./common/base-types.js";
 
-export type Params<K = any> = Record<string, K>;
-// export 
-type FileRenameTo = {
-    renameTo: (dir: string, fileName: string) => Promise<{
-        data?: {
-            src: string;
-            text: string;
-        }, error?: string;
-    }>
-}
-export type MultiPartFile = FileRenameTo & {
-    fieldname: string;
-    filename: string;
-    encoding: string;
-    path: string;
-    ext: string;
-    mimetype: string;
-}
-// export 
-type DBType =
-    | "pg"
-    | "mysql"
-    | "mysql2"
-    | "oracledb"
-    | "mssql"
-    | "sqlite3"
-    | "mongodb"
-    | "redis"
-    | "kafka"
-    | "rabbitmq";
+export type RequestHandler = (req: Request, res: Response, next?: NextFunction) => unknown | Promise<unknown>;
+export type { Application, Params, DeleteContext, GetContext, PostContext, PutContext, Context, Request, Source, Response, NextFunction, MultiPartFile, Socket, Server, HTTPServer };
 
-export type Source = {
-    db: any,
-    storeType: DBType
-}
-
-//local
-type BaseContext = {
-    tenant?: string;
-    __client_time?: string;
-    params: Params;
-    //  includes?: string | string[] | 1;
-    includes?: string;
-}
-
-export type GetContext<T = any> = BaseContext & {
-    query: Partial<T>;
-    offset?: number;
-    limit?: number;
-    orderBy?: string;
-    search?: string;
-    orderDirection?: "ASC" | "DESC" | "asc" | "desc";
-}
-export type PostContext<T = any> = BaseContext & {
-    data: T;
-};
-export type PutContext<T = any> = BaseContext & {
-    data: Partial<T>;
-    query: Partial<T>;
-};
-export type DeleteContext<T = any> = BaseContext & {
-    query: Partial<T>;
-};
-
-export type Context = (GetContext | PostContext | PutContext | DeleteContext);
-
-
-/**
- * Augmented express Request. Inlines the properties consumers actually use
- * so that no "express" import appears in the emitted .d.ts file.
- *
- * The `context` field is added here directly — no namespace merging needed,
- * no dependency on the augmentation being in scope.
- */
-export interface Request extends ExpressRequest {
-    // ── Core express Request properties ──
-    params: Record<string, string>;
-    query: Record<string, string | string[] | undefined>;
-    body: any;
-    headers: Record<string, string | undefined>;
-    method: string;
-    path: string;
-    url: string;
-    originalUrl: string;
-    baseUrl: string;
-    hostname: string;
-    ip: string;
-    ips: string[];
-    protocol: string;
-    secure: boolean;
-    xhr: boolean;
-    cookies: Record<string, string>;
-    signedCookies: Record<string, string>;
-    get(name: string): string | undefined;
-    get(name: "set-cookie"): string[] | undefined;
-    header(name: "set-cookie"): string[] | undefined;
-    header(name: string): string | undefined;
-    accepts(): string[];
-    accepts(type: string): string | false;
-    accepts(type: string[]): string | false;
-    accepts(...type: string[]): string | false;
-    is(type: string): string | false;
-    // ── Augmented field ──
-    context: Context;
-    files?: MultiPartFile[];
-    source?: Source;
-    io?: Socket;
-    _query: { sid: string };
-    currentUser?: Params;
-    aware: () => ({ io?: Socket; source?: Source; context: Context });
-}
-
-export interface Response extends ExpressResponse {
-    status(code: number): this;
-    json(body: unknown): this;
-    send(body?: unknown): this;
-    sendStatus(code: number): this;
-    set(field: string, value: string | string[]): this;
-    set(fields: Record<string, string | string[]>): this;
-    get(field: string): string | undefined;
-    type(type: string): this;
-    redirect(url: string): void;
-    redirect(status: number, url: string): void;
-    end(data?: unknown): this;
-    locals: Record<string, unknown>;
-}
-
-export interface NextFunction extends ExpressNextFunction{
-    (err?: unknown): void;
-}
-
-export interface Application extends ExpressApplication{
-    io?: Server;
-    server?: HTTPServer;
-}
-
-
-// declare global {
-//   namespace Express {
-//     export interface Request {
-//       context: Context;
-//       files?: MultiPartFile[];
-//       source?: Source;
-//       io?: Socket;
-//       _query: { sid: string };
-//       currentUser?: Params;
-//       aware: () => ({ io?: Socket; source?: Source; context: Context });
-//     }
-//   }
-//   export interface Application {
-//             io?: Server;
-//             server?: HTTPServer;
-//     }
-// }
-
-// export interface Request extends ExpressRequest {
-//       context: Context;
-//       files?: MultiPartFile[];
-//       source?: Source;
-//       io?: Socket;
-//       _query: { sid: string };
-//       currentUser?: Params;
-//       aware: () => ({ io?: Socket; source?: Source; context: Context });
-// }
-
-export type { Socket, Server, HTTPServer };
-
-export type RestHandler = (req: Request, res: Response, next?: NextFunction) => void | Promise<void>;
-export type RestMiddleware = (req: Request, res: Response, next: NextFunction) => void | Promise<void>;
 export type PreCreate = (req: Request) => Params;
-
 
 export type HTTP_METHODS = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'head' | 'options';
 export type ConfigKeys = 'application' | 'bus' | 'ldap' | 'policy' | 'security' | 'smtp' | 'store' | 'view';
@@ -318,14 +152,14 @@ export type Model<T extends Base = Base> = Partial<AppModel> & {
 
 // export 
 type IORoute = {
-    [key: string]: RestHandler;
+    [key: string]: RequestHandler;
 }
 export type IORoutes = {
     [key in HTTP_METHODS]: IORoute;
 }
 
 //method path is the key, ControllerRequest, the handler is the value
-export type RouteConfig = Record<string, RestHandler[] | string>;
+export type RouteConfig = Record<string, RequestHandler[] | string>;
 
 //controller name is the key, its Routes is the value
 export type RouteMap = Record<string, RouteConfig>;
@@ -438,7 +272,7 @@ export type Modules = {
     policies: PolicyMap;
     plugins: Plugins;
     jobs: Jobs;
-    middlewares: RestMiddleware[];
+    middlewares: RequestHandler[];
 }
 
 export type AddCronReturn = (() => void) | undefined;
@@ -544,13 +378,13 @@ export type DataLoaderOptions<T> = {
 export type DataLoader = <T>() => (dataLoaderOptions: DataLoaderOptions<T>) => Promise<ResolveData<T>>;
 
 export type RouteMethods = {
-    get: (path: string, ...handler: RestHandler[]) => RouteMethods;
-    post: (path: string, ...handlerOrPreCreate: (RestHandler | PreCreate)[]) => RouteMethods;
-    put: (path: string, ...handler: RestHandler[]) => RouteMethods;
-    destroy: (path: string, ...handler: RestHandler[]) => RouteMethods;
-    patch: (path: string, ...handler: RestHandler[]) => RouteMethods;
-    options: (path: string, ...handler: RestHandler[]) => RouteMethods;
-    head: (path: string, ...handler: RestHandler[]) => RouteMethods;
+    get: (path: string, ...handler: RequestHandler[]) => RouteMethods;
+    post: (path: string, ...handlerOrPreCreate: (RequestHandler | PreCreate)[]) => RouteMethods;
+    put: (path: string, ...handler: RequestHandler[]) => RouteMethods;
+    destroy: (path: string, ...handler: RequestHandler[]) => RouteMethods;
+    patch: (path: string, ...handler: RequestHandler[]) => RouteMethods;
+    options: (path: string, ...handler: RequestHandler[]) => RouteMethods;
+    head: (path: string, ...handler: RequestHandler[]) => RouteMethods;
 }
 
 export type IOSocketRequest = Params;
@@ -608,10 +442,10 @@ export type Utils = {
 
 }
 export type Use = {
-    captcha: () => RestMiddleware;
-    excelExport: () => RestMiddleware;
-    unlink: () => RestMiddleware;
-    schema: (schema: Base) => RestMiddleware;
+    captcha: () => RequestHandler;
+    excelExport: () => RequestHandler;
+    unlink: () => RequestHandler;
+    schema: (schema: Base) => RequestHandler;
 }
 
 export type ToObjectId = (value: any) => any | any[];

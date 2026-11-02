@@ -3,7 +3,7 @@
 import clone from "lodash/clone.js";
 import type { AppModel, FindOptions, Params, DbFinalizer, FindData } from "$lib/types.js";
 import { cleanDataKey, getUniqueKeyChecker, removeModelExcludes } from "../common.js";
-// import { createConverter } from "$lib/utils/converter.ts";
+// import { createConverter } from "$lib/utils/converter.js";
 // import { ObjectId } from "mongodb";
 
 export const toProjection = (list: string[] = []) => {

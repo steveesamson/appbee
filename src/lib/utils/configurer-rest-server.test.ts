@@ -1,21 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { base, clearMocks, mockModules } from "@testapp/index.js";
 import { components, configureRealtimeRoutes, configureRestRoutes, configureRestServer, configureWorker, useConfig, usePlugin, useSource } from './configurer.js';
-import { createRestServer } from "../rest/server.js";
+import { closeRestServer, createRestServer } from "../rest/server.js";
 import type { Application } from '$lib/types.js';
 
 
 let app: Application;
 const startServer = async () => {
-	app = await createRestServer(base, { bus: null });
+	app = await createRestServer(base, { bus: null, port: 0 });
 }
 
-const stopServer = () => {
-	if (app) {
-
-		app.server?.close();
-	}
-}
+const stopServer = () => closeRestServer(app);
 
 describe('configurer-rest-server.js', () => {
 	beforeAll(async () => {
@@ -123,21 +118,17 @@ describe('configurer-rest-server.js', () => {
 				expect(configureRestRoutes).toBeDefined();
 			})
 			it('should return a router object', async () => {
-				const { policies } = components.modules!;
-				const router = await configureRestRoutes(policies);
+				const router = await configureRestRoutes();
 				expect(router).toBeTypeOf('function');
 			})
 		})
 		describe('configureRealtimeRoutes', () => {
 			beforeAll(async () => {
-				try {
-					await startServer();
-
-				} catch (error) { console.error(error) }
+				await startServer();
 			})
 
-			afterAll(() => {
-				stopServer();
+			afterAll(async () => {
+				await stopServer();
 			})
 			it('should be defined', () => {
 				expect(configureRealtimeRoutes).toBeDefined();

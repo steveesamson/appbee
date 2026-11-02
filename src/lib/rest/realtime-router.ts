@@ -42,8 +42,6 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 	req.method = mtd;
 	if (['post', 'put', 'patch'].includes(method.toLowerCase())) {
 		req.body = data;
-	}else{
-
 	}
 	const routes = ioRoutes[mtd];
 

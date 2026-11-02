@@ -3,7 +3,7 @@ export declare const SECRET = "top-secret";
 export declare const base: string;
 export declare const mockModules: () => void;
 export declare const clearMocks: () => void;
-export declare const mockResponse: (key: string, shouldBe: string) => Response<any, Record<string, any>>;
+export declare const mockResponse: (key: string, shouldBe: string) => Response;
 export declare const data: {
     name: string;
     email: string;

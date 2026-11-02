@@ -1,21 +1,22 @@
-import type { Request,  Response,  NextFunction,  DeleteContext,PutContext, GetContext, RestMiddleware } from "$lib/types.js";
+import type { Request,  Response,  NextFunction,  DeleteContext,PutContext, GetContext, RequestHandler, Context } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
 import { useUnwrap } from "$lib/utils/unwrapper.js";
 import type { Base } from "$lib/utils/valibot/schema.js";
 import { StatusCodes } from "http-status-codes";
 
-export const validateParams = <T extends Base>(schema: T): RestMiddleware => {
+export const validateParams = <T extends Base>(schema: T): RequestHandler => {
 
-    return (req: Request, res: Response, next: NextFunction) => {
+    return (req: Request, res: Response, next?: NextFunction) => {
 
 
         // const { context = {} } = req;
-        const { params = {} } = req.context as GetContext | DeleteContext | PutContext;
-        const { nuInput, unWrap } = useUnwrap(params);
+        const { context } = req //as GetContext | DeleteContext | PutContext;
+
+        const { nuInput, unWrap } = useUnwrap(context);
         const { issues, output, success } = v.safeParse(schema, nuInput);
         if (success) {
-            req.context.params = unWrap(output);
-            next();
+            req.context  = unWrap(output) as Context;
+            next?.();
         } else {
             const error = v.flatten(issues);
             const errorArray: string[] = [];

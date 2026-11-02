@@ -1,6 +1,6 @@
 import { Socket } from "socket.io";
-import type { Application, Components, HTTP_METHODS, IORequest, IORoutes, IOSocketRequest, Modules, Params, Configuration, Source, DataSource, PolicyConfig, RestMiddleware, RestHandler } from "$lib/types.js";
-import { Router, type RequestHandler } from "express";
+import type { Application, Components, HTTP_METHODS, IORequest, IORoutes, IOSocketRequest, Modules, Params, Configuration, Source, DataSource, PolicyConfig, RequestHandler } from "$lib/types.js";
+import { Router } from "express";
 import { routes } from "$lib/rest/route.js";
 import realtimeRouter from "$lib/rest/realtime-router.js";
 import { configureSources } from "../tools/data-source.js";
@@ -8,7 +8,7 @@ import loader, { isDev } from "./loader.js";
 import registerRealtimePolicies from "./register-realtime-policies.js";
 import dedupeArray from "./dedupe-array.js";
 import restRouter from "../rest/rest-router.js";
-import { decodeToken } from "../rest/middlewares/session-user.js";
+// import { decodeToken } from "../rest/middlewares/session-user.js";
 import { configurePolicies, type PolicyMap } from "./configure-policies.js";
 import { useGlobals } from "./use-globals.js";
 
@@ -59,8 +59,9 @@ const useJob = <T extends keyof Jobs>(name: T): Jobs[T] => {
 	const { modules: { jobs } } = components;
 	return jobs[name];
 }
-const configureRestRoutes = async (policiesMap: PolicyMap) => {
+const configureRestRoutes = async (): Promise<Router> => {
 
+	const { middlewares = [], policies: policiesMap } = components.modules;
 	const { loadPolicy } = loader(baseTrap.base);
 	const globalPolicy = policiesMap.parent;
 
@@ -75,12 +76,15 @@ const configureRestRoutes = async (policiesMap: PolicyMap) => {
 			const nextGlobalPolicy = (nextPolicyParams.parent && nextPolicyParams.parent.length) ? nextPolicyParams.parent : globalPolicy;
 			const nextPolicy = nextPolicyParams[key];
 			const policyNames: string[] = dedupeArray<string>((nextPolicy && nextPolicy.length) ? nextPolicy : nextGlobalPolicy);
-			const policies = [restRouter(), ...await loadPolicy(policyNames), ...handler];
-			router[method as HTTP_METHODS](rpath, ...policies as RequestHandler[]);
+			const policies = [ 
+				restRouter(),
+				...middlewares,
+				...await loadPolicy(policyNames), ...handler];
+			router[method as HTTP_METHODS](rpath, ...policies);
 			const ioRoute = components.ioRoutes[method as HTTP_METHODS];
 
 			if (ioRoute) {
-				ioRoute[rpath] = registerRealtimePolicies([...policies as RestHandler[]]);
+				ioRoute[rpath] = registerRealtimePolicies([...policies] as RequestHandler[]) as RequestHandler;
 			}
 
 		}
@@ -97,12 +101,16 @@ const configureRealtimeRoutes = (app: Application) => {
 			socket.disconnect();
 		});
 		const authToken = socket.handshake.auth.token;
-		
+
 		["get", "post", "delete", "put", "patch", "options"].forEach((method: string) => {
 			socket.on(method, (req: IOSocketRequest, cb: (re: Params) => void) => {
-				decodeToken(authToken, req).then(() => {
-					const request: IORequest = {
-					req,
+				// decodeToken(authToken, req).then(() => {
+				const request: IORequest = {
+					req: {
+						...req, headers: (authToken ? {
+							'authorization': `Bearer ${authToken}`
+						} : {})
+					},
 					cb,
 					method,
 					socket,
@@ -111,8 +119,8 @@ const configureRealtimeRoutes = (app: Application) => {
 
 				realtimeRouter(request);
 
-				}).catch((e) => console.log('configurRealtimeRoutes::', e.message));
-				
+				// }).catch((e) => console.log('configurRealtimeRoutes::', e.message));
+
 			});
 		});
 	});

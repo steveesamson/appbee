@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { base, clearMocks, mockModules } from "@testapp/index.js";
 import { serve } from "./rest-server.js";
+import { closeRestServer } from "./server.js";
 import { appState } from "../tools/app-state.js";
 import { utils } from "$lib/index.js";
 
@@ -16,14 +17,14 @@ describe("rest-server.js", async () => {
 	describe("success check with bus enabled", async () => {
 
 		it("expects app to be defined ", async () => {
-			const app = await serve(base);
+			const app = await serve(base, { port: 0 });
 			expect(app).toBeDefined();
 			const { useRedis } = appState();
 			expect(useFetch).toBeDefined();
 			expect(useRedis).toBeDefined();
 			const { configure } = useFetch();
 			expect(configure).toBeDefined();
-			app?.server?.close();
+			await closeRestServer(app);
 		});
 
 	})
