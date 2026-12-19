@@ -183,26 +183,37 @@ describe('sql-common.js', () => {
 			expect(prepSearch).toBeTypeOf('function');
 		})
 
-		const runSearch = (term: string, paths: string[]) => {
-			const orWhere = vi.fn();
-			const inner = { orWhere };
+		const runSearch = (term: string, paths: string[], storeType = 'mysql') => {
+			const orWhereRaw = vi.fn();
+			const inner = { orWhereRaw };
 			const where = vi.fn((fn: (this: unknown) => void) => fn.call(inner));
-			prepSearch(term, paths, { where, orWhere: vi.fn() }, 'users');
-			return { where, orWhere };
+			prepSearch(term, paths, { where }, 'users', storeType);
+			return { where, orWhere: orWhereRaw };
 		};
+		const LOWER_LIKE = "LOWER(??) LIKE ? ESCAPE '!'";
 
 		it('should wrap every search clause in a single where group', () => {
-			const { where, orWhere } = runSearch("jon doe", ['name', 'description']);
+			const { where, orWhere } = runSearch("Jon doe", ['name', 'description']);
 			expect(where).toHaveBeenCalledTimes(1);
 			expect(orWhere).toHaveBeenCalledTimes(4);
-			expect(orWhere).toHaveBeenCalledWith('users.name', 'like', '%jon%');
-			expect(orWhere).toHaveBeenCalledWith('users.description', 'like', '%doe%');
+			expect(orWhere).toHaveBeenCalledWith(LOWER_LIKE, ['users.name', '%jon%']);
+			expect(orWhere).toHaveBeenCalledWith(LOWER_LIKE, ['users.description', '%doe%']);
 		})
 
 		it('should keep prefixed paths as given', () => {
 			const { orWhere } = runSearch("jon", ['users.name', 'people.description']);
-			expect(orWhere).toHaveBeenCalledWith('users.name', 'like', '%jon%');
-			expect(orWhere).toHaveBeenCalledWith('people.description', 'like', '%jon%');
+			expect(orWhere).toHaveBeenCalledWith(LOWER_LIKE, ['users.name', '%jon%']);
+			expect(orWhere).toHaveBeenCalledWith(LOWER_LIKE, ['people.description', '%jon%']);
+		})
+
+		it('ignores case with ILIKE on Postgres and matches % and _ literally', () => {
+			const { orWhere } = runSearch("50%_Off!", ['name'], 'pg');
+			expect(orWhere).toHaveBeenCalledWith("?? ILIKE ? ESCAPE '!'", ['users.name', '%50!%!_Off!!%']);
+		})
+
+		it('escapes [ on SQL Server, where it starts a character class', () => {
+			const { orWhere } = runSearch("[a]", ['name'], 'mssql');
+			expect(orWhere).toHaveBeenCalledWith(LOWER_LIKE, ['users.name', '%![a]%']);
 		})
 
 		it('should add nothing for an empty search or no search paths', () => {
@@ -529,7 +540,7 @@ describe('sql-common.js', () => {
 			const finalize = getSQLFinalizer(context);
 			const out = await finalize({ query: { role: 'a' }, search: 'bob', includeMap: {} }, Promise.resolve([{ id: 1 }]));
 			expect(out).toEqual({ data: [{ id: 1 }], recordCount: 1 });
-			expect(calls).toContain('orWhere');
+			expect(calls).toContain('orWhereRaw');
 		})
 	})
 })

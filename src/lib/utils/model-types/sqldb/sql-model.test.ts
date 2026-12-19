@@ -137,14 +137,9 @@ describe('sql-model.js', () => {
 			expect(model.destroy).toBeTypeOf('function');
 		})
 
-		it('should return {data:{}}', async () => {
+		it('returns the deleted record', async () => {
 			const output = await model.destroy({ query: { id: data.id } });
-			expect(output).toEqual({ data: { id: data.id } })
-		})
-		it('should return {data:{}} with query', async () => {
-			const output = await model.destroy({ query: { id: 1 } });
-			expect(output).toEqual({ data: { id: data.id } })
-
+			expect(output).toEqual({ data })
 		})
 		it('should return an error with no id/where clause', async () => {
 			const output = await model.destroy({});

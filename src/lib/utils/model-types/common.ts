@@ -86,6 +86,12 @@ export const getUniqueKeyChecker = (context: AppModel) => (options: Params = {})
 export const hasConditions = (query?: Params | null): boolean =>
     !!query && typeof query === "object" && Object.values(query).some((value) => value !== undefined);
 
+/** The default page size of `find`, on SQL and MongoDB alike. Pass `limit: 0` for no limit. */
+export const DEFAULT_LIMIT = 1000;
+
+/** The one not-found message of update and destroy, on SQL and MongoDB alike. */
+export const NOT_FOUND = "No matching record was found.";
+
 /** An error result that carries its HTTP status, for the REST handlers to send. */
 export const modelError = (status: number, error: string) => ({ error, status });
 

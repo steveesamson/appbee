@@ -45,6 +45,11 @@ export declare class Mango {
                 0: string;
             };
         };
+        find(): {
+            toArray: () => Promise<{
+                _id: string;
+            }[]>;
+        };
         updateOne(): {
             modifiedCount: number;
         };

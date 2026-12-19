@@ -129,6 +129,10 @@ describe('mongo-model.js', () => {
 			model.db = original;
 			expect(output).toEqual({ error: 'E11000 duplicate key', status: 409 });
 		})
+		it('answers 400 when there is nothing to update', async () => {
+			const output = await model.update({ query: { id: data.id } });
+			expect(output).toEqual({ error: 'There is nothing to update: data is empty.', status: 400 });
+		})
 		it('should return an error with no query', async () => {
 			const output = await model.update({ $set: { email: 'me@me.com', name: "Steve" } });
 			expect(output).toEqual({ error: "You need a query object to update any model", status: 400 })
@@ -142,17 +146,29 @@ describe('mongo-model.js', () => {
 			expect(model.destroy).toBeTypeOf('function');
 		})
 
-		it('should return {data:{}}', async () => {
+		it('returns the deleted record for a unique-key filter', async () => {
 			const output = await model.destroy({ query: { id: data.id } });
-			expect(output).toEqual({ data: { id: data.id } })
+			expect(output).toEqual({ data })
 		})
-		it('should return {data:{}} with query', async () => {
-			const output = await model.destroy({ query: { id: data.id } });
-			expect(output).toEqual({ data: { id: data.id } })
-		})
-		it('should return array  as data with query of an array', async () => {
+		it('returns the deleted records for a list filter', async () => {
 			const output = await model.destroy({ query: { id: [data.id] } });
-			expect(output).toEqual({ data: { id: [data.id] } })
+			expect(output).toEqual({ data: [data] })
+		})
+		it('deletes exactly the records it read, one at most for a unique key', async () => {
+			const original = model.db;
+			const found: unknown[][] = [];
+			const deleteMany = vi.fn(async () => ({ deletedCount: 1 }));
+			const collection = {
+				...new Mango().collection(),
+				find: (...args: unknown[]) => { found.push(args); return { toArray: async () => [{ _id: 'a1' }] }; },
+				deleteMany,
+			};
+			model.db = { collection: () => collection };
+			const output = await model.destroy({ query: { email: 'stve@gmail.com' } });
+			model.db = original;
+			expect(found[0][1]).toEqual({ projection: { _id: 1 }, limit: 1 });
+			expect(deleteMany).toHaveBeenCalledWith({ _id: { $in: ['a1'] } });
+			expect(output.error).toBeUndefined();
 		})
 		it('should return an error with no query clause', async () => {
 			const output = await model.destroy({});
@@ -169,13 +185,13 @@ describe('mongo-model.js', () => {
 		})
 		it('should return an error', async () => {
 
-			const output = await model.update({ query: { id: data.id } });
-			expect(output).toEqual({ error: 'No, record was updated.', status: 404 })
+			const output = await model.update({ query: { id: data.id }, $set: { name: 'x' } });
+			expect(output).toEqual({ error: 'No matching record was found.', status: 404 })
 
 		})
 		it('should return array  as data with a query of an array', async () => {
 			const output = await model.destroy({ query: { id: [data.id] } });
-			expect(output).toEqual({ error: 'No, record was deleted', status: 404 })
+			expect(output).toEqual({ error: 'No matching record was found.', status: 404 })
 		})
 
 	})

@@ -8,7 +8,7 @@ import {
 	normalizeIncludes,
 	validOptionsExtractor,
 } from "./mongo-common.js";
-import { getUniqueKeyChecker, hasConditions, modelError } from "../common.js";
+import { getUniqueKeyChecker, hasConditions, modelError, NOT_FOUND } from "../common.js";
 import { StatusCodes } from "http-status-codes";
 
 const mongoDBModel = function (base: Partial<AppModel>): AppModel {
@@ -91,6 +91,9 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			if (!hasConditions(query)) {
 				return modelError(StatusCodes.BAD_REQUEST, "You need a query object to update any model");
 			}
+			if (!Object.keys(data ?? {}).length && !Object.keys(rest).length) {
+				return modelError(StatusCodes.BAD_REQUEST, "There is nothing to update: data is empty.");
+			}
 			const extractOptions = validOptionsExtractor(this);
 			const hasKey = getUniqueKeyChecker(this);
 
@@ -137,9 +140,9 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			// matched, not only what changed.
 			const touched = (matchedCount ?? modifiedCount ?? 0) + (upsertedCount ?? 0);
 			if (!touched || !ids.length) {
-				return modelError(StatusCodes.NOT_FOUND, "No, record was updated.");
+				return modelError(StatusCodes.NOT_FOUND, NOT_FOUND);
 			}
-			return this.find({ query: { id: isSingle && ids.length === 1 ? ids[0] : ids }, beeSkipCount: true, includes });
+			return this.find({ query: { id: isSingle && ids.length === 1 ? ids[0] : ids }, beeSkipCount: true, includes, limit: ids.length });
 		},
 		async destroy<T = Params>(options: DeleteOptions): Promise<DeleteData<T>> {
 			const { query } = options;
@@ -150,19 +153,29 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			const hasKey = getUniqueKeyChecker(this);
 			const extractOptions = validOptionsExtractor(this);
 
-			const args = extractOptions(query);
-			const qry = getMongoParams(args);
+			const conditions = getMongoParams(extractOptions(query));
 			const collection = this.db.collection(this.collection);
 			const isSingle = hasKey(query);
 
-			const deleteOperation = isSingle ? "deleteOne" : "deleteMany";
-			let deletedCount;
 			try {
-				({ deletedCount } = await collection[deleteOperation](qry));
+				// Read the records before deleting them, and delete exactly those: the answer is
+				// what was removed, as on SQL.
+				const matched: Params[] = await collection
+					.find(conditions, { projection: { _id: 1 }, ...(isSingle ? { limit: 1 } : {}) })
+					.toArray();
+				const ids = matched.map((doc) => doc._id);
+				if (!ids.length) {
+					return modelError(StatusCodes.NOT_FOUND, NOT_FOUND) as DeleteData<T>;
+				}
+				const found = await this.find({ query: { id: isSingle ? ids[0] : ids }, beeSkipCount: true, limit: ids.length });
+				if (found.error) {
+					return found as DeleteData<T>;
+				}
+				await collection.deleteMany({ _id: { $in: ids } });
+				return { data: found.data } as DeleteData<T>;
 			} catch (e) {
 				return handleError(e) as DeleteData<T>;
 			}
-			return (deletedCount ? { data: query } : modelError(StatusCodes.NOT_FOUND, "No, record was deleted")) as DeleteData<T>;
 		},
 	} as AppModel;
 

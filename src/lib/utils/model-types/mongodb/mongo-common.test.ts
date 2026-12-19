@@ -410,4 +410,32 @@ describe('mongo-common.js', () => {
 		})
 
 	})
+	describe('defaults shared with the SQL model', () => {
+		const stagesOf = (options: FindOptions, extra: Params = {}) => {
+			let stages: Params[] = [];
+			const model = {
+				instanceName: 'User', collection: 'users', insertKey: 'id', orderBy: '', searchPath: [], transients: ['confirm'],
+				pipeline: () => [],
+				db: { collection: () => ({ aggregate: (s: Params[]) => { stages = s; return {}; } }) },
+				...extra,
+			} as unknown as AppModel;
+			prepWhere(model, options);
+			return { match: stages[0].$match, data: stages[stages.length - 2].$facet.data as Params[] };
+		};
+
+		it('pages 1000 records by default, and none with limit 0', () => {
+			expect(stagesOf({ query: {} }).data).toContainEqual({ $limit: 1000 });
+			expect(stagesOf({ query: {}, limit: 0 }).data.some((stage) => '$limit' in stage)).toBe(false);
+		})
+		it('sorts by the key in the requested direction by default', () => {
+			expect(stagesOf({ query: {}, orderDirection: 'desc' }).data[0]).toEqual({ $sort: { _id: -1 } });
+			expect(stagesOf({ query: {} }, { orderBy: 'name' }).data[0]).toEqual({ $sort: { name: 1 } });
+		})
+		it('treats a single value after ~ as a list of one', () => {
+			expect(getMongoParams({ 'age~': 5 })).toEqual({ age: { $nin: [5] } });
+		})
+		it('leaves transient fields out of the filter', () => {
+			expect(stagesOf({ query: { confirm: 'x', name: 'a' } }).match).toEqual({ name: 'a' });
+		})
+	})
 })

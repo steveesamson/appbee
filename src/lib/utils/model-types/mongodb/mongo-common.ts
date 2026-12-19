@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import clone from "lodash/clone.js";
-import type { AppModel, FindOptions, Params, DbFinalizer, FindData } from "$lib/types.js";
-import { cleanDataKey, getUniqueKeyChecker, removeModelExcludes } from "../common.js";
+import type { AppModel, FindOptions, Params, DbFinalizer, FindData, MongoPipeline } from "$lib/types.js";
+import { cleanDataKey, DEFAULT_LIMIT, getUniqueKeyChecker, removeModelExcludes } from "../common.js";
 // import { createConverter } from "$lib/utils/converter.js";
 // import { ObjectId } from "mongodb";
 
@@ -82,7 +82,10 @@ export const getMongoParams = (opts: Params) => {
 	const whereReducer = (wheres: Params, [key, value]: [string, any]) => {
 		const { operator, field } = getOperator(key);
 
-		if (operator) {
+		if (operator === "$nin") {
+			// "Not in": a single value is a list of one, as on SQL.
+			wheres[field] = { $nin: Array.isArray(value) ? value : [value] };
+		} else if (operator) {
 			wheres[field] = { [operator]: value };
 		} else {
 			if (Array.isArray(value)) {
@@ -134,7 +137,7 @@ export const validOptionsExtractor = (context: AppModel) => (opts: Params = {}) 
 
 export const prepWhere = (context: AppModel, options: FindOptions) => {
 	const collection = context.db.collection(context.collection);
-	const { includes = "", offset = 0, limit = 25, orderBy, orderDirection, search, query = {} } = options;
+	const { includes = "", offset = 0, limit = DEFAULT_LIMIT, orderBy, orderDirection, search, query = {} } = options;
 
 	const projections =
 		typeof includes === "string" && includes.trim().length
@@ -165,28 +168,17 @@ export const prepWhere = (context: AppModel, options: FindOptions) => {
 
 	const dirBit = direction === "ASC" ? 1 : -1;
 
-	if (orderBy) {
-		let ob = orderBy.trim();
-		if (orderBy.trim() === "id") {
-			ob = "_id";
-		}
-		facetArgs.push({ $sort: { [ob]: dirBit } });
-	} else if (context.orderBy) {
-		let orderby = context.orderBy.trim();
-		if (context.orderBy.trim() === "id") {
-			orderby = "_id";
-		}
-		facetArgs.push({ $sort: { [orderby]: dirBit } });
-	} else {
-		facetArgs.push({ $sort: { _id: 1 } });
-	}
+	// The default sort is the key, in the requested direction, as on SQL.
+	const toField = (name: string) => (name === "id" ? "_id" : name);
+	const sortBy = orderBy?.trim() || context.orderBy?.trim() || context.insertKey || "id";
+	facetArgs.push({ $sort: { [toField(sortBy)]: dirBit } });
 	facetArgs.push({ $skip: parseInt(`${offset}`, 10) });
 	if (limit) {
 		facetArgs.push({ $limit: parseInt(`${limit}`, 10) });
 	}
 	const cursor = collection.aggregate([
 		{ $match: { ...queries } },
-		...context.pipeline(),
+		...(context.pipeline as MongoPipeline)(),
 		{
 			$facet: {
 				metadata: [{ $count: "recordCount" }],

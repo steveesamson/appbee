@@ -103,7 +103,8 @@ describe("restful.js", async () => {
 		})
 		it('expects handleDelete to succeed', async () => {
 			const getModel = withModel();
-			const res = mockResponse('data', 'find');
+			// The records destroy removed are sent and published.
+			const res = mockResponse('data', 'destroy');
 			const _aware = { io: null, source: null, context: {} };
 			const req = {
 				context: { params: { id: 1 } },
@@ -111,7 +112,7 @@ describe("restful.js", async () => {
 			} as unknown as Request;
 			const handler = handleDelete(getModel);
 			await handler(req, res);
-			expect(publishDestroy).toHaveBeenCalledWith(_aware, "find")
+			expect(publishDestroy).toHaveBeenCalledWith(_aware, "destroy")
 		})
 
 
@@ -166,8 +167,7 @@ describe("restful.js", async () => {
 
 		it('expects handleDelete to fail', async () => {
 			const getModel = withModel("error");
-			// The lookup before deleting fails first, and its error is reported.
-			const res = mockResponse('error', 'find');
+			const res = mockResponse('error', 'destroy');
 			const req = {
 				context: { params: { id: 1 } },
 			} as unknown as Request;
@@ -203,12 +203,24 @@ describe("restful.js", async () => {
 			expect(out.status).toBe(404);
 		})
 
-		it('handleDelete answers 404 and deletes nothing', async () => {
-			const model = emptyModel();
+		it('handleDelete passes on the 404 of destroy and publishes nothing', async () => {
+			const model = {
+				...emptyModel(),
+				destroy: vi.fn(async () => ({ error: 'No matching record was found.', status: 404 })),
+			} as unknown as AppModel;
+			const { res, out } = capture();
+			await handleDelete(() => model)({ context: { params: { id: 9 } } } as unknown as Request, res);
+			expect(out).toEqual({ status: 404, body: { error: 'No matching record was found.' } });
+			expect(model.find).not.toHaveBeenCalled();
+			expect(model.publishDestroy).not.toHaveBeenCalled();
+		})
+
+		it('handleDelete answers 404 when a model without a store deletes nothing', async () => {
+			const model = { ...emptyModel(), destroy: vi.fn(async () => ({ data: undefined })) } as unknown as AppModel;
 			const { res, out } = capture();
 			await handleDelete(() => model)({ context: { params: { id: 9 } } } as unknown as Request, res);
 			expect(out.status).toBe(404);
-			expect(model.destroy).not.toHaveBeenCalled();
+			expect(model.publishDestroy).not.toHaveBeenCalled();
 		})
 	})
 	describe('functional:status codes', () => {

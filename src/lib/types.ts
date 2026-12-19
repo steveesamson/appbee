@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Server as HTTPServer } from "http";
+import type { Knex } from "knex";
 import type { ScheduledTask } from "node-cron";
 import * as useFetch from "./tools/use-fetch.js";
 import type { Socket, Server } from "socket.io";
@@ -61,9 +62,14 @@ export type MongoUpdateOptions = UpdateKeys & {
     [key in MongoUpdateType]?: Params;
 }
 
+/**
+ * SQL updates take values in `data` only: Mongo's update operators answer 400. With `upsert`,
+ * a filter that matches nothing inserts a row built from its equality fields plus `data`.
+ */
 export type SqlUpdateOptions = {
     query: Params;
     data: Params;
+    upsert?: BoolType;
     includes?: string;
 }
 
@@ -125,9 +131,17 @@ export type AfterData<T = any> = T[];
 export type PubData<T = any> = T | T[];
 
 export type ResolveData<T = any> = T | T[];
+/** MongoDB: extra aggregation stages, run after the filter and before paging and counting. */
+export type MongoPipeline = () => Params[];
+/**
+ * SQL: receives the knex query builder of a find (joins, extra `where`s, extra selects). It runs
+ * on the records query and on the count query, so it must give the same result each call and
+ * leave ordering, limit and offset to `find`.
+ */
+export type SqlPipeline = (q: Knex.QueryBuilder) => unknown;
 export type AppModel = {
     aware: () => DBAware;
-    pipeline: () => Params[];
+    pipeline: MongoPipeline | SqlPipeline;
     resolveResult: (data: ResolveData, includeMap: IncludeMap) => Promise<ResolveData>;
     find: <T = any>(options: FindOptions) => Promise<FindData<T>>;
     create: <T = any>(options: CreateOptions) => Promise<CreateData<T>>;

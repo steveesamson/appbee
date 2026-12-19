@@ -100,17 +100,14 @@ const handleDelete = (getModel: GetModel) => async (req: Request, res: Response)
 	if (invalid) {
 		return res.status(StatusCodes.BAD_REQUEST).json({ error: invalid });
 	}
-	const { data, error: findError, status: findStatus } = await model.find({ query });
-	if (findError) {
-		return sendModelError(res, { error: findError, status: findStatus });
-	}
-	if (!data) {
-		// Always answer: no matching record used to leave the request hanging.
-		return res.status(StatusCodes.NOT_FOUND).json({ error: "No matching record was found." });
-	}
-	const { error, status } = await model.destroy({ query });
+	// destroy answers with the records it removed, or 404 when nothing matched.
+	const { data, error, status } = await model.destroy({ query });
 	if (error) {
 		return sendModelError(res, { error, status });
+	}
+	if (!data) {
+		// A model without a store deletes nothing: never answer 200 for that.
+		return res.status(StatusCodes.NOT_FOUND).json({ error: "No matching record was found." });
 	}
 	model.publishDestroy(req.aware(), data);
 	res.status(StatusCodes.OK).json({ data });
