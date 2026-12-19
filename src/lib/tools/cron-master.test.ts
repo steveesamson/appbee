@@ -191,4 +191,29 @@ describe('cron-master.js', () => {
             })
         })
     })
+    describe('enabled flag', () => {
+        it('keeps a disabled job stopped and does not run it immediately', () => {
+            const disabledTask = vi.fn();
+            const cancel = useCronMaster.add({ ...jobConfig, key: 'disabled-job', enabled: false, immediate: true, schedule: '* * * * * *', task: disabledTask });
+            expect(cancel).toBeTypeOf('function');
+            expect(useCronMaster.has('disabled-job')).toBe(true);
+            expect(disabledTask).not.toHaveBeenCalled();
+            cancel!();
+        })
+        it('does not fire a disabled job when its time comes, but fires once started', async () => {
+            vi.useFakeTimers();
+            try {
+                const fired = vi.fn();
+                useCronMaster.add({ ...jobConfig, key: 'every-second', enabled: false, immediate: false, schedule: '* * * * * *', task: fired });
+                await vi.advanceTimersByTimeAsync(3_000);
+                expect(fired).not.toHaveBeenCalled();
+                useCronMaster.start('every-second');
+                await vi.advanceTimersByTimeAsync(3_000);
+                expect(fired).toHaveBeenCalled();
+            } finally {
+                useCronMaster.evict('every-second');
+                vi.useRealTimers();
+            }
+        })
+    })
 })

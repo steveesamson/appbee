@@ -23,6 +23,7 @@ import registerRealtimePolicies from "$lib/utils/register-realtime-policies.js";
 import { useUnlink, isInside } from "$lib/tools/use-unlink.js";
 import { useEncrypt, useToken } from "$lib/tools/security.js";
 import { broadcast } from "$lib/utils/model-types/index.js";
+import { joinVerifiedRooms } from "$lib/utils/configurer.js";
 
 const capture = () => {
 	const out: { status?: number; body?: Params } = {};
@@ -169,6 +170,53 @@ describe("6. broadcasts stay within the tenant", () => {
 		expect(send).not.toHaveBeenCalled();
 		broadcast([{ verb: "create", data: {}, room: "posts" }], "acme");
 		expect(send).toHaveBeenCalledWith(expect.anything(), "tenant:acme");
+	});
+});
+
+describe("6b. single-tenant broadcasts only reach verified sockets", () => {
+	it("targets the authenticated room unless publicBroadcasts is set", () => {
+		const send = vi.fn();
+		setEnv({ isMultitenant: false }, { useBus: () => ({ broadcast: send }) });
+		broadcast([{ verb: "create", data: {}, room: "posts" }]);
+		expect(send).toHaveBeenLastCalledWith(expect.anything(), "authenticated");
+		setEnv({ isMultitenant: false, publicBroadcasts: true }, { useBus: () => ({ broadcast: send }) });
+		broadcast([{ verb: "create", data: {}, room: "posts" }]);
+		expect(send).toHaveBeenLastCalledWith(expect.anything(), undefined);
+	});
+
+	const fakeSocket = () => {
+		const rooms = new Set<string>();
+		const handlers: Record<string, () => void> = {};
+		return {
+			rooms,
+			connected: true,
+			join: vi.fn((r: string | string[]) => [r].flat().forEach((x) => rooms.add(x))),
+			leave: vi.fn((r: string) => rooms.delete(r)),
+			once: vi.fn((ev: string, fn: () => void) => { handlers[ev] = fn; }),
+			disconnect: () => handlers.disconnect?.(),
+		};
+	};
+
+	it("joins rooms only with a valid token and leaves them when it expires", async () => {
+		vi.useFakeTimers();
+		try {
+			setEnv({ isMultitenant: true, SECRET: "s", security: { tokenExpiresIn: 60 } });
+			const { sign } = await useToken();
+			const token = (await sign({ id: 1, tenant: "acme" }))!;
+
+			const anonymous = fakeSocket();
+			await joinVerifiedRooms(anonymous as never, "not-a-token");
+			expect(anonymous.rooms.size).toBe(0);
+
+			const socket = fakeSocket();
+			await joinVerifiedRooms(socket as never, token);
+			expect([...socket.rooms].sort()).toEqual(["authenticated", "tenant:acme"]);
+
+			vi.advanceTimersByTime(61_000);
+			expect(socket.rooms.size).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

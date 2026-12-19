@@ -214,6 +214,11 @@ export type AppConfig = {
     uploadDir?: string;
     templateDir?: string;
     allowedOrigins?: string[];
+    /**
+     * Send model change broadcasts to every connected socket, signed in or not. Default false:
+     * single-tenant broadcasts only reach sockets that connected with a valid token.
+     */
+    publicBroadcasts?: boolean;
     /** Express "trust proxy" setting: which proxies may set X-Forwarded-* headers. Default false. */
     trustProxy?: boolean | number | string | string[];
     /** Largest JSON, url-encoded or raw request body, in bytes. Default 1 MiB. */
@@ -501,6 +506,8 @@ export type AppState = {
         PUBLIC_DIR: string;
         VIEW_DIR: string;
         STATIC_DIR: string;
+        /** See AppConfig.publicBroadcasts. */
+        publicBroadcasts?: boolean;
     },
     model: Models;
     plugin: Plugins;

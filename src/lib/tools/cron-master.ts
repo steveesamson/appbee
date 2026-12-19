@@ -65,11 +65,18 @@ const createCronMaster = (): CronMaster => {
                 return undefined;
             }
             const timezone = (cron.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone) as string;
-            const runner: ScheduledTask = cronRunner.schedule(cron.schedule, cron.task, { scheduled: cron.enabled, timezone });
-            const job: CronJob = { runner, name: cron.name, key: cron.key, status: 'running' };
+            // node-cron 4 dropped the `scheduled` option and schedule() always starts the task, so
+            // disabled jobs used to run anyway. createTask() makes a stopped task; start it only
+            // when the job is enabled.
+            const runner: ScheduledTask = cronRunner.createTask(cron.schedule, cron.task, { timezone, name: cron.key });
+            const job: CronJob = { runner, name: cron.name, key: cron.key, status: 'disabled' };
+            if (cron.enabled) {
+                runner.start();
+                job.status = 'running';
+            }
 
             cronStack[cron.key] = job;
-            if (cron.immediate) {
+            if (cron.immediate && cron.enabled) {
                 cron.task();
             }
             console.log(`Added Job:${cron.name}.`);

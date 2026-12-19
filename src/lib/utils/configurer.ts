@@ -13,7 +13,7 @@ import { configurePolicies, type PolicyMap } from "./configure-policies.js";
 import { useGlobals } from "./use-globals.js";
 import { appState } from "$lib/tools/app-state.js";
 import { decodeToken } from "$lib/rest/middlewares/session-user.js";
-import { tenantRoom } from "./model-types/index.js";
+import { AUTHENTICATED_ROOM, tenantRoom } from "./model-types/index.js";
 
 const baseTrap: { base: string; } = { base: '' };
 const ioRoutes: IORoutes = {
@@ -98,6 +98,46 @@ const configureRestRoutes = async (): Promise<Router> => {
 	return router;
 };
 
+/** setTimeout cannot wait longer than this (about 24.8 days). */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/**
+ * Puts a socket in the rooms that model broadcasts go to, based only on a verified token, never
+ * on anything the client claims: the authenticated room, and in a multi-tenant app its tenant's
+ * room. The socket leaves those rooms when the token expires, so an expired session stops
+ * receiving changes even if the connection stays open.
+ */
+export const joinVerifiedRooms = async (socket: Socket, token: string) => {
+	const holder: { currentUser?: Params; context?: Params } = {};
+	await decodeToken(token, holder as unknown as IOSocketRequest);
+	if (!holder.currentUser) {
+		return;
+	}
+	const rooms = [AUTHENTICATED_ROOM];
+	const tenant = holder.context?.tenant;
+	if (appState().env?.isMultitenant && tenant) {
+		rooms.push(tenantRoom(tenant));
+	}
+	const exp = Number(holder.currentUser.exp);
+	const remaining = Number.isFinite(exp) ? exp * 1000 - Date.now() : Infinity;
+	if (remaining <= 0) {
+		return;
+	}
+	socket.join(rooms);
+	if (remaining !== Infinity) {
+		const leave = () => rooms.forEach((room) => socket.leave(room));
+		// Tokens that outlive the longest timer get re-checked when that timer fires.
+		const timer = setTimeout(() => {
+			leave();
+			if (remaining > MAX_TIMER_MS && socket.connected) {
+				joinVerifiedRooms(socket, token).catch((e: unknown) => console.error(e));
+			}
+		}, Math.min(remaining, MAX_TIMER_MS));
+		timer.unref?.();
+		socket.once("disconnect", () => clearTimeout(timer));
+	}
+};
+
 const configureRealtimeRoutes = (app: Application) => {
 
 	// app.io?.engine.use(realtimeSessionUser());
@@ -108,16 +148,8 @@ const configureRealtimeRoutes = (app: Application) => {
 		});
 		const authToken = socket.handshake.auth.token;
 
-		// In a multi-tenant app, model broadcasts go to a per-tenant room. A socket joins its
-		// tenant's room only from a verified token, never from anything the client claims.
-		if (authToken && appState().env?.isMultitenant) {
-			const holder: { currentUser?: Params; context?: Params } = {};
-			decodeToken(authToken, holder as unknown as IOSocketRequest)
-				.then(() => {
-					const tenant = holder.context?.tenant;
-					if (tenant) socket.join(tenantRoom(tenant));
-				})
-				.catch((e: unknown) => console.error(e));
+		if (authToken) {
+			joinVerifiedRooms(socket, authToken).catch((e: unknown) => console.error(e));
 		}
 
 		["get", "post", "delete", "put", "patch", "options"].forEach((method: string) => {

@@ -13,6 +13,7 @@ import type { Params, Resource, Application } from "../types.js";
 import objectIsEmpty from "../utils/object-is-empty.js";
 import { isDev } from "../utils/loader.js";
 import { jsonErrorHandler } from "./error-handler.js";
+import { resolvePublicDir } from "./static-dir.js";
 
 
 export const createRestServer = async (base: string, extension: Params = {}): Promise<Application> => {
@@ -21,7 +22,9 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	const { configuration, modules, models: model } = components;
 
 	const { view, application, security, bus /*, smtp*/ } = configuration;
-	const { staticDir = "", viewDir = "", } = view;
+	const { staticDir = "", viewDir = "", } = view ?? {};
+	// Fails fast on a staticDir that would expose the app folder; undefined means no static files.
+	const publicDir = resolvePublicDir(base, staticDir);
 	const { useMultiTenant, port, host, mountRestOn, ioTransport: transports, uploadDir = "", templateDir = "", appName = "" } = application;
 	const { controllers, plugins:plugin } = modules;
 
@@ -47,7 +50,7 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 			APP_HOST: host,
 			MOUNT_PATH: mountRestOn || "",
 			BASE_DIR: base,
-			PUBLIC_DIR: join(base, staticDir),
+			PUBLIC_DIR: publicDir ?? "",
 			UPLOAD_DIR: join(base, staticDir, uploadDir),
 			VIEW_DIR: join(base, viewDir),
 			STATIC_DIR: staticDir,
@@ -55,6 +58,7 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 			SECRET: security.secret,
 			security,
 			isMultitenant: useMultiTenant === true,
+			publicBroadcasts: application.publicBroadcasts === true,
 			resources
 		}
 	});
@@ -100,7 +104,8 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	app.use(
 		[helmet(),
 		cors(corsOptions),
-		express.static(PUBLIC_DIR!),
+		// Only a configured public folder is served; there is no fallback to the app folder.
+		...(PUBLIC_DIR ? [express.static(PUBLIC_DIR)] : []),
 		compression({ threshold: 0 }),
 		methodOverride(),
 		beeMultiparts({
