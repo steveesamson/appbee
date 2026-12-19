@@ -166,7 +166,8 @@ describe("restful.js", async () => {
 
 		it('expects handleDelete to fail', async () => {
 			const getModel = withModel("error");
-			const res = mockResponse('error', 'destroy');
+			// The lookup before deleting fails first, and its error is reported.
+			const res = mockResponse('error', 'find');
 			const req = {
 				context: {},
 			} as Request;
@@ -179,4 +180,35 @@ describe("restful.js", async () => {
 
 	})
 
+	describe('functional:no match', () => {
+		const emptyModel = () => ({
+			find: vi.fn(async () => ({ data: undefined })),
+			update: vi.fn(async () => ({ data: undefined })),
+			destroy: vi.fn(async () => ({ data: {} })),
+			publishUpdate: vi.fn(),
+			publishDestroy: vi.fn(),
+		}) as unknown as AppModel;
+		const capture = () => {
+			const out: { status?: number; body?: Record<string, unknown> } = {};
+			const res = {
+				status(s: number) { out.status = s; return res; },
+				json(b: Record<string, unknown>) { out.body = b; return res; },
+			};
+			return { res: res as never, out };
+		};
+
+		it('handleUpdate answers 404 instead of hanging', async () => {
+			const { res, out } = capture();
+			await handleUpdate(emptyModel)({ context: { params: { id: 9 } } } as unknown as Request, res);
+			expect(out.status).toBe(404);
+		})
+
+		it('handleDelete answers 404 and deletes nothing', async () => {
+			const model = emptyModel();
+			const { res, out } = capture();
+			await handleDelete(() => model)({ context: { params: { id: 9 } } } as unknown as Request, res);
+			expect(out.status).toBe(404);
+			expect(model.destroy).not.toHaveBeenCalled();
+		})
+	})
 })

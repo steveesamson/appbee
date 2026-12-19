@@ -1,7 +1,6 @@
 import { join } from "node:path";
-import express, { Router, type Request, type Response, type NextFunction } from "express";
+import express, { Router } from "express";
 import compression from "compression";
-import errorHandler from "errorhandler";
 import cors from "cors";
 import helmet from "helmet";
 import { Server } from "socket.io";
@@ -13,6 +12,7 @@ import beeMultiparts from "./multiparts.js";
 import type { Params, Resource, Application } from "../types.js";
 import objectIsEmpty from "../utils/object-is-empty.js";
 import { isDev } from "../utils/loader.js";
+import { jsonErrorHandler } from "./error-handler.js";
 
 
 export const createRestServer = async (base: string, extension: Params = {}): Promise<Application> => {
@@ -132,20 +132,9 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	configureRealtimeRoutes(app);
 	app.use(MOUNT_PATH, router);
 
-	// Error handlers go last so they see errors from the routes. Stack traces are only shown
-	// in development; elsewhere the client gets a generic message.
-	if (isDev) {
-		app.use(errorHandler());
-	} else {
-		app.use((err: { status?: number; statusCode?: number; message?: string }, _req: Request, res: Response, next: NextFunction) => {
-			if (res.headersSent) {
-				return next(err);
-			}
-			console.error(err);
-			const status = err?.status ?? err?.statusCode ?? 500;
-			res.status(status).json({ error: status < 500 && err?.message ? err.message : "Internal Server Error" });
-		});
-	}
+	// The error handler goes last so it sees errors from the routes, including rejected async
+	// handlers. Messages and stacks of server errors are only shown in development.
+	app.use(jsonErrorHandler(isDev));
 
 	const listenPort = typeof extension.port === "number" ? extension.port : APP_PORT;
 	await new Promise<void>((resolve, reject) => {

@@ -8,6 +8,7 @@ import loader, { isDev } from "./loader.js";
 import registerRealtimePolicies from "./register-realtime-policies.js";
 import dedupeArray from "./dedupe-array.js";
 import restRouter from "../rest/rest-router.js";
+import { asyncHandler } from "../rest/async-handler.js";
 import { configurePolicies, type PolicyMap } from "./configure-policies.js";
 import { useGlobals } from "./use-globals.js";
 import { appState } from "$lib/tools/app-state.js";
@@ -82,7 +83,10 @@ const configureRestRoutes = async (): Promise<Router> => {
 				restRouter(),
 				...middlewares,
 				...await loadPolicy(policyNames), ...handler];
-			router[method as HTTP_METHODS](rpath, ...policies);
+			// Every handler is wrapped so async failures reach the error handler instead of
+			// hanging the request. Socket routes use the raw chain: their runner already
+			// handles rejected promises.
+			router[method as HTTP_METHODS](rpath, ...(policies as RequestHandler[]).map(asyncHandler));
 			const ioRoute = components.ioRoutes[method as HTTP_METHODS];
 
 			if (ioRoute) {

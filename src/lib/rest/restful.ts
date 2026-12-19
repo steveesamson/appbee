@@ -67,25 +67,31 @@ const handleUpdate = (getModel: GetModel) => async (
 		return res.status(StatusCodes.OK).json({ error });
 	}
 
-	if (data) {
-		model.publishUpdate(req.aware(), data);
-		res.status(StatusCodes.OK).json({ data });
+	if (!data) {
+		// Always answer: no matching record used to leave the request hanging.
+		return res.status(StatusCodes.NOT_FOUND).json({ error: "No matching record was found." });
 	}
+	model.publishUpdate(req.aware(), data);
+	res.status(StatusCodes.OK).json({ data });
 };
 const handleDelete = (getModel: GetModel) => async (req: Request, res: Response) => {
 	const { query: qry = {}, params = {} } = req.context as DeleteContext;
 	const model = getModel(req);
 	const query = { ...qry, ...params }
-	const { data } = await model.find({ query });
+	const { data, error: findError } = await model.find({ query });
+	if (findError) {
+		return res.status(StatusCodes.OK).json({ error: findError });
+	}
+	if (!data) {
+		// Always answer: no matching record used to leave the request hanging.
+		return res.status(StatusCodes.NOT_FOUND).json({ error: "No matching record was found." });
+	}
 	const { error } = await model.destroy({ query });
 	if (error) {
 		return res.status(StatusCodes.OK).json({ error });
 	}
-
-	if (data) {
-		model.publishDestroy(req.aware(), data);
-		res.status(StatusCodes.OK).json({ data });
-	}
+	model.publishDestroy(req.aware(), data);
+	res.status(StatusCodes.OK).json({ data });
 };
 
 export { handleGet, handleCreate, handleUpdate, handleDelete };
