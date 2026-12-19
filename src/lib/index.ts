@@ -14,6 +14,7 @@ import type { Use, Utils } from "$lib/types.js";
 export { StatusCodes } from "http-status-codes";
 export { Route } from "$lib/rest/route.js"
 export { appState, workerState } from "$lib/tools/app-state.js";
+export { defineModel, defineApp, defineStore, defineSecret, defineView, defineBus, definePolicy, defineLDAP, defineSmtp, defineCron } from "$lib/utils/helpers.js"
 export { useSchema } from "$lib/utils/valibot/schema.js";
 export { v, x } from "$lib/common/valibot.js";
 export { work } from "$lib/worker/worker.js";
@@ -27,7 +28,6 @@ export const use: Use = {
     schema,
     excelExport
 };
-
 export const utils: Utils = {
     raa: resolveAsyncAwait,
     useDataLoader,

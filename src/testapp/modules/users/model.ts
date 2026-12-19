@@ -1,5 +1,5 @@
-import { type Model } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
+import { defineModel } from "$lib/utils/helpers.js";
 
 const schema = v.object({
   id: v.string(),
@@ -9,12 +9,10 @@ const schema = v.object({
   withError: v.optional(v.string())
 });
 
-const Users: Model<typeof schema> = {
+export default defineModel<typeof schema>({
   schema,
   store: 'people',
   searchPath: ['username', 'account_name'],
   insertKey: 'id',
   uniqueKeys: ['id'],
-};
-
-export default Users;
+});

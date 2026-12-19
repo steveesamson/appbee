@@ -18,10 +18,10 @@ export const work = async (base: string, app: WorkerApp): Promise<void> => {
 
 export const createWorker = async (base: string, app: WorkerApp, extension?: Params): Promise<void> => {
 	await configureWorker(base, extension);
-	const { configuration, models: model } = components;
+	const { configuration, models: model , modules} = components;
 	const { application, security, bus/*, smtp*/ } = configuration;
 	const { useMultiTenant, uploadDir = "", templateDir = "", appName = "" } = application;
-
+	const { plugins:plugin } = modules;
 	if (objectIsEmpty(bus)) {
 		throw Error("Sorry, am bailing; I cannot find working config for bus.");
 	}
@@ -41,6 +41,7 @@ export const createWorker = async (base: string, app: WorkerApp, extension?: Par
 			security,
 		},
 		model,
+		plugin
 	});
 	const brel = "../tools/event-bus.js";
 	const profile = "worker";

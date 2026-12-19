@@ -1,29 +1,31 @@
 /**
  * Created by steve Samson <stevee.samson@gmail.com> on 2/5/14.
  */
-import type { Request, Response, NextFunction } from "$lib/types.js";
+import { appState } from "$lib/index.js";
+import type { Request, Response, NextFunction, PostContext } from "$lib/types.js";
 import { StatusCodes } from "http-status-codes";
 
 
 export default async (req: Request, res: Response, next: NextFunction) => {
 
     // req = <Request>req;
-
-    if (!req.context.otp) {
+    const { data: { otp, payload, userId } } = req.context as PostContext<{otp: string; payload:string; userId: string;}>;
+    if (!otp) {
         console.log("Access denied to %s", req.url);
 
         return res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Invalid operation.' });
     }
+    const { model } = appState()
 
-    const { otp, payload, userId } = req.context;
+    // const { otp, payload, userId } = req.context;
 
-    let Otps = Models.getOtps(req);
-    const rw = await Otps.find({ id: otp, relax_exclude: true });
+    let Otps = model.Accounts(req);
+    const { data:rw } = await Otps.find({ query:{ id: otp, relax_exclude: true }});
     if (rw && rw.pin === payload) {
 
-        await Otps.destroy({ id: otp });
-        delete req.context.userId;
-        req.context.id = userId;
+        await Otps.destroy({query:{ id: otp }});
+        // delete req.context.userId;
+        // req.context.id = userId;
 
         next();
     } else {

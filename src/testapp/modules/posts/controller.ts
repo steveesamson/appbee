@@ -64,7 +64,6 @@ destroy(`/posts/:id?`, (req, res) => {
 
 patch(`/posts/:id?`, (req, res) => {
     const { query, params, ...others } = req.context as PutContext;
-
     if (!params.id && !query.id) {
         return res.status(StatusCodes.OK).json({ error: "You need an id/where object to update any model" });
     }

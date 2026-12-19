@@ -1,10 +1,10 @@
 import type { Request,  Response,  NextFunction,  DeleteContext,PutContext, GetContext, RequestHandler, Context } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
 import { useUnwrap } from "$lib/utils/unwrapper.js";
-import type { Base } from "$lib/utils/valibot/schema.js";
+import type { ModelSchema } from "$lib/utils/valibot/schema.js";
 import { StatusCodes } from "http-status-codes";
 
-export const validateParams = <T extends Base>(schema: T): RequestHandler => {
+export const validateParams = <T extends ModelSchema>(schema: T): RequestHandler => {
 
     return (req: Request, res: Response, next?: NextFunction) => {
 

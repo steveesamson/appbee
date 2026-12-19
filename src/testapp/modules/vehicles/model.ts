@@ -1,4 +1,4 @@
-import { type Model } from "$lib/types.js";
+import { defineModel } from "$lib/utils/helpers.js";
 import { v } from '$lib/common/valibot.js';
 
 const schema = v.object({
@@ -7,8 +7,6 @@ const schema = v.object({
     model: v.string()
 });
 
-const Vehicles: Model<typeof schema> = {
+export default defineModel<typeof schema>({
     schema,
-};
-
-export default Vehicles;
+});

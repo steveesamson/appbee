@@ -26,7 +26,7 @@ const patchOnCurrentUser = async (req: Request) => {
 		}
 	}
 }
-export const restSessionUser = () => async (req: Request, res: Response, next: NextFunction) => {
+export const restSessionUser = async (req: Request, res: Response, next: NextFunction) => {
 	await patchOnCurrentUser(req);
 	multiTenancy(req, res, next);
 };

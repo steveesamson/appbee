@@ -1,10 +1,14 @@
-import { type Params, type GetContext, type NextFunction,  type Request } from "$lib/types.js";
+import { type GetContext, type NextFunction,  type Request } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
 
 
-export type Base<T extends Params = Params> = v.ObjectSchema<
-    { [K in keyof T]: v.BaseSchema<T[K], T[K], v.BaseIssue<T[K]>> },
-    undefined
+// export type Base<T extends Params = Params> = v.ObjectSchema<
+//     { [K in keyof T]: v.BaseSchema<T[K], T[K], v.BaseIssue<T[K]>> },
+//     undefined
+// >;
+export type ModelSchema = v.ObjectSchema<
+  v.ObjectEntries,
+  v.ErrorMessage<v.ObjectIssue> | undefined
 >;
 
 export type BeeBase = v.ObjectSchema<{ id: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>> },
@@ -74,4 +78,4 @@ export const useSchema = <
 };
 
 
-export type Infer<T extends Base> = v.InferOutput<T>;
+export type Infer<T extends ModelSchema> = v.InferOutput<T>;

@@ -1,13 +1,10 @@
-import type { Model } from "$lib/types.js";
-
-
-const Accounts: Model = {
-    schema: {
-        name: 'boolean',
-        id: 'number'
-    },
+import { defineModel } from "$lib/utils/helpers.js";
+import { v } from "$lib/common/valibot.js"
+ 
+defineModel({
+    schema: v.object({
+        name: v.string(),
+        id: v.number()
+    }),
     collection: '_accounts_store'
-};
-
-// export { Accounts };
-// export default Accounts;
+});

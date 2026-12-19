@@ -1,7 +1,8 @@
 
-import type { PolicyConfig } from "$lib/types.js";
+import { definePolicy } from "$lib/utils/helpers.js";
+ 
 
-const policies: PolicyConfig = {
+export default definePolicy({
     '*': true,//Global
     post: {
         '*': ['allowAll'],
@@ -14,6 +15,4 @@ const policies: PolicyConfig = {
         '/accounts/:id?': true,
         '/deadend': false
     },
-};
-
-export default policies;
+});

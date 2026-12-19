@@ -1,7 +1,8 @@
 
-import type { AppConfig } from "$lib/types.js";
+import { defineApp} from "$lib/utils/helpers.js";
 
-const app: AppConfig = {
+
+export default defineApp({
     appName: "TestApp",
     port: 8000,
     spa: true,
@@ -9,8 +10,4 @@ const app: AppConfig = {
     useMultiTenant: false,
     ioTransport: ['websocket', 'polling'],
     uploadDir: 'uploads',
-
-
-};
-
-export default app;
+});

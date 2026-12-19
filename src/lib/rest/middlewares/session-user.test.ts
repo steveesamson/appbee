@@ -25,11 +25,11 @@ describe('session-user.js', () => {
 				headers: {
 					'authorization': `Bearer ${jwt}`
 				}
-			} as Request;
+			} as unknown as Request;
 			const next = vi.fn(() => {
 				expect(req.currentUser).toBe('verified');
 			});
-			await restSessionUser()(req, {} as Response, next);
+			await restSessionUser(req, {} as Response, next);
 
 		});
 	})

@@ -1,11 +1,10 @@
 
-import type { ViewConfig } from "$lib/types.js";
+import { defineView } from "$lib/utils/helpers.js";
 
-const view: ViewConfig = {
+export default defineView({
         engine: 'stud',
         staticDir: 'public',
         viewDir: 'views',
         indexFile: 'index'
-};
+});
 
-export default view;

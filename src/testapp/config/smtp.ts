@@ -1,6 +1,6 @@
-import type { SMTPConfig } from "$lib/types.js";
+import { defineSmtp } from "$lib/utils/helpers.js";
 
-const smtp: SMTPConfig = {
+export default defineSmtp({
     sender: 'Domain Supports <support@domain.net>',
     // templateFile: 'mail.html',
     host: 'localhost',
@@ -16,6 +16,4 @@ const smtp: SMTPConfig = {
     // },
     maxConnections: 5,
     maxMessages: 10
-};
-
-export default smtp;
+});

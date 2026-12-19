@@ -1,6 +1,6 @@
-import type { StoreConfigMap } from "$lib/types.js";
+import { defineStore } from "$lib/utils/helpers.js";
 
-const store: StoreConfigMap = {
+export default defineStore({
   core: {
     type: "mongodb",
     host: "localhost",
@@ -50,6 +50,4 @@ const store: StoreConfigMap = {
     password: "password",
     flushOnStart: true
   }
-};
-
-export default store;
+});

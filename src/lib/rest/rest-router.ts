@@ -31,7 +31,7 @@ const restRouter = () => (_req:RawReq, _res: RawRes, _next: RawNext) => {
 	req.aware = () => {
 		return { io: req.io, source: req.source, context: req.context };
 	}
-	restSessionUser()(req, res, next)
+	restSessionUser(req, res, next)
 };
 
 export default restRouter;

@@ -38,6 +38,7 @@ export type MultiPartFile = FileRenameTo & {
 //local
 type BaseContext = {
     tenant?: string;
+    pin?:string;
     __client_time?: string;
     params: Params;
     //  includes?: string | string[] | 1;

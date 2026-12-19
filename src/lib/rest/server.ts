@@ -22,7 +22,7 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	const { view, application, security, bus /*, smtp*/ } = configuration;
 	const { staticDir = "", viewDir = "", } = view;
 	const { useMultiTenant, port, host, mountRestOn, ioTransport: transports, uploadDir = "", templateDir = "", appName = "" } = application;
-	const { controllers } = modules;
+	const { controllers, plugins:plugin } = modules;
 
 	const resources: Resource[] = Object.keys(controllers)
 		.sort()
@@ -85,7 +85,7 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 		});
 	}
 
-	appState({ model });
+	appState({ model, plugin });
 	const app: Application = express();
 	app.set("trust proxy", true);
 

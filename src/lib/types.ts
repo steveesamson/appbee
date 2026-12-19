@@ -4,7 +4,7 @@ import type { ScheduledTask } from "node-cron";
 import * as useFetch from "./tools/use-fetch.js";
 import type { Socket, Server } from "socket.io";
 import type { PolicyMap } from "./utils/configure-policies.js";
-import type { Base } from './utils/valibot/schema.js';
+import type { ModelSchema } from './utils/valibot/schema.js';
 import type { Request, Response, Application, NextFunction } from "./common/express-extension.js";
 import type { DBType, Params, Source, MultiPartFile, GetContext, PostContext, PutContext, DeleteContext, Context } from "./common/base-types.js";
 
@@ -131,7 +131,7 @@ export type AppModel = {
     publishDestroy: (req: RequestAware, data: PubData) => void;
     storeType?: string;
     dbSchema: string;
-    schema: Base;
+    schema: ModelSchema;
     uniqueKeys: string[];
     includes: string[];
     transients: string[];
@@ -146,7 +146,7 @@ export type AppModel = {
     insertKey?: string;
 }
 
-export type Model<T extends Base = Base> = Partial<AppModel> & {
+export type Model<T extends ModelSchema = ModelSchema> = Partial<AppModel> & {
     schema: T;
 };
 
@@ -423,10 +423,6 @@ export type Components = {
     ioRoutes: IORoutes;
 }
 
-
-
-
-
 export type Utils = {
     raa: (promise: Promise<Params>) => Promise<Result>;
     useDataLoader: DataLoader;
@@ -445,7 +441,7 @@ export type Use = {
     captcha: () => RequestHandler;
     excelExport: () => RequestHandler;
     unlink: () => RequestHandler;
-    schema: (schema: Base) => RequestHandler;
+    schema: (schema: ModelSchema) => RequestHandler;
 }
 
 export type ToObjectId = (value: any) => any | any[];
@@ -461,6 +457,7 @@ export type WorkerState = {
         SECRET: string;
     },
     model: Models;
+    plugin: Plugins;
     // sendMail: (options: MailOptions) => Promise<import('nodemailer/lib/smtp-transport/index.js').SMTPTransport.SentMessageInfo>;
     useBus: () => EventBusType;
     useQueue: (queueName: string) => BeeQueueType;
@@ -487,6 +484,7 @@ export type AppState = {
         STATIC_DIR: string;
     },
     model: Models;
+    plugin: Plugins;
     // sendMail: (options: MailOptions) => Promise<import('nodemailer/lib/smtp-transport/index.js').SMTPTransport.SentMessageInfo>;
     useBus: () => EventBusType;
     useQueue?: (queueName: string) => BeeQueueType;

@@ -25,8 +25,6 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 	req.io = socket;
 	req.url = req.path;
 
-
-
 	const { data, path } = req;
 	const parts = path.split(/\?/);
 	if (parts.length > 1) {
@@ -34,11 +32,9 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 		req.path = _path;
 		const searchParams = new URLSearchParams(parts[1]);
         req.query = Object.fromEntries(searchParams.entries());
-		// req.query = { ...qs.decode(parts[1]) };
 	}
 
 	delete req.data;
-	// req.body = data;
 	req.method = mtd;
 	if (['post', 'put', 'patch'].includes(method.toLowerCase())) {
 		req.body = data;

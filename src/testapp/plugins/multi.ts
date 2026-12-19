@@ -8,3 +8,21 @@ declare global {
 export const listFolders = (folderName: string): string => 'listFolders';
 
 export const listFiles = (fileName?: string): string => 'listFiles';
+
+class Storage {
+    public static getInstance(){
+        return new Storage();
+    }
+    store(data:any){}
+    eject(data:any){}
+}
+
+export const storage = (): Storage =>{
+    return Storage.getInstance();
+}
+
+declare global {
+    interface Plugins {
+        storage: () => Storage;
+    }
+  }
