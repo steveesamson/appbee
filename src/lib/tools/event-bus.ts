@@ -3,14 +3,15 @@ import { appState } from "$lib/tools/app-state.js";
 import { BusMessenger } from "./bus-messenger.js";
 
 
+/** One registration. Its object identity is what unsubscribing removes. */
+type Registration = { fn: EventHandler };
+
 class DevBus implements EventBusType {
 	static instance: DevBus;
-	listeners: Params<Params<EventHandler>> = {};
-	shortId: { generate: () => string } = {
-		generate() {
-			return `fn-${new Date().getTime()}`;
-		}
-	}
+	// Registrations per event, in the order they were added. Each one is its own object, so
+	// two listeners can never overwrite each other (IDs taken from Date.now() used to collide
+	// within the same millisecond) and the same function may be registered twice.
+	private listeners = new Map<string, Registration[]>();
 	name = "DevBus";
 	constructor() {
 		if (!DevBus.instance) {
@@ -19,36 +20,47 @@ class DevBus implements EventBusType {
 		return DevBus.instance;
 	}
 
-	private addListener(eventName: string, fn: EventHandler, key: string) {
-		const registeredListeners = this.listeners[eventName] || {};
-		registeredListeners[key] = fn;
-		this.listeners[eventName] = registeredListeners;
+	private add(eventName: string, registration: Registration) {
+		const registrations = this.listeners.get(eventName) ?? [];
+		registrations.push(registration);
+		this.listeners.set(eventName, registrations);
 	}
 
-	private removeListener(eventName: string, fnId: string) {
-		const lisMap = this.listeners[eventName];
-		delete lisMap[fnId];
+	private remove(eventName: string, registration: Registration) {
+		const registrations = this.listeners.get(eventName);
+		if (!registrations) return;
+		const index = registrations.indexOf(registration);
+		if (index !== -1) registrations.splice(index, 1);
+		if (!registrations.length) this.listeners.delete(eventName);
 	}
 
 	once(eventName: string, fn: EventHandler) {
-		const fnId = this.shortId.generate();
-		const onceWrapper = (data: Params) => {
-			fn(data);
-			this.removeListener(eventName, fnId);
+		const registration: Registration = {
+			fn: (data: Params) => {
+				// Remove first, so it can't fire twice even if fn emits the same event or throws.
+				this.remove(eventName, registration);
+				fn(data);
+			},
 		};
-		this.addListener(eventName, onceWrapper, fnId);
+		this.add(eventName, registration);
 	}
 	on(eventName: string, fn: EventHandler) {
-		const fnId = this.shortId.generate();
-		this.addListener(eventName, fn, fnId);
-		return () => this.removeListener(eventName, fnId);
+		const registration: Registration = { fn };
+		this.add(eventName, registration);
+		return () => this.remove(eventName, registration);
 	}
 
 	emit(eventName: string, data: Params) {
-		const fns = Object.values(this.listeners[eventName]);
-		fns.forEach((f: EventHandler) => {
-			f(data);
-		});
+		// Iterate over a copy: listeners may subscribe or unsubscribe while being called.
+		// An event with no listeners is simply a no-op.
+		for (const { fn } of [...(this.listeners.get(eventName) ?? [])]) {
+			try {
+				fn(data);
+			} catch (e) {
+				// One failing listener must not stop the others.
+				console.error(`DevBus: listener for '${eventName}' failed:`, e);
+			}
+		}
 	}
 
 	broadcast(load: Params, room?: string) {

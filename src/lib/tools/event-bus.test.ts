@@ -56,6 +56,53 @@ describe('event-bus.js', () => {
 				expect(cb).toHaveBeenCalledWith({ foo: 'bar' });
 
 			});
+			it('keeps every listener registered in the same millisecond', () => {
+				vi.useFakeTimers();
+				const bus = initEventBus()();
+				const first = vi.fn();
+				const second = vi.fn();
+				bus.on('same-ms', first);
+				bus.on('same-ms', second);
+				vi.useRealTimers();
+				bus.emit('same-ms', { n: 1 });
+				expect(first).toHaveBeenCalledOnce();
+				expect(second).toHaveBeenCalledOnce();
+			});
+			it('does nothing when emitting or unsubscribing with no listeners', () => {
+				const bus = initEventBus()();
+				expect(() => bus.emit('nobody-listens', {})).not.toThrow();
+				const off = bus.on('short-lived', vi.fn());
+				off();
+				expect(() => off()).not.toThrow();
+				expect(() => bus.emit('short-lived', {})).not.toThrow();
+			});
+			it('unsubscribes only the listener it was given', () => {
+				const bus = initEventBus()();
+				const kept = vi.fn();
+				const dropped = vi.fn();
+				bus.on('partial', kept);
+				const off = bus.on('partial', dropped);
+				off();
+				bus.emit('partial', {});
+				expect(kept).toHaveBeenCalledOnce();
+				expect(dropped).not.toHaveBeenCalled();
+			});
+			it('fires a once listener a single time, even if it re-emits the event', () => {
+				const bus = initEventBus()();
+				const cb = vi.fn(() => bus.emit('reentrant', {}));
+				bus.once('reentrant', cb);
+				bus.emit('reentrant', {});
+				expect(cb).toHaveBeenCalledOnce();
+			});
+			it('keeps calling other listeners when one throws', () => {
+				vi.spyOn(console, 'error').mockImplementation(() => { });
+				const bus = initEventBus()();
+				const after = vi.fn();
+				bus.on('faulty', () => { throw new Error('listener bug'); });
+				bus.on('faulty', after);
+				bus.emit('faulty', {});
+				expect(after).toHaveBeenCalledOnce();
+			});
 			it('should broadcast event on appState.IO', () => {
 				const eventBus = initEventBus();
 				const astate: AppState = appState();
