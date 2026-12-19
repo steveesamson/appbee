@@ -335,6 +335,9 @@ export class Mango {
             insertMany() {
                 return dis.withError ? { acknowledged: 0 } : { acknowledged: true, insertedIds: { 0: '67a2b1f94d1c3bd7610536a9' } }
             },
+            find() {
+                return { toArray: async () => (dis.withError ? [] : [{ _id: '67a2b1f94d1c3bd7610536a9' }]) };
+            },
             updateOne() {
                 return dis.withError ? { modifiedCount: 0 } : { modifiedCount: 1 }
             },

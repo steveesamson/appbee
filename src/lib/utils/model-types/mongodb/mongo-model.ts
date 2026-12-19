@@ -113,7 +113,14 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			const updateOperation = isSingle ? "updateOne" : "updateMany";
 
 			let outcome;
+			let ids: unknown[];
 			try {
+				// Collect the matching ids first and re-read by them afterwards: re-reading with the
+				// original filter missed records whose filtered field the update changed.
+				const matched: Params[] = await collection
+					.find(conditions, { projection: { _id: 1 }, ...(isSingle ? { limit: 1 } : {}) })
+					.toArray();
+				ids = matched.map((doc) => doc._id);
 				outcome = await collection[updateOperation](
 					conditions,
 					{ ...actions },
@@ -122,11 +129,17 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			} catch (e) {
 				return handleError(e);
 			}
-			const { matchedCount, modifiedCount, upsertedCount } = outcome;
+			const { matchedCount, modifiedCount, upsertedCount, upsertedId } = outcome;
+			if (upsertedId !== undefined && upsertedId !== null) {
+				ids.push(upsertedId);
+			}
 			// A matched record whose values were already current counts as updated: check what
 			// matched, not only what changed.
 			const touched = (matchedCount ?? modifiedCount ?? 0) + (upsertedCount ?? 0);
-			return touched ? this.find({ query, beeSkipCount: true, includes }) : modelError(StatusCodes.NOT_FOUND, "No, record was updated.");
+			if (!touched || !ids.length) {
+				return modelError(StatusCodes.NOT_FOUND, "No, record was updated.");
+			}
+			return this.find({ query: { id: isSingle && ids.length === 1 ? ids[0] : ids }, beeSkipCount: true, includes });
 		},
 		async destroy<T = Params>(options: DeleteOptions): Promise<DeleteData<T>> {
 			const { query } = options;

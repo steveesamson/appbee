@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import type { AppModel, Model } from "$lib/index.js";
 import { mongoDBModel } from "./mongo-model.js";
 import { commonModel } from "../common.js";
@@ -92,6 +92,25 @@ describe('mongo-model.js', () => {
 		it('should return {data:{}} with query', async () => {
 			const output = await model.update({ query: { id: data.id }, $unset: { a: '', b: '', c: '' }, $set: { email: 'me@me.com', name: "Steve" } });
 			expect(output).toEqual({ data })
+		})
+		it('re-reads the updated records by id, so changing the filtered field still finds them', async () => {
+			const original = model.db;
+			const originalFind = model.find;
+			const find = vi.fn(async () => ({ data: { id: 'abc', email: 'new@x.com' } }));
+			model.db = { collection: () => ({
+				find: () => ({ toArray: async () => [{ _id: 'abc' }] }),
+				updateOne: async () => ({ matchedCount: 1, modifiedCount: 1 }),
+				updateMany: async () => ({ matchedCount: 1, modifiedCount: 1 }),
+			}) };
+			model.find = find as never;
+			try {
+				const output = await model.update({ query: { email: 'old@x.com' }, $set: { email: 'new@x.com' } });
+				expect(find).toHaveBeenCalledWith(expect.objectContaining({ query: { id: 'abc' } }));
+				expect(output).toEqual({ data: { id: 'abc', email: 'new@x.com' } });
+			} finally {
+				model.db = original;
+				model.find = originalFind;
+			}
 		})
 		it('should succeed when a record matched but nothing changed', async () => {
 			const db = new Mango(false);

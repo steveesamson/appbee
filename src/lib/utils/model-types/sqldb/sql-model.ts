@@ -3,7 +3,7 @@ import raa from "$lib/tools/resolve-asyn-await.js";
 import handleError from "$lib/utils/handle-error.js";
 import type { FindOptions, DeleteOptions, FindData, SqlUpdateOptions, AppModel, CreateData, CreateOptions, UpdateData, DeleteData, ResolveData, IncludeMap, Params } from "$lib/types.js";
 
-import { hasConditions, modelError } from "../common.js";
+import { getUniqueKeyChecker, hasConditions, modelError } from "../common.js";
 import { StatusCodes } from "http-status-codes";
 import {
 	collectionInstance,
@@ -88,16 +88,31 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 				return modelError(StatusCodes.BAD_REQUEST, "You need a query object to update any model");
 			}
 			const idKey = this.insertKey!;
-
-			const { db } = getCollection({ query });
 			const _data = getValidOptions(data);
+
+			// Collect the matching keys first and re-read by them afterwards. Re-reading with the
+			// original filter missed every row whose filtered field the update itself changed
+			// (find by email, change the email), and answered 404 for a successful update.
+			let ids: unknown[];
 			try {
-				await db.update(_data, canReturnDrivers.includes(this.storeType!) ? [idKey] : null);
+				const { db: matcher } = getCollection({ query });
+				const rows: Params[] = await matcher.select(`${this.collection}.${idKey}`);
+				ids = rows.map((row) => row[idKey]);
+				if (!ids.length) {
+					return modelError(StatusCodes.NOT_FOUND, "No matching record was found.");
+				}
+				const target = this.db(this.collection);
+				if (this.dbSchema) {
+					target.withSchema(this.dbSchema);
+				}
+				await target.whereIn(idKey, ids).update(_data, canReturnDrivers.includes(this.storeType!) ? [idKey] : null);
 			} catch (e) {
 				return handleError(e);
 			}
 
-			return this.find!({ query, beeSkipCount: true, includes });
+			// A filter on a unique key updates one record and answers with that record.
+			const single = getUniqueKeyChecker(this as AppModel)(query) && ids.length === 1;
+			return this.find!({ query: { [idKey]: single ? ids[0] : ids }, beeSkipCount: true, includes });
 		},
 		async destroy<T = Params>(options: DeleteOptions): Promise<DeleteData<T>> {
 			const { query } = options;

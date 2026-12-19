@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { sqlModel } from "./sql-model.js";
 import type { AppModel, Model } from "$lib/index.js";
 import { commonModel } from "../common.js";
@@ -93,6 +93,36 @@ describe('sql-model.js', () => {
 			model.storeType = 'pg';
 			const output = await model.update({ query: { id: 1 }, data: { email: 'me@me.com', name: "Steve" } });
 			expect(output).toEqual({ data })
+		})
+		it('re-reads the updated rows by key, so changing the filtered field still finds them', async () => {
+			const calls: { method: string; args: unknown[] }[] = [];
+			const chain: Record<string, unknown> = new Proxy({}, {
+				get: (_t, prop) => {
+					if (prop === 'then') return undefined;
+					return (...args: unknown[]) => {
+						calls.push({ method: String(prop), args });
+						if (prop === 'select') return Promise.resolve([{ id: 7 }]);
+						if (prop === 'update') return Promise.resolve(1);
+						return chain;
+					};
+				},
+			});
+			const find = vi.fn(async () => ({ data: { id: 7, email: 'new@x.com' } }));
+			const m = { ...model, db: () => chain, find, storeType: 'mysql' } as unknown as AppModel;
+			const output = await m.update({ query: { email: 'old@x.com' }, data: { email: 'new@x.com' } });
+			expect(find).toHaveBeenCalledWith(expect.objectContaining({ query: { id: 7 } }));
+			expect(output).toEqual({ data: { id: 7, email: 'new@x.com' } });
+			expect(calls.some((c) => c.method === 'whereIn' && c.args[1] && (c.args[1] as unknown[]).includes(7))).toBe(true);
+		})
+		it('answers 404 and writes nothing when no row matches', async () => {
+			const update = vi.fn();
+			const chain: Record<string, unknown> = new Proxy({}, {
+				get: (_t, prop) => prop === 'then' ? undefined : (prop === 'select' ? async () => [] : prop === 'update' ? update : () => chain),
+			});
+			const m = { ...model, db: () => chain, find: vi.fn() } as unknown as AppModel;
+			const output = await m.update({ query: { email: 'nobody@x.com' }, data: { name: 'x' } });
+			expect(output).toEqual({ error: 'No matching record was found.', status: 404 });
+			expect(update).not.toHaveBeenCalled();
 		})
 		it('should return an error with no query', async () => {
 			model.storeType = 'pg';
