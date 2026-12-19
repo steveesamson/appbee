@@ -1,6 +1,8 @@
 import type { ErrorRequestHandler } from "express";
 import { StatusCodes } from "http-status-codes";
 
+import { log } from "$lib/tools/logger.js";
+
 type HttpError = { status?: number; statusCode?: number; message?: string; stack?: string; expose?: boolean };
 
 const statusOf = (err: HttpError): number => {
@@ -21,7 +23,7 @@ export const jsonErrorHandler = (showDetails = false): ErrorRequestHandler =>
 		}
 		const status = statusOf(err);
 		if (status >= 500) {
-			console.error(err);
+			log.error(err);
 		}
 		const message = status < 500 || showDetails ? err?.message || "Error" : "Internal Server Error";
 		res.status(status).json({ error: message, ...(showDetails && err?.stack ? { stack: err.stack } : {}) });

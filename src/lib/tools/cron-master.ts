@@ -4,6 +4,8 @@ import type { AddCronReturn, BoolType, CronConfig, CronJob, CronMaster, DBAware,
 import { workerState } from './app-state.js';
 import { useDataPager } from './data-pager.js';
 
+import { log } from "$lib/tools/logger.js";
+
 const createCronMaster = (): CronMaster => {
     const cronStack: Params<CronJob> = {};
     return {
@@ -16,10 +18,10 @@ const createCronMaster = (): CronMaster => {
             if (task) {
                 task.runner.start();
                 task.status = 'running';
-                console.log(`Started Job:${task.name}.`);
+                log.debug(`Started Job:${task.name}.`);
                 return true;
             }
-            console.log(`Job ${cronKey} does not exist.`);
+            log.debug(`Job ${cronKey} does not exist.`);
             return false;
         },
         stop(cronKey: string): boolean {
@@ -28,7 +30,7 @@ const createCronMaster = (): CronMaster => {
                 task.runner.stop();
                 task.status = 'stopped';
                 // delete cronStack[cronKey];
-                console.log(`Stopped Job:${task.name}.`);
+                log.debug(`Stopped Job:${task.name}.`);
                 return true;
             }
             return false;
@@ -38,7 +40,7 @@ const createCronMaster = (): CronMaster => {
                 job.runner.stop();
                 job.status = 'stopped';
             }
-            console.log(`Stopped All Jobs.`);
+            log.debug(`Stopped All Jobs.`);
             return true;
         },
         evict(cronKey: string): boolean {
@@ -49,7 +51,7 @@ const createCronMaster = (): CronMaster => {
                     task.runner.stop();
                 }
                 delete cronStack[cronKey];
-                console.log(`Evicted Job:${task.name}.`);
+                log.debug(`Evicted Job:${task.name}.`);
                 return true;
             }
             return false;
@@ -61,7 +63,7 @@ const createCronMaster = (): CronMaster => {
                 delete cronStack[cron.key];
             }
             if (!cronRunner.validate(cron.schedule)) {
-                console.error('Invalid cron expression: ', cron.name, cron.schedule);
+                log.error('Invalid cron expression: ', cron.name, cron.schedule);
                 return undefined;
             }
             const timezone = (cron.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone) as string;
@@ -79,7 +81,7 @@ const createCronMaster = (): CronMaster => {
             if (cron.immediate && cron.enabled) {
                 cron.task();
             }
-            console.log(`Added Job:${cron.name}.`);
+            log.debug(`Added Job:${cron.name}.`);
 
             // Cancel the job
             return () => {
@@ -131,7 +133,7 @@ const createCronMaster = (): CronMaster => {
                 },
             });
             servicePager.start();
-            console.log('Cron routine started.');
+            log.debug('Cron routine started.');
         }
     }
 }

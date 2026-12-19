@@ -2,11 +2,13 @@ import type { Params } from "$lib/types.js";
 import { Emitter } from "@socket.io/redis-emitter";
 import type { RedisClientType } from "redis";
 
+import { log } from "$lib/tools/logger.js";
+
 class BusMessenger {
 	private emitter: Emitter;
 	constructor(redisClient: RedisClientType) {
 		this.emitter = new Emitter(redisClient);
-		console.log("Emitter created >> BusMessenger");
+		log.debug("Emitter created >> BusMessenger");
 	}
 
 	toObject(str: string) {

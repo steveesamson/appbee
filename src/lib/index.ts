@@ -17,8 +17,11 @@ export { appState, workerState } from "$lib/tools/app-state.js";
 export { defineModel, defineApp, defineStore, defineSecret, defineView, defineBus, definePolicy, defineLDAP, defineSmtp, defineCron } from "$lib/utils/helpers.js"
 export { useSchema } from "$lib/utils/valibot/schema.js";
 export { v, x } from "$lib/common/valibot.js";
-export { work } from "$lib/worker/worker.js";
+export { work, closeWorker } from "$lib/worker/worker.js";
 export { serve } from "$lib/rest/rest-server.js";
+export { log, setLogger, setLogLevel } from "$lib/tools/logger.js";
+export type { Logger, LogLevel } from "$lib/tools/logger.js";
+export { closeRestServer as close } from "$lib/rest/server.js";
 export type { Infer } from "$lib/utils/valibot/schema.js";
 export type {  Request, Response, NextFunction, AddCronReturn, AfterData, AppConfig, AppModel, AppState, BeeQConfig, BeeQueueType, Components, ConfigKeys, Configuration, Context, CreateData, CreateOptions, CronConfig, CronJob, CronMaster, DB, DBAware, DataLoader, DataLoaderOptions, DataPager, DataPagerOptions, DataSource, DbFinalizer, DeleteContext, DeleteData, DeleteOptions, Encrypt, EventBusOptions, EventBusType, EventHandler, FindData, FindOptions, GetContext, GetModel, HTTP_METHODS, IORequest, IORoutes, IOSocketRequest, IncludeMap, JobEvent, JobEventData, JobEventHandler, LdapConfig, LoaderJob, Model, ModelFactory, Modules, MongoUpdateOptions, MongoUpdateType, MultiPartFile,  Params, PolicyConfig, PostContext, PreCreate, PubData, PutContext, RedisStoreConfig, RequestAware, ResolveData, Resource, Result, RouteConfig, RouteMap, RouteMethods, SMTPConfig, Source, SqlUpdateOptions, StoreConfig, StoreConfigMap, ToObjectId, Token, UpdateData, UpdateOptions, Use, Utils, ViewConfig, WorkerApp, WorkerState, RequestHandler } from "$lib/types.js";
 const useFetch = () => usefetch;

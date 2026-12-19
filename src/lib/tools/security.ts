@@ -3,6 +3,8 @@ import { promisify } from "util";
 import type { Token, Encrypt, Params } from "$lib/types.js";
 import { appState } from "$lib/tools/app-state.js";
 
+import { log } from "$lib/tools/logger.js";
+
 const scryptAsync = promisify(scrypt);
 
 /** Tokens expire after this long unless `security.tokenExpiresIn` says otherwise. */
@@ -12,9 +14,30 @@ const ALGORITHM = "HS256";
 const readSecret = (): string | undefined => {
 	const { env: { SECRET } = {} as { SECRET?: string } } = appState();
 	if (!SECRET) {
-		console.error("security: no secret configured (config/security.ts `secret`); tokens are disabled.");
+		log.error("security: no secret configured (config/security.ts `secret`); tokens are disabled.");
 	}
 	return SECRET;
+};
+
+/** Shortest secret accepted in production: 32 characters, as for an HS256 key. */
+export const MIN_SECRET_LENGTH = 32;
+
+/**
+ * Checks the configured secret at startup. A short secret can be brute-forced offline from any
+ * token, which lets an attacker sign tokens as anyone. In production (NODE_ENV=production) a
+ * secret shorter than MIN_SECRET_LENGTH stops the app; elsewhere it is a warning.
+ */
+export const checkSecretStrength = (secret: unknown, production = process.env.NODE_ENV === "production") => {
+	if (typeof secret !== "string" || secret.length === 0) {
+		return;
+	}
+	if (secret.length < MIN_SECRET_LENGTH) {
+		const message = `security.secret is ${secret.length} characters; use at least ${MIN_SECRET_LENGTH} random characters.`;
+		if (production) {
+			throw new Error(message);
+		}
+		log.warn(`security: ${message}`);
+	}
 };
 
 const useToken = async (): Promise<Token> => {
@@ -34,7 +57,7 @@ const useToken = async (): Promise<Token> => {
 				}
 				return jwt.sign(load, SECRET, options);
 			} catch (e) {
-				console.error(e);
+				log.error(e);
 				return undefined;
 			}
 		},

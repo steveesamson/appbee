@@ -94,9 +94,9 @@ describe("restful.js", async () => {
 
 			const _aware = { io: null, source: null, context: {} };
 			const req = {
-				context: {},
+				context: { params: { id: 1 } },
 				aware: () => _aware
-			} as Request;
+			} as unknown as Request;
 			const handler = handleUpdate(getModel);
 			await handler(req, res);
 			expect(publishUpdate).toHaveBeenCalledWith(_aware, "update")
@@ -106,9 +106,9 @@ describe("restful.js", async () => {
 			const res = mockResponse('data', 'find');
 			const _aware = { io: null, source: null, context: {} };
 			const req = {
-				context: {},
+				context: { params: { id: 1 } },
 				aware: () => _aware
-			} as Request;
+			} as unknown as Request;
 			const handler = handleDelete(getModel);
 			await handler(req, res);
 			expect(publishDestroy).toHaveBeenCalledWith(_aware, "find")
@@ -157,8 +157,8 @@ describe("restful.js", async () => {
 			const getModel = withModel("error");
 			const res = mockResponse('error', 'update');
 			const req = {
-				context: {},
-			} as Request;
+				context: { params: { id: 1 } },
+			} as unknown as Request;
 			const handler = handleUpdate(getModel);
 			await handler(req, res);
 			expect(publishUpdate).toHaveBeenCalledOnce();
@@ -169,8 +169,8 @@ describe("restful.js", async () => {
 			// The lookup before deleting fails first, and its error is reported.
 			const res = mockResponse('error', 'find');
 			const req = {
-				context: {},
-			} as Request;
+				context: { params: { id: 1 } },
+			} as unknown as Request;
 			const handler = handleDelete(getModel);
 			await handler(req, res);
 			expect(publishDestroy).toHaveBeenCalledOnce()
@@ -255,6 +255,21 @@ describe("restful.js", async () => {
 			await handleCreate(failing({}))({ context: { data: {} } } as unknown as Request, res);
 			expect(out.status).toBe(500);
 			expect(out.body?.error).toBeTypeOf('string');
+		})
+	})
+	describe('functional:write filters', () => {
+		it('refuses update and delete filters with no equality condition, before touching the model', async () => {
+			const model = { find: vi.fn(), update: vi.fn(), destroy: vi.fn() };
+			const getModel = () => model as unknown as AppModel;
+			for (const handler of [handleUpdate, handleDelete]) {
+				const out: { status?: number; body?: unknown } = {};
+				const res = { status(n: number) { out.status = n; return res; }, json(b: unknown) { out.body = b; return res; } };
+				await handler(getModel)({ context: { query: { 'id!=': 1 }, params: {} } } as unknown as Request, res as never);
+				expect(out.status).toBe(400);
+			}
+			expect(model.find).not.toHaveBeenCalled();
+			expect(model.update).not.toHaveBeenCalled();
+			expect(model.destroy).not.toHaveBeenCalled();
 		})
 	})
 })

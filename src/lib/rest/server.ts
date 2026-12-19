@@ -11,10 +11,13 @@ import { appState } from "../tools/app-state.js";
 import beeMultiparts from "./multiparts.js";
 import type { Params, Resource, Application } from "../types.js";
 import objectIsEmpty from "../utils/object-is-empty.js";
-import { isDev } from "../utils/loader.js";
 import { jsonErrorHandler } from "./error-handler.js";
 import { resolvePublicDir } from "./static-dir.js";
+import { runShutdown } from "../tools/shutdown.js";
+import { checkSecretStrength } from "../tools/security.js";
 
+
+import { log } from "$lib/tools/logger.js";
 
 export const createRestServer = async (base: string, extension: Params = {}): Promise<Application> => {
 	await configureRestServer(base, extension);
@@ -22,6 +25,7 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	const { configuration, modules, models: model } = components;
 
 	const { view, application, security, bus /*, smtp*/ } = configuration;
+	checkSecretStrength(security?.secret);
 	const { staticDir = "", viewDir = "", } = view ?? {};
 	// Fails fast on a staticDir that would expose the app folder; undefined means no static files.
 	const publicDir = resolvePublicDir(base, staticDir);
@@ -98,16 +102,21 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	app.set("trust proxy", application.trustProxy ?? false);
 
 	const { env: { PUBLIC_DIR, APP_PORT, MOUNT_PATH = "" } } = appState();
-	const corsOptions = application.allowedOrigins? {
+	// Cross-origin access is off unless the app lists the origins it serves ("*" for any). The
+	// default used to be any origin.
+	const corsOptions = application.allowedOrigins ? {
 		origin: application.allowedOrigins
-	}: undefined;
+	} : undefined;
 	app.use(
 		[helmet(),
-		cors(corsOptions),
+		...(corsOptions ? [cors(corsOptions)] : []),
+		// Compression goes before the static files so they are compressed too.
+		compression(),
 		// Only a configured public folder is served; there is no fallback to the app folder.
 		...(PUBLIC_DIR ? [express.static(PUBLIC_DIR)] : []),
-		compression({ threshold: 0 }),
-		methodOverride(),
+		// Letting a header turn a POST into a PUT or DELETE gets around proxies and firewalls
+		// that filter on the method, so it is opt-in.
+		...(application.methodOverride === true ? [methodOverride()] : []),
 		beeMultiparts({
 			...(application.bodyLimit ? { bodyLimit: application.bodyLimit } : {}),
 			...(application.uploadLimits ?? {}),
@@ -137,9 +146,15 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	configureRealtimeRoutes(app);
 	app.use(MOUNT_PATH, router);
 
+	// Unknown paths answer in JSON like every other error, not with Express's HTML page.
+	app.use((_req: express.Request, res: express.Response) => {
+		res.status(404).json({ error: "Not Found" });
+	});
+
 	// The error handler goes last so it sees errors from the routes, including rejected async
-	// handlers. Messages and stacks of server errors are only shown in development.
-	app.use(jsonErrorHandler(isDev));
+	// handlers. Messages and stacks of server errors are only shown when NODE_ENV is
+	// "development"; TEST=true (which switches the loader to .ts files) no longer turns them on.
+	app.use(jsonErrorHandler(process.env.NODE_ENV === "development"));
 
 	const listenPort = typeof extension.port === "number" ? extension.port : APP_PORT;
 	await new Promise<void>((resolve, reject) => {
@@ -167,15 +182,23 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 		const { env } = appState();
 		appState({ env: { ...env, APP_PORT: boundPort } });
 	}
-	console.log(`Server running at http://${host || "0.0.0.0"}:${boundPort}`);
+	log.info(`Server running at http://${host || "0.0.0.0"}:${boundPort}`);
 	return app;
 };
 
-export const closeRestServer = (app?: Application) => new Promise<void>((resolve) => {
+/**
+ * Stops the server: new connections are refused, sockets are disconnected, then every Redis
+ * client, queue, worker and database pool the app opened is closed, so the process can exit.
+ * It used to close only the HTTP server and leave the rest running.
+ */
+export const closeRestServer = async (app?: Application): Promise<void> => {
 	const server = app?.server;
-	if (!server?.listening) {
-		resolve();
-		return;
+	if (app?.io) {
+		// Closes the Socket.IO server and, through it, the HTTP server.
+		await new Promise<void>((resolve) => app.io!.close(() => resolve()));
 	}
-	server.close(() => resolve());
-});
+	if (server?.listening) {
+		await new Promise<void>((resolve) => server.close(() => resolve()));
+	}
+	await runShutdown();
+};

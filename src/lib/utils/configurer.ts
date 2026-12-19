@@ -15,6 +15,8 @@ import { appState } from "$lib/tools/app-state.js";
 import { decodeToken } from "$lib/rest/middlewares/session-user.js";
 import { AUTHENTICATED_ROOM, tenantRoom } from "./model-types/index.js";
 
+import { log } from "$lib/tools/logger.js";
+
 const baseTrap: { base: string; } = { base: '' };
 const ioRoutes: IORoutes = {
 	get: {},
@@ -130,7 +132,7 @@ export const joinVerifiedRooms = async (socket: Socket, token: string) => {
 		const timer = setTimeout(() => {
 			leave();
 			if (remaining > MAX_TIMER_MS && socket.connected) {
-				joinVerifiedRooms(socket, token).catch((e: unknown) => console.error(e));
+				joinVerifiedRooms(socket, token).catch((e: unknown) => log.error(e));
 			}
 		}, Math.min(remaining, MAX_TIMER_MS));
 		timer.unref?.();
@@ -149,7 +151,7 @@ const configureRealtimeRoutes = (app: Application) => {
 		const authToken = socket.handshake.auth.token;
 
 		if (authToken) {
-			joinVerifiedRooms(socket, authToken).catch((e: unknown) => console.error(e));
+			joinVerifiedRooms(socket, authToken).catch((e: unknown) => log.error(e));
 		}
 
 		["get", "post", "delete", "put", "patch", "options"].forEach((method: string) => {

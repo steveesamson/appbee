@@ -4,6 +4,8 @@ import capitalize from "lodash/capitalize.js";
 import { getBroadcastPayload, broadcast } from "./index.js";
 import { v } from '$lib/common/valibot.js';
 
+import { log } from "$lib/tools/logger.js";
+
 export const commonModel = (modelName: string, preferredCollection?: string): Model => {
 	const instance = capitalize(modelName),
 		_modelName = instance.toLowerCase(),
@@ -32,7 +34,7 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 			if (io) {
 				const payload = getBroadcastPayload({ data: dat, verb: "create", room: _modelName });
 				broadcast(payload, context?.tenant);
-				console.log("PublishCreate to %s", _modelName);
+				log.debug("PublishCreate to %s", _modelName);
 			}
 		},
 		async publishUpdate(req: RequestAware, data: PubData): Promise<void> {
@@ -42,7 +44,7 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 			if (io) {
 				const payload = getBroadcastPayload({ data: dat, verb: "update", room: _modelName });
 				broadcast(payload, context?.tenant);
-				console.log("PublishUpdate to %s", _modelName);
+				log.debug("PublishUpdate to %s", _modelName);
 			}
 		},
 		async publishDestroy(req: RequestAware, data: PubData): Promise<void> {
@@ -53,7 +55,7 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 			if (io) {
 				const payload = getBroadcastPayload({ data: dat, verb: "destroy", room: _modelName });
 				broadcast(payload, context?.tenant);
-				console.log("PublishDestroy to %s", _modelName);
+				log.debug("PublishDestroy to %s", _modelName);
 			}
 		},
 		async find<T = any>(options: FindOptions<T>): Promise<FindData<T>> {

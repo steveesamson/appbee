@@ -7,6 +7,8 @@ import { getSchema } from "../utils/model-importer.js";
 import { useSchema } from "../utils/valibot/schema.js";
 import { components } from "../utils/configurer.js";
 
+import { log } from "$lib/tools/logger.js";
+
 const routes: RouteMap = {};
 
 const PRE_CREATE = Symbol("appbee.preCreate");
@@ -75,7 +77,7 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 	const schema = getSchema(candidate);
 
 	if (!getModel || !schema) {
-		console.warn(`No model was found for module:${candidate}. I hope this is deliberate.`);
+		log.warn(`No model was found for module:${candidate}. I hope this is deliberate.`);
 	}
 
 	let route: RouteConfig | undefined = Object.values(routes).find((next) => next.mountPoint === mountPoint);

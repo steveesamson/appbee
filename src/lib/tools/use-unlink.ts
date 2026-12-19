@@ -5,6 +5,8 @@ import { appState } from "./app-state.js";
 import { errorMessage } from "../utils/handle-error.js";
 import { StatusCodes } from "http-status-codes";
 
+import { log } from "$lib/tools/logger.js";
+
 /** True when `target` resolves to a location strictly inside `root`. */
 export const isInside = (root: string, target: string): boolean => {
 	const relative = path.relative(path.resolve(root), path.resolve(target));
@@ -33,7 +35,7 @@ export const useUnlink = () => (req: Request, res: Response) => {
 		try {
 			fs.unlinkSync(target);
 		} catch (e) {
-			console.error(errorMessage(e));
+			log.error(errorMessage(e));
 		}
 	}
 	res.status(StatusCodes.OK).json({ text: "Files successfully deleted" });

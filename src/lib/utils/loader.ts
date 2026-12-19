@@ -4,6 +4,7 @@ import type { RouteMap, Configuration, ConfigKeys, ModelFactory, RestHandler, Re
 import { denyAll, allowAll } from "$lib/rest/policies/index.js";
 import { routes } from "$lib/rest/route.js";
 import importModel from "./model-importer.js";
+import { log } from "$lib/tools/logger.js";
 
 export const isDev = process.env.NODE_ENV === 'development' || process.env.TEST === "true";
 let ext = ".js";
@@ -11,10 +12,10 @@ if (isDev) {
 	ext = ".ts";
 }
 
-console.log({ isDev, fileExtension: ext })
 const fetchTypeFiles = ofExtension(ext);
 
 const loader = (base: string) => {
+	log.debug(`loader: ${base} (isDev=${isDev}, loading ${ext} files)`);
 
 	const loadConfig = async (): Promise<Configuration> => {
 		const configPath = resolve(base, "config"),

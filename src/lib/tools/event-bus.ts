@@ -3,6 +3,8 @@ import { appState } from "$lib/tools/app-state.js";
 import { BusMessenger } from "./bus-messenger.js";
 
 
+import { log } from "$lib/tools/logger.js";
+
 /** One registration. Its object identity is what unsubscribing removes. */
 type Registration = { fn: EventHandler };
 
@@ -58,7 +60,7 @@ class DevBus implements EventBusType {
 				fn(data);
 			} catch (e) {
 				// One failing listener must not stop the others.
-				console.error(`DevBus: listener for '${eventName}' failed:`, e);
+				log.error(`DevBus: listener for '${eventName}' failed:`, e);
 			}
 		}
 	}
@@ -95,7 +97,7 @@ class ProdBus implements EventBusType {
 	}
 
 	private report(action: string, eventName: string) {
-		return (e: unknown) => console.error(`ProdBus: ${action} '${eventName}' failed:`, e);
+		return (e: unknown) => log.error(`ProdBus: ${action} '${eventName}' failed:`, e);
 	}
 
 	on(eventName: string, fn: EventHandler) {

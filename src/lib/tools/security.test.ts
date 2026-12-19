@@ -1,5 +1,6 @@
 import { expect, describe, it, beforeAll, afterAll } from 'vitest';
-import { useEncrypt, useToken } from './security.js';
+import { useEncrypt, useToken, checkSecretStrength } from './security.js';
+import { vi } from 'vitest';
 import { appState } from '$lib/tools/app-state.js';
 import { clearMocks, mockModules, } from '@testapp/index.js';
 
@@ -53,5 +54,17 @@ describe('security.js', () => {
 		})
 	})
 
+    describe('checkSecretStrength', () => {
+        it('refuses a short secret in production and warns elsewhere', () => {
+            expect(() => checkSecretStrength('short', true)).toThrowError(/at least 32/);
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => { });
+            expect(() => checkSecretStrength('short', false)).not.toThrow();
+            expect(warn).toHaveBeenCalled();
+            warn.mockRestore();
+        })
+        it('accepts a long secret, and leaves a missing one to the token code', () => {
+            expect(() => checkSecretStrength('x'.repeat(32), true)).not.toThrow();
+            expect(() => checkSecretStrength(undefined, true)).not.toThrow();
+        })
+    })
 })
-

@@ -9,20 +9,20 @@ describe('log-debug.js', () => {
         })
 
         it('should log out', async () => {
-            const ol = console.log;
+            const ol = console.info;
             const nl = vi.fn();
-            console.log = nl;
+            console.info = nl;
             logDebug(true)("Should log out");
             expect(nl).toHaveBeenCalled();
-            console.log = ol;
+            console.info = ol;
         })
         it('should not log out', async () => {
-            const ol = console.log;
+            const ol = console.info;
             const nl = vi.fn();
-            console.log = nl;
+            console.info = nl;
             logDebug(false)("Should not log out")
             expect(nl).not.toHaveBeenCalled();
-            console.log = ol;
+            console.info = ol;
         })
     })
 });

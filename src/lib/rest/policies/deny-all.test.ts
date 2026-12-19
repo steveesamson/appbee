@@ -20,11 +20,11 @@ const mockRes = () => {
 };
 
 describe('deny-all.js', () => {
-    it('should call json with "Unauthorized" and call status with 401', () => {
+    it('should answer 403 Forbidden', () => {
         denyAll({ url: '/some-path' } as Request, mockRes())
         expect(status).toBeCalled();
         expect(json).toBeCalled();
-        expect(status).toHaveBeenCalledWith(StatusCodes.UNAUTHORIZED);
-        expect(json).toHaveBeenCalledWith({ error: "Unauthorized" });
+        expect(status).toHaveBeenCalledWith(StatusCodes.FORBIDDEN);
+        expect(json).toHaveBeenCalledWith({ error: "Forbidden" });
     })
 })

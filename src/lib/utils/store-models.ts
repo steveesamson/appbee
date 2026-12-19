@@ -7,6 +7,8 @@ import { mongoDBModel } from "./model-types/mongodb/mongo-model.js";
 import capitalize from "./capitalize.js";
 import stringToModelKeyType from "./string-to-model-key-type.js";
 
+import { log } from "$lib/tools/logger.js";
+
 export const baseModel = function (modelKey: string, dbType = "", preferredCollection: string = '') {
 	const common = commonModel(modelKey, preferredCollection);
 	switch (dbType) {
@@ -61,7 +63,7 @@ export const makeModel = (storeName: string, defaultModel: Partial<AppModel>, { 
 			}
 
 			if (!req.source) {
-				console.error(`${capitalize(storeName)}:Null source object, check all your database connections. Looks like no db was configured...`);
+				log.error(`${capitalize(storeName)}:Null source object, check all your database connections. Looks like no db was configured...`);
 				copy.aware = () => ({});
 			}
 			if (req.source) {

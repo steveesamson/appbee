@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { StatusCodes } from "http-status-codes";
 import type { NextFunction, Params, Request, Response } from "$lib/types.js";
 import svgCaptcha from "svg-captcha";
@@ -7,8 +7,37 @@ import { appState } from "./app-state.js";
 /** How long a captcha stays valid, in seconds. */
 const CAPTCHA_TTL_SECONDS = 5 * 60;
 
-const digest = (secret: string, answer: string) =>
-	createHmac("sha256", secret).update(`${answer}`.trim().toLowerCase()).digest("hex");
+const digest = (key: string, answer: string) =>
+	createHmac("sha256", key).update(`${answer}`.trim().toLowerCase()).digest("hex");
+
+/**
+ * Captchas use their own key, derived from the app secret, so a captcha token can never be
+ * mistaken for (or help forge) a session token signed with the secret itself.
+ */
+const captchaKey = (secret: string) => createHmac("sha256", secret).update("appbee:captcha").digest("hex");
+
+/** In-process record of spent captchas when there is no Redis bus: id -> expiry (ms). */
+const spent = new Map<string, number>();
+
+/**
+ * Marks a captcha as used and says whether this was its first use. With a Redis bus the record
+ * is shared by every instance; without one it is kept in this process only.
+ */
+const spendOnce = async (id: string, expiresAt: number): Promise<boolean> => {
+	const ttl = Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000));
+	const { useRedis } = appState();
+	if (useRedis) {
+		const reply = await useRedis().set(`appbee:captcha:${id}`, "1", { NX: true, EX: ttl });
+		return reply === "OK";
+	}
+	const now = Date.now();
+	for (const [key, expiry] of spent) {
+		if (expiry <= now) spent.delete(key);
+	}
+	if (spent.has(id)) return false;
+	spent.set(id, expiresAt);
+	return true;
+};
 
 /**
  * Sends a captcha image with a signed, expiring token. The answer itself never leaves the
@@ -22,12 +51,18 @@ export const useCaptcha = () => async (req: Request, res: Response) => {
 	}
 	const { default: jwt } = await import("jsonwebtoken");
 	const captcha = svgCaptcha.create({ ignoreChars: "0o1il", noise: 3 });
-	const token = jwt.sign({ cap: digest(SECRET, captcha.text) }, SECRET, { expiresIn: CAPTCHA_TTL_SECONDS, algorithm: "HS256" });
+	const key = captchaKey(SECRET);
+	const token = jwt.sign({ cap: digest(key, captcha.text) }, key, {
+		expiresIn: CAPTCHA_TTL_SECONDS,
+		algorithm: "HS256",
+		jwtid: randomUUID(),
+	});
 	res.status(StatusCodes.OK).json({ data: encodeURIComponent(captcha.data), token });
 };
 
 /**
- * Middleware that checks a captcha answer against the token `use.captcha()` issued.
+ * Middleware that checks a captcha answer against the token `use.captcha()` issued. Each token
+ * can be checked once. With a Redis bus that holds across instances; without one, per process.
  * By default it reads `captcha` (the answer) and `captchaToken` from the request data.
  */
 export const useCaptchaVerifier = ({ answerField = "captcha", tokenField = "captchaToken" } = {}) =>
@@ -41,14 +76,20 @@ export const useCaptchaVerifier = ({ answerField = "captcha", tokenField = "capt
 			return reject();
 		}
 		const { default: jwt } = await import("jsonwebtoken");
+		const key = captchaKey(SECRET);
 		let claims: Params;
 		try {
-			claims = jwt.verify(token, SECRET, { algorithms: ["HS256"] }) as Params;
+			claims = jwt.verify(token, key, { algorithms: ["HS256"] }) as Params;
 		} catch {
 			return reject();
 		}
+		// Each captcha allows one attempt, right or wrong: a solved captcha can't be replayed,
+		// and a wrong guess can't be retried on the same image.
+		if (typeof claims?.jti !== "string" || !(await spendOnce(claims.jti, Number(claims.exp) * 1000))) {
+			return reject();
+		}
 		const expected = Buffer.from(`${claims?.cap ?? ""}`);
-		const actual = Buffer.from(digest(SECRET, answer));
+		const actual = Buffer.from(digest(key, answer));
 		if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
 			return reject();
 		}

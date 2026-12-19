@@ -4,6 +4,8 @@ import type { Params, WorkerApp } from "$lib/types.js";
 import { workerState } from "../tools/app-state.js";
 import { configureWorker, components, useJob } from "../utils/configurer.js";
 import objectIsEmpty from "../utils/object-is-empty.js";
+import { checkSecretStrength } from "../tools/security.js";
+import { runShutdown } from "../tools/shutdown.js";
 
 export const work = async (base: string, app: WorkerApp): Promise<void> => {
 
@@ -20,6 +22,7 @@ export const createWorker = async (base: string, app: WorkerApp, extension?: Par
 	await configureWorker(base, extension);
 	const { configuration, models: model , modules} = components;
 	const { application, security, bus/*, smtp*/ } = configuration;
+	checkSecretStrength(security?.secret);
 	const { useMultiTenant, uploadDir = "", templateDir = "", appName = "" } = application;
 	const { plugins:plugin } = modules;
 	if (objectIsEmpty(bus)) {
@@ -65,3 +68,9 @@ export const createWorker = async (base: string, app: WorkerApp, extension?: Par
 
 	app();
 };
+
+/**
+ * Stops a worker started with `work`: closes its queues and workers (running jobs finish
+ * first), Redis clients and database pools, so the process can exit.
+ */
+export const closeWorker = (): Promise<void> => runShutdown();

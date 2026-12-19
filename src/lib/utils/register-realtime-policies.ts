@@ -1,6 +1,8 @@
 import type { Request, Response, RequestHandler } from "$lib/types.js";
 import { StatusCodes } from "http-status-codes";
 
+import { log } from "$lib/tools/logger.js";
+
 /**
  * Runs a route's middleware chain (rest router, middlewares, policies, handlers) for a socket
  * request, following Express semantics: `next()` continues, `next(err)` stops the chain and
@@ -16,7 +18,7 @@ const registerRealtimePolicies = (policies: RequestHandler[]) => {
 			if (failed) return;
 			failed = true;
 			routePolicies.length = 0;
-			console.error(err);
+			log.error(err);
 			const status = (err as { status?: number })?.status
 				?? (err as { statusCode?: number })?.statusCode
 				?? StatusCodes.INTERNAL_SERVER_ERROR;

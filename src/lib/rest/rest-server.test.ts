@@ -3,6 +3,7 @@ import { base, clearMocks, mockModules } from "@testapp/index.js";
 import { serve } from "./rest-server.js";
 import { closeRestServer } from "./server.js";
 import { appState } from "../tools/app-state.js";
+import { pendingShutdowns } from "../tools/shutdown.js";
 import { utils } from "$lib/index.js";
 
 const { useFetch } = utils;
@@ -24,7 +25,13 @@ describe("rest-server.js", async () => {
 			expect(useRedis).toBeDefined();
 			const { configure } = useFetch();
 			expect(configure).toBeDefined();
+			// The bus opened Redis clients (main, subscriber, socket adapter) to close later.
+			expect(pendingShutdowns()).toBeGreaterThan(0);
+			const redis = useRedis!();
 			await closeRestServer(app);
+			expect(app.server!.listening).toBe(false);
+			expect(pendingShutdowns()).toBe(0);
+			expect(redis.isOpen).toBe(false);
 		});
 
 	})

@@ -1,6 +1,9 @@
 import { StatusCodes } from "http-status-codes";
 import { guardRead } from "../utils/valibot/read-guard.js";
+import { guardWriteFilter } from "../utils/valibot/write-guard.js";
 import type {  Response, Request , PreCreate, GetModel, PutContext, DeleteContext, GetContext, PostContext } from "../types.js";
+
+import { log } from "$lib/tools/logger.js";
 
 /**
  * Answers a failed model call with `{ error }` and its HTTP status. Models set `status` when
@@ -9,7 +12,7 @@ import type {  Response, Request , PreCreate, GetModel, PutContext, DeleteContex
 const sendModelError = (res: Response, { error, status }: { error?: string; status?: number }) => {
 	const code = status ?? StatusCodes.INTERNAL_SERVER_ERROR;
 	if (code >= 500) {
-		console.error(error);
+		log.error(error);
 	}
 	return res.status(code).json({ error: error || "The operation failed." });
 };
@@ -73,6 +76,10 @@ const handleUpdate = (getModel: GetModel) => async (
 	const { query: qry = {}, params = {}, data:input } = req.context as PutContext;
 	const model = getModel(req);
 	const query = { ...qry, ...params }
+	const invalid = guardWriteFilter(query);
+	if (invalid) {
+		return res.status(StatusCodes.BAD_REQUEST).json({ error: invalid });
+	}
 	const { error, status, data } = await model.update({ query, data:input });
 	if (error) {
 		return sendModelError(res, { error, status });
@@ -89,6 +96,10 @@ const handleDelete = (getModel: GetModel) => async (req: Request, res: Response)
 	const { query: qry = {}, params = {} } = req.context as DeleteContext;
 	const model = getModel(req);
 	const query = { ...qry, ...params }
+	const invalid = guardWriteFilter(query);
+	if (invalid) {
+		return res.status(StatusCodes.BAD_REQUEST).json({ error: invalid });
+	}
 	const { data, error: findError, status: findStatus } = await model.find({ query });
 	if (findError) {
 		return sendModelError(res, { error: findError, status: findStatus });

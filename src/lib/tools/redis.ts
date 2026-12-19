@@ -1,6 +1,9 @@
 import type { RedisStoreConfig, StoreConfig } from "$lib/types.js";
 import type { RedisClientOptions, RedisClientType } from "redis";
 import { errorMessage } from "../utils/handle-error.js";
+import { onShutdown } from "./shutdown.js";
+
+import { log } from "$lib/tools/logger.js";
 
 /** Store and bus configs both describe a Redis server; the bus calls its URL `url`. */
 export type RedisConfig = Pick<StoreConfig, "host" | "port" | "user" | "password" | "connectionString" | "database"> & Pick<RedisStoreConfig, "url">;
@@ -33,7 +36,7 @@ export const toRedisOptions = (config: RedisConfig): RedisClientOptions => {
 		if (Number.isInteger(index) && index >= 0) {
 			options.database = index;
 		} else {
-			console.warn(`Redis: database must be a number, got '${database}'; using the default database.`);
+			log.warn(`Redis: database must be a number, got '${database}'; using the default database.`);
 		}
 	}
 	return options;
@@ -45,9 +48,16 @@ export const toRedisOptions = (config: RedisConfig): RedisClientOptions => {
  */
 const watchErrors = (client: RedisClientType, profile: string) => {
 	client.on("error", (e: unknown) => {
-		console.error(`Redis error >> ${profile} profile:`, errorMessage(e));
+		log.error(`Redis error >> ${profile} profile:`, errorMessage(e));
 	});
 	return client;
+};
+
+/** Quits a client that is still open; one closed elsewhere is left alone. */
+const closeClient = async (client: RedisClientType) => {
+	if (client.isOpen) {
+		await client.quit();
+	}
 };
 
 export const useRedis = async (config: RedisConfig, profile = "default"): Promise<RedisClientType> => {
@@ -55,11 +65,12 @@ export const useRedis = async (config: RedisConfig, profile = "default"): Promis
 		const { createClient } = await import("redis");
 		const client = watchErrors(createClient(toRedisOptions(config)) as RedisClientType, profile);
 		await client.connect();
-		console.log(`Redis connected >> ${profile} profile`);
+		onShutdown(`redis ${profile}`, () => closeClient(client));
+		log.info(`Redis connected >> ${profile} profile`);
 		return client;
 	} catch (e) {
 		const error = errorMessage(e);
-		console.error("Connecting to Redis - ", error);
+		log.error("Connecting to Redis - ", error);
 		throw new Error(error);
 	}
 };
@@ -72,6 +83,7 @@ export const useRedis = async (config: RedisConfig, profile = "default"): Promis
 export const connectDuplicate = async (client: RedisClientType, profile = "duplicate"): Promise<RedisClientType> => {
 	const copy = watchErrors(client.duplicate() as RedisClientType, profile);
 	await copy.connect();
+	onShutdown(`redis ${profile}`, () => closeClient(copy));
 	return copy;
 };
 

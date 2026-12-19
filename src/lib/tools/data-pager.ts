@@ -1,6 +1,8 @@
 import type { DataPager, DataPagerOptions } from "$lib/types.js";
 import logDebug from "./log-debug.js";
 
+import { log as logger } from "$lib/tools/logger.js";
+
 export const useDataPager: DataPager = <T = any>({
 	model,
 	params = {},
@@ -21,7 +23,7 @@ export const useDataPager: DataPager = <T = any>({
 			if (onError) {
 				onError(error);
 			} else {
-				console.error(`DataPager: ${model.instanceName} page at offset ${offset} failed:`, error);
+				logger.error(`DataPager: ${model.instanceName} page at offset ${offset} failed:`, error);
 			}
 			return onPage([]);
 		}

@@ -1,6 +1,9 @@
 import type { Params, BeeQueueType, RedisStoreConfig, JobEvent, JobEventHandler } from "$lib/types.js";
 import { Job, Queue, Worker, QueueEvents, type ConnectionOptions } from "bullmq";
+import { onShutdown } from "./shutdown.js";
 
+
+import { log } from "$lib/tools/logger.js";
 
 type RedisConnection = {
 	connection: ConnectionOptions;
@@ -60,9 +63,18 @@ class BullQueue implements BeeQueueType {
 
 		if (!isWorker) {
 			this.queue = new Queue(queueName, this.options);
-			console.log(`Created ${this.kind} for ${queueName}.`);
+			log.debug(`Created ${this.kind} for ${queueName}.`);
 		}
 		this.queueEvents = new QueueEvents(this.queueName, this.options);
+		onShutdown(`${this.kind} ${queueName}`, () => this.close());
+	}
+
+	/** Closes the worker (letting running jobs finish), the queue and its event stream. */
+	async close() {
+		await this.worker?.close();
+		await this.queue?.close();
+		await this.queueEvents?.close();
+		delete map[`${this.queueName}-${this.kind}`];
 	}
 
 	async addJob<T = Params>(jobSpec: T, tag?: string) {
@@ -79,7 +91,7 @@ class BullQueue implements BeeQueueType {
 		}
 		this.worker = new Worker(this.queueName, processor, this.options);
 		this.worker.on('error', (err: Error) => {
-			console.error({ queue: this.queueName, error: err.message });
+			log.error({ queue: this.queueName, error: err.message });
 		});
 	}
 

@@ -1,5 +1,6 @@
 import { expect, describe, it, beforeAll, afterAll, vi } from "vitest";
 import { useRedis, closedOverRedis, connectDuplicate, toRedisOptions } from "./redis.js";
+import { runShutdown } from "./shutdown.js";
 import { clearMocks, base, mockModules } from "@testapp/index.js";
 import type { Configuration, RedisStoreConfig, StoreConfigMap } from "../types.js";
 import loader from "../utils/loader.js";
@@ -76,6 +77,18 @@ describe('redis.js', () => {
 			const client = vi.mocked(createClient).mock.results.at(-1)!.value;
 			expect(vi.mocked(createClient)).toHaveBeenLastCalledWith({ socket: { host: 'h' } });
 			expect(client.on).toHaveBeenCalledWith('error', expect.any(Function));
+		});
+	});
+	describe('shutdown', () => {
+		it('quits clients and their connected copies on shutdown', async () => {
+			await runShutdown();
+			const client = await useRedis(storeMap['queue'] as RedisStoreConfig);
+			const copy = await connectDuplicate(client, 'test-copy');
+			expect(client.isOpen).toBe(true);
+			expect(copy.isOpen).toBe(true);
+			await runShutdown();
+			expect(client.isOpen).toBe(false);
+			expect(copy.isOpen).toBe(false);
 		});
 	});
 });

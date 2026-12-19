@@ -1,6 +1,9 @@
 import type { StoreConfigMap, StoreConfig, DB, Source, DataSource } from "../types.js";
 import { errorMessage } from "../utils/handle-error.js";
+import { onShutdown } from "./shutdown.js";
 import { useRedis } from "./redis.js";
+
+import { log } from "$lib/tools/logger.js";
 
 const SQLs = ["pg", "mysql", "mysql2", "oracledb", "mssql", "sqlite3"];
 
@@ -37,10 +40,11 @@ const createSource = async (config: StoreConfig): Promise<Source> => {
 				connection: toKnexConnection(config),
 				...(type === "sqlite3" ? { useNullAsDefault: true } : {}),
 			});
-			console.log(`Configured ${database ?? ""} db on ${type}`);
+			onShutdown(`${type} pool ${database ?? ""}`, () => knx.destroy?.());
+			log.info(`Configured ${database ?? ""} db on ${type}`);
 			return { db: knx, storeType: type };
 		} catch (e) {
-			console.error(`Connecting to ${database} SQL type - ${type}`);
+			log.error(`Connecting to ${database} SQL type - ${type}`);
 			throw new Error(errorMessage(e));
 		}
 	}
@@ -56,11 +60,12 @@ const createSource = async (config: StoreConfig): Promise<Source> => {
 			const url = connectionString ? connectionString : `mongodb://${credential}${host}:${port}`;
 			const client = new MongoClient(url);
 			await client.connect();
+			onShutdown(`mongodb ${database ?? ""}`, () => client.close());
 			const db: DB = client.db(database);
-			console.log(`Connected successfully to ${database} db on ${type}`);
+			log.info(`Connected successfully to ${database} db on ${type}`);
 			return { db, storeType: type };
 		} catch (e) {
-			console.error(`Connecting to mongodb:${database}`);
+			log.error(`Connecting to mongodb:${database}`);
 			throw new Error(errorMessage(e));
 		}
 	}
@@ -71,7 +76,7 @@ const createSource = async (config: StoreConfig): Promise<Source> => {
 			db.close = db.quit.bind(db);
 			return { db, storeType: type };
 		} catch (e) {
-			console.error(`Connecting to Redis:${database}`);
+			log.error(`Connecting to Redis:${database}`);
 			throw new Error(errorMessage(e));
 		}
 	}
@@ -86,7 +91,7 @@ const configureSources = async (store: StoreConfigMap = {}): Promise<DataSource>
 		try {
 			dataSources[key] = await createSource(config);
 		} catch (e) {
-			console.error(e);
+			log.error(e);
 			throw new Error(errorMessage(e));
 		}
 	}

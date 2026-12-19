@@ -433,6 +433,24 @@ describe("rest-controller.js", async () => {
 			expect(res.status).toBe(StatusCodes.BAD_REQUEST);
 
 		});
+		it('answers unknown paths with JSON, not an HTML page', async () => {
+			const res = await fetch('http://localhost:8000/no/such/path');
+			expect(res.status).toBe(StatusCodes.NOT_FOUND);
+			expect(res.headers.get('content-type')).toMatch(/application\/json/);
+			expect(await res.json()).toEqual({ error: 'Not Found' });
+		});
+		it('sends no CORS headers when no origins are configured', async () => {
+			const res = await fetch('http://localhost:8000/no/such/path', { headers: { origin: 'https://evil.example' } });
+			expect(res.headers.get('access-control-allow-origin')).toBeNull();
+		});
+		it('ignores X-HTTP-Method-Override unless enabled', async () => {
+			const res = await fetch(`http://localhost:8000/users/${inserteID}`, {
+				method: 'POST',
+				headers: { 'x-http-method-override': 'DELETE', 'content-type': 'application/json' },
+				body: '{}',
+			});
+			expect(res.status).toBe(StatusCodes.NOT_FOUND);
+		});
 		it(`expects get '/nonexistent' to return a 'HTTP Read Error'.`, async () => {
 			await closeRestServer(app);
 			const res = await get(`/nonexistent`);

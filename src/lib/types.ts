@@ -215,7 +215,10 @@ export type AppConfig = {
     mountRestOn?: string;
     uploadDir?: string;
     templateDir?: string;
-    allowedOrigins?: string[];
+    /** Origins allowed to call the API and sockets from a browser, or "*" for any. Default: none. */
+    allowedOrigins?: string[] | "*";
+    /** Accept X-HTTP-Method-Override on POST requests. Default false. */
+    methodOverride?: boolean;
     /**
      * Send model change broadcasts to every connected socket, signed in or not. Default false:
      * single-tenant broadcasts only reach sockets that connected with a valid token.
