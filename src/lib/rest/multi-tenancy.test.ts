@@ -2,7 +2,7 @@ import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import type { Request, Response } from "$lib/types.js";
 import multiTenancy from "./multi-tenancy.js";
 import { appState } from "../tools/app-state.js";
-import { mockResponse } from "@testapp/index.js";
+import { mockResponse, fixture } from "@testapp/index.js";
 // import { useSource } from "$lib/utils/configurer.js";
 
 
@@ -10,7 +10,7 @@ describe("multi-tenancy.js", async () => {
 
 	beforeAll(() => {
 		vi.mock('$lib/utils/configurer.js', async (importOriginal) => {
-			const actual = await importOriginal() as any;
+			const actual = await importOriginal<typeof import('$lib/utils/configurer.js')>();
 			return {
 				...actual,
 				useSource: vi.fn((store: string) => {
@@ -39,7 +39,7 @@ describe("multi-tenancy.js", async () => {
 	describe('functional', () => {
 
 		it('should call next when "isMultitenant" is false', () => {
-			appState({ env: { isMultitenant: false } });
+			appState({ env: fixture({ isMultitenant: false }) });
 			const next = vi.fn();
 			const req = {
 				context: {},
@@ -52,7 +52,7 @@ describe("multi-tenancy.js", async () => {
 		})
 
 		it('should call next with error when isMultitenant=true and req.context.tenant is not found.', () => {
-			appState({ env: { isMultitenant: true } });
+			appState({ env: fixture({ isMultitenant: true }) });
 
 			const res = mockResponse('error', "Unable to determine tenant in a multi tenant env.");
 
@@ -64,7 +64,7 @@ describe("multi-tenancy.js", async () => {
 			multiTenancy(req, res, next);
 		})
 		it('should call next when isMultitenant=true and req.context.tenant is set.', () => {
-			appState({ env: { isMultitenant: true } });
+			appState({ env: fixture({ isMultitenant: true }) });
 			const next = vi.fn();
 			const req = {
 				context: { tenant: 'some-tenant' },

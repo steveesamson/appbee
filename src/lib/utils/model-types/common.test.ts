@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cleanDataKey, commonModel, getUniqueKeyChecker, removeModelExcludes } from "./common.js";
-import { mockModules, clearMocks } from "@testapp/index.js";
+import { mockModules, clearMocks, fixture } from "@testapp/index.js";
 import type { AppModel, CreateOptions, DeleteOptions, RequestAware, UpdateOptions } from "$lib/types.js";
 
 describe('common.js', () => {
@@ -83,18 +83,18 @@ describe('common.js', () => {
 			expect(removeModelExcludes).toBeTypeOf('function');
 		})
 		it('should remove exclude fields in a single input', () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				excludes: ['c', 'd']
-			}
+			})
 			const remove = removeModelExcludes(model);
 			const input = { a: 'a', b: 2, c: '45' }
 			const output = remove(input);
 			expect(output).toEqual({ a: 'a', b: 2 })
 		})
 		it('should remove exclude fields in an array input', () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				excludes: ['c', 'd']
-			}
+			})
 			const remove = removeModelExcludes(model);
 			const input = [{ a: 'a', b: 2, c: '45' }, { b: 10, a: 'c', d: 'd' }]
 			const output = remove(input);
@@ -108,7 +108,7 @@ describe('common.js', () => {
 			expect(getUniqueKeyChecker).toBeTypeOf('function');
 		})
 		it('should check if input contains unique keys or not', () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -116,7 +116,7 @@ describe('common.js', () => {
 					name: 'string'
 				},
 				uniqueKeys: ['id', 'email']
-			}
+			})
 			const hasKey = getUniqueKeyChecker(model);
 			let output = hasKey({ name: 'Samson' })
 			expect(output).toBe(false);

@@ -7,8 +7,8 @@ import { base, clearMocks, mockModules } from "@testapp/index.js";
 
 
 let route: RouteMethods;
-const fakeHandler = (req: Request, res: Response) => { }
-const preCreate = (req: Request) => { return { a: 'a' }; }
+const fakeHandler = (_req: Request, _res: Response) => { }
+const preCreate = (_req: Request) => { return { a: 'a' }; }
 
 describe("route.js", async () => {
 

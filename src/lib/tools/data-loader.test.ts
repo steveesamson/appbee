@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useDataLoader, compileMap } from "./data-loader.js";
 import { type AppModel, type DataLoaderOptions, type Params } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
+import { fixture } from '@testapp/index.js';
 
 const publishCreate = vi.fn();
 const publishUpdate = vi.fn();
@@ -20,12 +21,12 @@ const withModel = (model: 'task' | 'user' | 'undefined' | 'task-array') => {
 				id: v.string(),
 				name: v.string()
 			})
-			_model.find = vi.fn(async () => ({
+			_model.find = fixture(vi.fn(async () => ({
 				data: {
 					id: 2,
 					name: 'test-task',
 				}
-			}))
+			})))
 			break;
 		case 'user':
 			_model.schema = v.object({
@@ -33,29 +34,29 @@ const withModel = (model: 'task' | 'user' | 'undefined' | 'task-array') => {
 				fullName: v.string(),
 				subscription: v.string()
 			});
-			_model.find = vi.fn(async () => ({
+			_model.find = fixture(vi.fn(async () => ({
 				data: {
 					id: 3,
 					fullName: "Steve S. Samson",
 					subscription: "123XXXZSSJL",
 				}
-			}))
+			})))
 			break;
 		case 'undefined':
 			_model.schema = v.object({
 				id: v.string(),
 			});
-			_model.find = vi.fn(async () => ({
+			_model.find = fixture(vi.fn(async () => ({
 				error: "not available"
-			}))
+			})))
 			break;
 		case 'task-array':
 			_model.schema = v.object({
 				id: v.string(),
 			});
-			_model.find = vi.fn(async () => ({
+			_model.find = fixture(vi.fn(async () => ({
 				data: []
-			}))
+			})))
 	}
 	return _model;
 }
@@ -109,7 +110,7 @@ describe('data-loader.js', () => {
 			};
 			const ret = await dloader(options);
 			expect(ret).toBeDefined();
-			expect(ret.userId).toBeDefined();
+			expect((ret as Params).userId).toBeDefined();
 		})
 		it("should load data for an array", async () => {
 			const dloader = useDataLoader<Params[]>();
@@ -143,7 +144,7 @@ describe('data-loader.js', () => {
 			const ret = await dloader(options);
 			expect(ret).toBeDefined();
 			expect(ret.length).toBe(1);
-			expect(ret[0].userId).toBeDefined();
+			expect((ret as Params[])[0].userId).toBeDefined();
 		})
 
 		it("should return an empty array", async () => {

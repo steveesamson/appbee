@@ -85,6 +85,7 @@ class BullQueue implements BeeQueueType {
 		return this.queue.add(jobTag, jobSpec, { removeOnComplete: { count: 0 }, removeOnFail: { count: 5000 } });
 	}
 
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- job data is untyped unless the caller says otherwise
 	processJob<T = any>(processor: (job: Job<T>, token?: unknown, signal?: AbortSignal) => Promise<(void | unknown)>) {
 		if (!this.isWorker) {
 			throw new Error('You cannot process jobs on a non-worker, create a worker via "useWorker"');

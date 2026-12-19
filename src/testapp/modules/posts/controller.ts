@@ -72,11 +72,11 @@ patch(`/posts/:id?`, (req, res) => {
     res.status(StatusCodes.OK).json({ data: users.find((u: Params) => u.id == id) });
 });
 
-head(`/posts`, (req, res) => {
+head(`/posts`, (_req, _res) => {
 
 });
 
-options(`/posts`, (req, res) => {
+options(`/posts`, (_req, _res) => {
 
 });
 

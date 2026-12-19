@@ -105,7 +105,7 @@ export const validOptionsExtractor = (context: AppModel) => (opts: Params = {}) 
 	const { transients = [] } = context;
 	// const convert = createConverter(optsCopy, (x:string) => new ObjectId(x));
 
-	for (const [keyWithOperator, val] of Object.entries(optsCopy)) {
+	for (const keyWithOperator of Object.keys(optsCopy)) {
 		const key = cleanDataKey(keyWithOperator);
 		if (transients.length && transients.includes(key)) {
 			delete optsCopy[keyWithOperator];

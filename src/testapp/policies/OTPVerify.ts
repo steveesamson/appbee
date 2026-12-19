@@ -9,7 +9,7 @@ import { StatusCodes } from "http-status-codes";
 export default async (req: Request, res: Response, next: NextFunction) => {
 
     // req = <Request>req;
-    const { data: { otp, payload, userId } } = req.context as PostContext<{otp: string; payload:string; userId: string;}>;
+    const { data: { otp, payload } } = req.context as PostContext<{otp: string; payload:string; userId: string;}>;
     if (!otp) {
         console.log("Access denied to %s", req.url);
 
@@ -19,7 +19,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
 
     // const { otp, payload, userId } = req.context;
 
-    let Otps = model.Accounts(req);
+    const Otps = model.Accounts(req);
     const { data:rw } = await Otps.find({ query:{ id: otp, relax_exclude: true }});
     if (rw && rw.pin === payload) {
 

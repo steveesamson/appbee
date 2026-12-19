@@ -3,6 +3,7 @@ import type { HTTP_METHODS, Params } from "../types.js";
 import { URLSearchParams } from "url";
 import { errorMessage } from "../utils/handle-error.js";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the response body is untyped unless the caller says otherwise
 export type Result<T = any> = {
 	error?: string;
 	message?: string;
@@ -49,7 +50,7 @@ const transport = async <T>(path: string, method: (HTTP_METHODS | 'upload'), par
 	} else if (['post', 'put', 'patch'].includes(method)) {
 		if (isUpload) {
 			const formData = params! as FormData;
-			const { ['content-type']: _, ...rest } = opts.headers;
+			const { ['content-type']: _, ...rest } = opts.headers as Record<string, string>;
 			opts.headers = rest;
 			opts.body = formData as unknown as BodyInit;
 		}

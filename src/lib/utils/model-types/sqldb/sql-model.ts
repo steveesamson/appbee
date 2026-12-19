@@ -41,7 +41,6 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 
 	const derived: AppModel = {
 		...base,
-		// eslint-disable-next-line @typescript-eslint/no-unused-vars
 		async resolveResult(data: ResolveData, _: IncludeMap): Promise<ResolveData> {
 			return data;
 		},
@@ -75,7 +74,7 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 			};
 			const finalize = getSQLFinalizer(this as AppModel);
 			const db = prepWhere(this as AppModel, expectedOptions);
-			return raa(finalize({ query, search, includeMap, relaxExclude, beeSkipCount }, db)) as FindData<T>;
+			return raa(finalize({ query: (query ?? {}) as Params, search, includeMap, relaxExclude, beeSkipCount }, db)) as FindData<T>;
 		},
 		async create<T = Params>(options: CreateOptions): Promise<CreateData<T>> {
 			const { relaxExclude, includes, data } = options;

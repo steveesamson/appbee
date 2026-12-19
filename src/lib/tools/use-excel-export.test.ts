@@ -2,11 +2,12 @@ import { expect, describe, it, beforeAll, vi } from 'vitest';
 import type { Request, Response } from "$lib/types.js";
 import { appState } from '$lib/tools/app-state.js';
 import { useExcelExport } from "./use-excel-export.js";
+import { fixture } from '@testapp/index.js';
 
 
 describe('use-excell-export.js', () => {
     beforeAll(() => {
-        appState({ env: { APP_NAME: "test-app-name" } })
+        appState({ env: fixture({ APP_NAME: "test-app-name" }) })
     })
     describe('useExcelExport', async () => {
         it('should be defined', async () => {

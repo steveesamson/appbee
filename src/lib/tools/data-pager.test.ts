@@ -1,6 +1,7 @@
 import { it, describe, expect, vi } from 'vitest';
 import { useDataPager } from './data-pager.js';
-import type { Params } from '../types.js';
+import type { AppModel, Params } from '../types.js';
+import { fixture } from '@testapp/index.js';
 
 const mockModel = (withError = false) => {
 	return {
@@ -22,12 +23,12 @@ describe('data-pager.js', () => {
 		expect(useDataPager).toBeTypeOf('function');
 	})
 	it('should load data with no error', async () => {
-		const onPage = vi.fn((data: Params, next: () => void | undefined) => {
+		const onPage = vi.fn((data: Params[], next?: () => void) => {
 			if (next) {
 				next();
 			}
 		});
-		const { start } = useDataPager({ model: mockModel(), params: {}, LIMIT: 5, debug: false, onPage });
+		const { start } = useDataPager({ model: fixture<AppModel>(mockModel()), params: {}, LIMIT: 5, debug: false, onPage });
 		expect(start).toBeTypeOf('function');
 		await start();
 		expect(onPage).toHaveBeenCalled();
@@ -35,7 +36,7 @@ describe('data-pager.js', () => {
 	})
 	it('should load data with error', async () => {
 		const onPage = vi.fn();
-		const { start } = useDataPager({ model: mockModel(true), params: {}, LIMIT: 5, debug: false, onPage });
+		const { start } = useDataPager({ model: fixture<AppModel>(mockModel(true)), params: {}, LIMIT: 5, debug: false, onPage });
 		expect(start).toBeTypeOf('function');
 		await start();
 		expect(onPage).toHaveBeenCalled();

@@ -1,4 +1,4 @@
-import { type GetContext, type NextFunction,  type Request } from "$lib/types.js";
+import { type GetContext, type NextFunction, type Request, type Response } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
 import { hasConditions } from '$lib/utils/model-types/common.js';
 
@@ -16,11 +16,49 @@ export type BeeBase = v.ObjectSchema<{ id: v.BaseSchema<unknown, unknown, v.Base
     undefined
 >;
 
+type Optional<TSchema extends v.GenericSchema> = v.OptionalSchema<TSchema, undefined>;
+type ClientTime = Optional<v.StringSchema<undefined>>;
+type PageNumber = Optional<v.SchemaWithPipe<readonly [v.NumberSchema<undefined>, v.IntegerAction<number, undefined>, v.ToMinValueAction<number, 0>]>>;
+type ConditionEntries<T extends BeeBase> = {
+    params: Optional<v.AnySchema>;
+    query: v.SchemaWithPartial<T, undefined>;
+};
+type Conditioned<TEntries extends v.ObjectEntries> = v.SchemaWithPipe<readonly [
+    v.ObjectSchema<TEntries, undefined>,
+    v.CheckAction<v.InferOutput<v.ObjectSchema<TEntries, undefined>>, string>,
+]>;
+
+/**
+ * The schemas `useSchema` derives from a model schema. The return type is written out because
+ * valibot's inferred types use names it does not export: without it TypeScript cannot write
+ * a declaration for this file, and the package shipped `useSchema` without types.
+ */
+export type ModelSchemas<T extends BeeBase> = {
+    readSchema: v.ObjectSchema<{
+        includes: Optional<v.UnionSchema<[v.StringSchema<undefined>, v.LiteralSchema<1, undefined>], undefined>>;
+        offset: PageNumber;
+        limit: PageNumber;
+        orderBy: Optional<v.PicklistSchema<v.PicklistOptions, undefined>>;
+        orderDirection: Optional<v.UnionSchema<[v.LiteralSchema<"asc", undefined>, v.LiteralSchema<"desc", undefined>], undefined>>;
+        search: Optional<v.StringSchema<undefined>>;
+        query: v.SchemaWithPartial<T, undefined>;
+        params: v.AnySchema;
+    }, undefined>;
+    createSchema: v.ObjectSchema<{
+        __client_time: ClientTime;
+        data: v.SchemaWithPartial<T, ["id"]>;
+        params: Optional<v.AnySchema>;
+    }, undefined>;
+    updateSchema: Conditioned<ConditionEntries<T> & { __client_time: ClientTime; data: v.SchemaWithPartial<T, undefined> }>;
+    deleteSchema: Conditioned<ConditionEntries<T>>;
+    sanitizeRead: (req: Request, res: Response, next: NextFunction) => void;
+};
+
 export const useSchema = <
     T extends BeeBase
 >(
     baseSchema: T,
-) => {
+): ModelSchemas<T> => {
     const withOmittedId = v.partial(baseSchema, ['id']);
     const createSchema = v.object({
         __client_time: v.optional(v.string()),

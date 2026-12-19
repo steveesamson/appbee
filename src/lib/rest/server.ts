@@ -107,8 +107,8 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	const corsOptions = application.allowedOrigins ? {
 		origin: application.allowedOrigins
 	} : undefined;
-	app.use(
-		[helmet(),
+	const middleware: express.RequestHandler[] = [
+		helmet(),
 		...(corsOptions ? [cors(corsOptions)] : []),
 		// Compression goes before the static files so they are compressed too.
 		compression(),
@@ -117,11 +117,13 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 		// Letting a header turn a POST into a PUT or DELETE gets around proxies and firewalls
 		// that filter on the method, so it is opt-in.
 		...(application.methodOverride === true ? [methodOverride()] : []),
+		// appbee's Request adds `context` to Express's, which Express's handler type cannot know.
 		beeMultiparts({
 			...(application.bodyLimit ? { bodyLimit: application.bodyLimit } : {}),
 			...(application.uploadLimits ?? {}),
-		})]
-	);
+		}) as unknown as express.RequestHandler,
+	];
+	app.use(middleware);
 
 	const ioServerOptions = {
 		cors: corsOptions,

@@ -2,13 +2,13 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import { sqlModel } from "./sql-model.js";
 import type { AppModel, Model } from "$lib/index.js";
 import { commonModel } from "../common.js";
-import { Db, data } from "@testapp/index.js";
+import { Db, data, fixture } from "@testapp/index.js";
 
 
 let model: AppModel;
 describe('sql-model.js', () => {
 	beforeAll(() => {
-		const defaultModel: Model = {
+		const defaultModel = fixture<Model>({
 			schema: {
 				id: 'number',
 				email: 'string',
@@ -19,7 +19,7 @@ describe('sql-model.js', () => {
 			db: Db,
 			excludes: ['exclude1', 'exclude2'],
 			uniqueKeys: ['id', 'email'],
-		}
+		})
 		const common = commonModel("User");
 		const _model = sqlModel(common);
 		model = Object.assign({}, _model, defaultModel) as AppModel;
@@ -126,7 +126,7 @@ describe('sql-model.js', () => {
 		})
 		it('should return an error with no query', async () => {
 			model.storeType = 'pg';
-			const output = await model.update({ data: { email: 'me@me.com', name: "Steve" } });
+			const output = await model.update(fixture({ data: { email: 'me@me.com', name: "Steve" } }));
 			expect(output).toEqual({ error: "You need a query object to update any model", status: 400 })
 		})
 	})
@@ -142,7 +142,7 @@ describe('sql-model.js', () => {
 			expect(output).toEqual({ data })
 		})
 		it('should return an error with no id/where clause', async () => {
-			const output = await model.destroy({});
+			const output = await model.destroy(fixture({}));
 			expect(output).toEqual({ error: "You need a query object to delete any model", status: 400 })
 		})
 	})

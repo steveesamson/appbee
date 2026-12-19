@@ -9,7 +9,7 @@ import registerRealtimePolicies from "./register-realtime-policies.js";
 import dedupeArray from "./dedupe-array.js";
 import restRouter from "../rest/rest-router.js";
 import { asyncHandler } from "../rest/async-handler.js";
-import { configurePolicies, type PolicyMap } from "./configure-policies.js";
+import { configurePolicies } from "./configure-policies.js";
 import { useGlobals } from "./use-globals.js";
 import { appState } from "$lib/tools/app-state.js";
 import { decodeToken } from "$lib/rest/middlewares/session-user.js";

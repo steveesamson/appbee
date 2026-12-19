@@ -3,7 +3,6 @@ import { clearMocks, base, mockModules } from '@testapp/index.js';
 import { initQueue, toBullConnection } from './bull-queue.js';
 import type { Configuration, StoreConfigMap } from '../types.js';
 import loader from '../utils/loader.js';
-import type { Job } from 'bullmq';
 
 let redisConnection = null;
 let config: Configuration;

@@ -11,7 +11,7 @@ describe('as-array.js', () => {
     })
     describe('functional', () => {
         it('should return an empty array for all nullables', () => {
-            const expected = [];
+            const expected: unknown[] = [];
             const s = undefined;
             expect(asArray(s)).toEqual(expected);
         })

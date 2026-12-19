@@ -8,6 +8,7 @@ const renderGlobals = (modelNames: string[]) => `
 	  export interface Models {
 		${modelNames.map((name) => `${name}: (req: DBAware) => AppModel;`).join("\n\t\t")}
 	  }
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- apps add their jobs here
     export interface Jobs {}
 	}
   export {}

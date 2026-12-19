@@ -2,12 +2,12 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import type { AppModel, Model } from "$lib/index.js";
 import { mongoDBModel } from "./mongo-model.js";
 import { commonModel } from "../common.js";
-import { Mango, mongoData as data } from "@testapp/index.js";
+import { Mango, mongoData as data, fixture } from "@testapp/index.js";
 
 let model: AppModel;
 describe('mongo-model.js', () => {
 	beforeAll(() => {
-		const defaultModel: Model = {
+		const defaultModel = fixture<Model>({
 			schema: {
 				id: 'objectId',
 				email: 'string',
@@ -19,7 +19,7 @@ describe('mongo-model.js', () => {
 			db: new Mango(),
 			excludes: ['exclude1', 'exclude2'],
 			uniqueKeys: ['id', 'email'],
-		}
+		})
 		const common = commonModel("User");
 		const _model = mongoDBModel(common);
 		model = Object.assign({}, _model, defaultModel) as AppModel;
@@ -134,7 +134,7 @@ describe('mongo-model.js', () => {
 			expect(output).toEqual({ error: 'There is nothing to update: data is empty.', status: 400 });
 		})
 		it('should return an error with no query', async () => {
-			const output = await model.update({ $set: { email: 'me@me.com', name: "Steve" } });
+			const output = await model.update(fixture({ $set: { email: 'me@me.com', name: "Steve" } }));
 			expect(output).toEqual({ error: "You need a query object to update any model", status: 400 })
 		})
 
@@ -171,7 +171,7 @@ describe('mongo-model.js', () => {
 			expect(output.error).toBeUndefined();
 		})
 		it('should return an error with no query clause', async () => {
-			const output = await model.destroy({});
+			const output = await model.destroy(fixture({}));
 			expect(output).toEqual({ error: "You need a query object to delete any model", status: 400 })
 		})
 	})

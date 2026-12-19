@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Public types: `any` defaults keep them easy to use without type arguments. */
 export type { Socket, Server } from "socket.io";
 export type { Server as HTTPServer } from "http";
 export type Params<K = any> = Record<string, K>;

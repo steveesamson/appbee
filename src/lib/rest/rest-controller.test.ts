@@ -1,7 +1,7 @@
 import { io, Socket } from "socket.io-client";
 import fs from "fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { base, clearMocks, mockModules, SECRET } from "@testapp/index.js";
+import { base, clearMocks, mockModules, SECRET, fixture } from "@testapp/index.js";
 import { closeRestServer, createRestServer } from "./server.js";
 import { configure, get, post, put, destroy, head, options, setOptions, type TTransport, type Result, uploadFile } from "../tools/use-fetch.js";
 import { components } from "../utils/configurer.js";
@@ -27,7 +27,7 @@ const Transport = {} as TTransport;
 
 
 const startIO = async () => {
-	appState({ env: { SECRET } });
+	appState({ env: fixture({ SECRET }) });
 	const { configuration: { application } } = components;
 	const { ioTransport, } = application;
 	const { sign } = await useToken();
@@ -266,7 +266,8 @@ describe("rest-controller.js", async () => {
 			const data = new FormData();
 
 			// Append the file to FormData
-			data.append('file', fileBuffer);
+			// A stream is not a Blob: the upload is malformed on purpose, so the server answers with an error.
+			data.append('file', fileBuffer as unknown as Blob);
 
 			const response = await fetch('http://localhost:8000/users/upload', {
 				method: 'POST',

@@ -4,13 +4,13 @@ import type { Request } from "$lib/types.js";
 import { appState } from '$lib/tools/app-state.js';
 
 import { useUnlink } from './use-unlink.js';
-import { mockResponse } from "@testapp/index.js";
+import { mockResponse, fixture } from "@testapp/index.js";
 
 const fileName = "/tmp/testfile.txt";
 
 describe('use-unlink.js', () => {
 	beforeAll(() => {
-		appState({ env: { UPLOAD_DIR: "/tmp" } })
+		appState({ env: fixture({ UPLOAD_DIR: "/tmp" }) })
 		fs.writeFileSync(fileName, "test-file");
 	})
 

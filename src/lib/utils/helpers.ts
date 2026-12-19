@@ -8,6 +8,6 @@ export const definePolicy = (policies:PolicyConfig) => policies;
 export const defineStore = (storeConfig:StoreConfigMap) => storeConfig;
 export const defineView = (viewConfig:ViewConfig) => viewConfig;
 export const defineSecret = <T>(secretConfig:T) => secretConfig;
-export const defineLDAP = <T>(ldapConfig:LdapConfig) => ldapConfig;
+export const defineLDAP = (ldapConfig:LdapConfig) => ldapConfig;
 export const defineSmtp = (smtpConfig:SMTPConfig) => smtpConfig;
 export const defineCron = (cronConfig:CronConfig) => cronConfig;

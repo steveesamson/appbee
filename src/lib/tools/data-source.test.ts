@@ -1,5 +1,5 @@
 import { expect, it, describe, beforeAll, afterAll, vi } from 'vitest';
-import { clearMocks, mockModules, base } from '@testapp/index.js';
+import { clearMocks, mockModules, base, fixture } from '@testapp/index.js';
 import type { Configuration } from '../types.js';
 import loader from '../utils/loader.js';
 import { configureSources, createSource, toKnexConnection } from './data-source.js';
@@ -133,12 +133,12 @@ describe("data-source.js", () => {
 			vi.mocked(knex).mockImplementation(() => {
 				throw new Error('Unable to connect');
 			});
-			vi.mocked(createClient).mockReturnValue({
+			vi.mocked(createClient).mockReturnValue(fixture({
 				on: () => { },
 				connect: async () => {
 					throw new Error('Unable to connect');
 				}
-			});
+			}));
 
 		});
 		it('configureSources: should return error object', async () => {

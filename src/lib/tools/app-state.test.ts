@@ -1,5 +1,6 @@
 import { expect, it, describe } from 'vitest';
 import { appState, workerState } from "./app-state.js";
+import { fixture } from '@testapp/index.js';
 
 describe('app-state.js', () => {
 	it('should be defined', () => {
@@ -10,9 +11,9 @@ describe('app-state.js', () => {
 	it('should add key', () => {
 		const state = appState();
 		expect(state).toEqual({});
-		appState({ env: { isMultitenant: true } });
+		appState({ env: fixture({ isMultitenant: true }) });
 		expect(state).toEqual({ env: { isMultitenant: true } });
-		appState({ useBus: () => { console.log('go'); } });
+		appState({ useBus: fixture(() => { console.log('go'); }) });
 		expect(state.useBus).toBeTypeOf('function');
 	})
 })
@@ -26,9 +27,9 @@ describe('worker-state.js', () => {
 	it('should add key', () => {
 		const state = workerState();
 		expect(state).toEqual({});
-		workerState({ env: { isMultitenant: true } });
+		workerState({ env: fixture({ isMultitenant: true }) });
 		expect(state).toEqual({ env: { isMultitenant: true } });
-		workerState({ useBus: () => { console.log('go'); } });
+		workerState({ useBus: fixture(() => { console.log('go'); }) });
 		expect(state.useBus).toBeTypeOf('function');
 	})
 })

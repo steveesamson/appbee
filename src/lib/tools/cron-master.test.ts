@@ -3,7 +3,7 @@ import { useCronMaster } from './cron-master.js';
 import { workerState } from './app-state.js';
 import { addDays } from 'date-fns/addDays';
 import { type AddCronReturn, type AppModel, type CronConfig, type Model } from '../types.js';
-import { Mango } from '@testapp/index.js';
+import { Mango, fixture } from '@testapp/index.js';
 import { commonModel } from '../utils/model-types/common.js';
 import { mongoDBModel } from '../utils/model-types/mongodb/mongo-model.js';
 import { useSource } from '$lib/utils/configurer.js';
@@ -27,13 +27,13 @@ describe('cron-master.js', () => {
     };
     beforeAll(() => {
         workerState({
-            useQueue: vi.fn(() => {
+            useQueue: fixture(vi.fn(() => {
                 return {
                     addJob() {
 
                     },
                 };
-            }),
+            })),
             // utils: {
             //     useSource: vi.fn(),
             //     useConfig: vi.fn(),
@@ -146,7 +146,7 @@ describe('cron-master.js', () => {
         describe('stopAll', () => {
             it('should stop all running jobs', () => {
                 const cancelJob1 = useCronMaster.add(jobConfig);
-                const cancelJob2 = useCronMaster.add({ ...jobConfig, timeZone: undefined, task, key: 'test-key2' });
+                const cancelJob2 = useCronMaster.add({ ...jobConfig, timeZone: undefined as unknown as string, task, key: 'test-key2' });
                 expect(useCronMaster.length).toBe(2);
                 const stop_all = useCronMaster.stopAll();
                 expect(stop_all).toBe(true);

@@ -26,7 +26,7 @@ describe('converter.js', () => {
             expect(resp).toBe(false);
         })
         it('should return true for an empty array value', () => {
-            const val = [];
+            const val: unknown[] = [];
             const resp = isNotOk(val);
             expect(resp).toBe(true);
         })

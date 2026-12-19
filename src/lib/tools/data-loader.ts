@@ -30,7 +30,7 @@ export const compileMap = (mapString = ""): Params<string> => {
 };
 
 
-export const useDataLoader: DataLoader = <T = any>() => {
+export const useDataLoader: DataLoader = <T,>() => {
 
 	return async ({ name, input, pipeline = [], debug = false }: DataLoaderOptions<T>): Promise<ResolveData<T>> => {
 		const log = logDebug(debug);
@@ -61,7 +61,7 @@ export const useDataLoader: DataLoader = <T = any>() => {
 			const targetSchema = model.schema.entries[to];
 
 			const payload = dedupeArray(data.map((next: T) => {
-				const { output, success, issues } = v.safeParse(targetSchema, `${next[from]}`);
+				const { output, success, issues } = v.safeParse(targetSchema, `${(next as Params)[from]}`);
 				if (!success) {
 					throw Error(`DataLoader errror: ${issues[0].message} in loader:${name}`);
 				}
@@ -93,8 +93,8 @@ export const useDataLoader: DataLoader = <T = any>() => {
 
 				const nextDatas = Array.isArray(jobData) ? jobData : [jobData];
 				const match = nextDatas.find((nextData) => {
-					const keyOnData = `${next[from]}`;
-					const keyOnJobData = `${nextData[to]}`;
+					const keyOnData = `${(next as Params)[from]}`;
+					const keyOnJobData = `${(nextData as Params)[to]}`;
 					return keyOnData === keyOnJobData;
 				});
 
@@ -112,7 +112,6 @@ export const useDataLoader: DataLoader = <T = any>() => {
 					foundMatch[too] = foundMatch[frm];
 					delete foundMatch[frm];
 				}
-				// eslint-disable-next-line @typescript-eslint/no-unused-vars
 				const { id: _, ...rest } = foundMatch;
 
 				next = { ...rest, ...next };

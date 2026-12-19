@@ -1,6 +1,6 @@
 import cronRunner, { type ScheduledTask } from 'node-cron';
 import { format } from 'date-fns/format';
-import type { AddCronReturn, BoolType, CronConfig, CronJob, CronMaster, DBAware, Params } from '../types.js';
+import type { AddCronReturn, AppModel, BoolType, CronConfig, CronJob, CronMaster, DBAware, Params } from '../types.js';
 import { workerState } from './app-state.js';
 import { useDataPager } from './data-pager.js';
 
@@ -100,7 +100,8 @@ const createCronMaster = (): CronMaster => {
             const jobsQueue = useQueue('cronJobs');
 
             const servicePager = useDataPager({
-                model: model.Service(req),
+                // The cron master keeps its schedule in the app's `Service` model.
+                model: (model as unknown as Record<string, (req: DBAware) => AppModel>).Service(req),
                 params: { status: ['running', 'starting'] },
                 onPage: (services?: Params[], next?: () => void) => {
                     if (services) {

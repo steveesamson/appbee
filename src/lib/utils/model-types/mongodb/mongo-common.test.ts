@@ -1,9 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { expect, describe, it, vi } from "vitest";
 import { toProjection, getMongoFinalizer, getMongoParams, getOperator, validOptionsExtractor, normalizeIncludes, prepWhere, reduceUnset, replaceMongoId } from "./mongo-common.js";
-import { type AppModel, type Model, type FindOptions, type Params } from "$lib/types.js";
+import { type AppModel, type FindOptions, type Params } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
-import { mongoData as data, Mango } from "@testapp/index.js";
+import { mongoData as data, Mango, fixture } from "@testapp/index.js";
 import { useUnwrap } from "../../unwrapper.js";
 
 
@@ -80,31 +79,31 @@ describe('mongo-common.js', () => {
 			expect(normalizeIncludes).toBeTypeOf('function');
 		})
 		it('should return all fields when includes is empty', () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User"
-			}
+			})
 			const output = normalizeIncludes("", model);
 			expect(output).toEqual({ user: 1 })
 		})
 		it('should return all fields when includes is 1', () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User"
-			}
+			})
 			const output = normalizeIncludes("1", model);
 			expect(output).toEqual({ user: 1 })
 		})
 		it('should return specific fields as includes', () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User"
-			}
+			})
 			const output = normalizeIncludes("name, address | account: balance, openingDate", model);
 			expect(output).toEqual({ user: "name, address", account: "balance, openingDate" })
 		})
 		it('should return specific fields as includes with model includes', () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				includes: ['age', 'gender']
-			}
+			})
 			const output = normalizeIncludes("user:name, address | account: balance, openingDate", model);
 			expect(output).toEqual({ user: "name, address, age, gender", account: "balance, openingDate" })
 		})
@@ -145,10 +144,10 @@ describe('mongo-common.js', () => {
 				a: v.string(),
 				b: v.number()
 			});
-			const model: Model<typeof schema> = {
+			const model: AppModel = fixture<AppModel>({
 				schema,
 				transients: []
-			}
+			});
 			const _input = { id: 1, "a <>": '10', 'b >': 20, 'c !=': 45, 'd<': 5, 'e>=': 6, 'f<=': 9, "g~": ['start', 'stop'], h: [23, 90], i: 77 };
 			const { nuInput: input, unWrap } = useUnwrap(_input);
 			const out = v.parse(schema, input);
@@ -165,10 +164,10 @@ describe('mongo-common.js', () => {
 				a: v.string(),
 				b: v.number()
 			});
-			const model: Model<typeof schema> = {
+			const model: AppModel = fixture<AppModel>({
 				schema,
 				transients: ['c', 'd', 'e', 'f', 'g', 'h', 'i']
-			}
+			});
 			const _input = { id: 1, "a <>": '10', 'b >': 20, 'c !=': 45, 'd<': 5, 'e>=': 6, 'f<=': 9, "g~": ['start', 'stop'], h: [23, 90], i: 77 };
 			const extractOptions = validOptionsExtractor(model);
 			const output = extractOptions(_input);
@@ -182,7 +181,7 @@ describe('mongo-common.js', () => {
 			expect(getMongoFinalizer).toBeTypeOf('function');
 		})
 		it('should finalize with a valid response when using a key', async () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -194,7 +193,7 @@ describe('mongo-common.js', () => {
 				resolveResult: async (input: Params[], _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 
 			const _data = { ...data, _id: data.id };
 			const cursor = {
@@ -209,7 +208,7 @@ describe('mongo-common.js', () => {
 			expect(output).toEqual({ data })
 		})
 		it('should finalize with a valid response when not using a key w/o relaxExclude', async () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -221,7 +220,7 @@ describe('mongo-common.js', () => {
 				resolveResult: async (input: Params | Params[], _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 			const _data = { ...data, _id: data.id };
 			const cursor = {
 				toArray: vi.fn(async () => {
@@ -238,7 +237,7 @@ describe('mongo-common.js', () => {
 			})
 		})
 		it('should finalize with relaxExclude response when not using a key', async () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -250,7 +249,7 @@ describe('mongo-common.js', () => {
 				resolveResult: async (input: Params | Params[], _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 			const _data = { ...data, _id: data.id };
 			const cursor = {
 				toArray: vi.fn(async () => {
@@ -275,7 +274,7 @@ describe('mongo-common.js', () => {
 			expect(prepWhere).toBeTypeOf('function');
 		})
 		it('should prep with options', async () => {
-			const options: FindOptions = {
+			const options = fixture<FindOptions>({
 				query: { email: 'steve@gmail.com' },
 				offset: '0',
 				limit: '10',
@@ -283,8 +282,8 @@ describe('mongo-common.js', () => {
 				orderDirection: 'DESC',
 				search: 'steve',
 				includes: "id, name, email"
-			}
-			const model: AppModel = {
+			})
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -301,7 +300,7 @@ describe('mongo-common.js', () => {
 				resolveResult: async (input: Params[], _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 			const output = prepWhere(model, options);
 			expect(output.cursor).toBeDefined()
 			expect(output.query).toEqual({
@@ -309,14 +308,14 @@ describe('mongo-common.js', () => {
 			})
 		})
 		it('should prep with context', async () => {
-			const options: FindOptions = {
+			const options = fixture<FindOptions>({
 				query: { email: 'steve@gmail.com' },
 				offset: '0',
 				limit: '10',
 				search: 'steve',
 				includes: "id, name, email"
-			}
-			const model: AppModel = {
+			})
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -335,7 +334,7 @@ describe('mongo-common.js', () => {
 				resolveResult: async (input: Params[], _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 
 			const output = prepWhere(model, options);
 			expect(output.cursor).toBeDefined()
@@ -344,14 +343,14 @@ describe('mongo-common.js', () => {
 			})
 		})
 		it('should prep with no order/direction with array of projections', async () => {
-			const options: FindOptions = {
+			const options = fixture<FindOptions>({
 				query: { email: 'steve@gmail.com' },
 				offset: '0',
 				limit: '10',
 				search: 'steve',
 				includes: ["id", "name", "email"]
-			}
-			const model: AppModel = {
+			})
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -368,7 +367,7 @@ describe('mongo-common.js', () => {
 				resolveResult: async (input: Params[], _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 
 			const output = prepWhere(model, options);
 			expect(output.cursor).toBeDefined()
@@ -377,13 +376,13 @@ describe('mongo-common.js', () => {
 			})
 		})
 		it('should prep with no order/direction with no projections', async () => {
-			const options: FindOptions = {
+			const options = fixture<FindOptions>({
 				query: { id: data.id },
 				offset: '0',
 				limit: '10',
 				search: 'steve',
-			}
-			const model: AppModel = {
+			})
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -400,7 +399,7 @@ describe('mongo-common.js', () => {
 				resolveResult: async (input: Params[], _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 
 			const output = prepWhere(model, options);
 			expect(output.cursor).toBeDefined()

@@ -2,7 +2,7 @@ import { expect, describe, it, beforeAll, afterAll } from 'vitest';
 import { useEncrypt, useToken, checkSecretStrength } from './security.js';
 import { vi } from 'vitest';
 import { appState } from '$lib/tools/app-state.js';
-import { clearMocks, mockModules, } from '@testapp/index.js';
+import { clearMocks, mockModules, fixture } from '@testapp/index.js';
 
 describe('security.js', () => {
 	beforeAll(() => {
@@ -25,12 +25,12 @@ describe('security.js', () => {
 			expect(output).toBe('signed');
 		})
 		it('should verify input', async () => {
-			const output = await verify({ a: 'a' });
+			const output = await verify('a.token');
 			expect(output).toBe('verified');
 		})
 		it('should return null verify on wrong secret', async () => {
-			appState({ env: { SECRET: 'secret' } });
-			const output = await verify({ a: 'a' });
+			appState({ env: fixture({ SECRET: 'secret' }) });
+			const output = await verify('a.token');
 			expect(output).toBeNull();
 		})
 	})
@@ -45,7 +45,7 @@ describe('security.js', () => {
 		it('should hash/verify input', async () => {
 			const output = await hash('string');
 			expect(output).toBe(output);
-			const clear = await verify('string', output);
+			const clear = await verify('string', output!);
 			expect(clear).toBe(true);
 		})
 		it('should false for verify with wrong hash', async () => {

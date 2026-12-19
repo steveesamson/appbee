@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Mirrors Express's own request and response types, which use `any`. */
 import type { Application as ExpressApplication, NextFunction as ExpressNextFunction, Request as ExpressRequest, Response as ExpressResponse } from "express";
 import type { Context, MultiPartFile, Params, Server, Socket, Source, HTTPServer } from "./base-types.js";
 

@@ -1,6 +1,6 @@
 import { resolve, basename } from "path";
 import { ofExtension, listDir, fileExists } from "./files.js";
-import type { RouteMap, Configuration, ConfigKeys, ModelFactory, RestHandler, RequestHandler } from "../types.js";
+import type { RouteMap, Configuration, ConfigKeys, ModelFactory, RequestHandler } from "../types.js";
 import { denyAll, allowAll } from "$lib/rest/policies/index.js";
 import { routes } from "$lib/rest/route.js";
 import importModel from "./model-importer.js";
@@ -50,12 +50,12 @@ const loader = (base: string) => {
 		return modules;
 	};
 
-	const loadPolicy = async (policies: string[]): Promise<RestHandler[]> => {
-		const policiesMap: RestHandler[] = [];
+	const loadPolicy = async (policies: string[]): Promise<RequestHandler[]> => {
+		const policiesMap: RequestHandler[] = [];
 		// const middlewares = Router();
 		if (policies.includes("allowAll")) {
 			// middlewares.use(allowAll);
-			policiesMap.push(allowAll as RestHandler);
+			policiesMap.push(allowAll as RequestHandler);
 		}
 		if (policies.includes("denyAll")) {
 			policiesMap.push(denyAll);

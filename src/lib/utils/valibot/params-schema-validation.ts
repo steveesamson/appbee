@@ -1,4 +1,4 @@
-import type { Request,  Response,  NextFunction,  DeleteContext,PutContext, GetContext, RequestHandler, Context } from "$lib/types.js";
+import type { Request, Response, NextFunction, RequestHandler, Context } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
 import { useUnwrap } from "$lib/utils/unwrapper.js";
 import type { ModelSchema } from "$lib/utils/valibot/schema.js";
@@ -10,7 +10,7 @@ export const validateParams = <T extends ModelSchema>(schema: T): RequestHandler
 
 
         // const { context = {} } = req;
-        const { context } = req //as GetContext | DeleteContext | PutContext;
+        const { context } = req;
 
         const { nuInput, unWrap } = useUnwrap(context);
         const { issues, output, success } = v.safeParse(schema, nuInput);

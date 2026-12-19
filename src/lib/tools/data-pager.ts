@@ -3,7 +3,7 @@ import logDebug from "./log-debug.js";
 
 import { log as logger } from "$lib/tools/logger.js";
 
-export const useDataPager: DataPager = <T = any>({
+export const useDataPager: DataPager = <T,>({
 	model,
 	params = {},
 	includes = 1,

@@ -13,8 +13,8 @@ class Storage {
     public static getInstance(){
         return new Storage();
     }
-    store(data:any){}
-    eject(data:any){}
+    store(_data: unknown) {}
+    eject(_data: unknown) {}
 }
 
 export const storage = (): Storage =>{

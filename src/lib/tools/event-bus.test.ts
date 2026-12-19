@@ -108,7 +108,7 @@ describe('event-bus.js', () => {
 				const astate: AppState = appState();
 				const bus = eventBus();
 				const broadcast = vi.spyOn(bus, 'broadcast');
-				const emit = vi.spyOn(astate.env.IO, 'emit');
+				const emit = vi.spyOn(astate.env.IO!, 'emit');
 				bus.broadcast({ foo: 'bar' });
 				expect(broadcast).toHaveBeenCalledTimes(1);
 				expect(broadcast).toHaveBeenCalledWith({ foo: 'bar' });

@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { handleGet, handleCreate, handleUpdate, handleDelete } from "./restful.js";
 import type { AppModel, DBAware, PreCreate, Request } from "../types.js";
 
-import { mockResponse } from "@testapp/index.js";
+import { fixture, mockResponse } from "@testapp/index.js";
 
 
 const publishCreate = vi.fn();
 const publishUpdate = vi.fn();
 const publishDestroy = vi.fn();
-const withModel = (error: string = "") => (req: DBAware) => {
+const withModel = (error: string = "") => (_req: DBAware) => {
 	const key = error ? 'error' : 'data'
 	const find = vi.fn(() => ({ [key]: "find" }));
 	const create = vi.fn(() => ({ [key]: "create" }));
@@ -54,9 +54,9 @@ describe("restful.js", async () => {
 		it('expects handleGet to succeed', async () => {
 			const getModel = withModel();
 			const res = mockResponse('data', "find");
-			const req = {
+			const req = fixture<Request>({
 				context: {},
-			} as Request;
+			});
 			const handler = handleGet(getModel);
 			await handler(req, res);
 		})
@@ -65,10 +65,10 @@ describe("restful.js", async () => {
 			const getModel = withModel();
 			const res = mockResponse('data', 'create');
 			const _aware = { io: null, source: null, context: {} };
-			const req = {
+			const req = fixture<Request>({
 				context: {},
 				aware: () => _aware
-			} as Request;
+			});
 			const handler = handleCreate(getModel);
 			await handler(req, res);
 			expect(publishCreate).toHaveBeenCalledWith(_aware, "create")
@@ -80,10 +80,10 @@ describe("restful.js", async () => {
 			const res = mockResponse('data', 'create');
 
 			const _aware = { io: null, source: null, context: {} };
-			const req = {
+			const req = fixture<Request>({
 				context: {},
 				aware: () => _aware
-			} as Request;
+			});
 			const handler = handleCreate(getModel, preCreate);
 			await handler(req, res);
 			expect(publishCreate).toHaveBeenCalledWith(_aware, "create")
@@ -93,10 +93,10 @@ describe("restful.js", async () => {
 			const res = mockResponse('data', 'update');
 
 			const _aware = { io: null, source: null, context: {} };
-			const req = {
+			const req = fixture<Request>({
 				context: { params: { id: 1 } },
 				aware: () => _aware
-			} as unknown as Request;
+			});
 			const handler = handleUpdate(getModel);
 			await handler(req, res);
 			expect(publishUpdate).toHaveBeenCalledWith(_aware, "update")
@@ -106,10 +106,10 @@ describe("restful.js", async () => {
 			// The records destroy removed are sent and published.
 			const res = mockResponse('data', 'destroy');
 			const _aware = { io: null, source: null, context: {} };
-			const req = {
+			const req = fixture<Request>({
 				context: { params: { id: 1 } },
 				aware: () => _aware
-			} as unknown as Request;
+			});
 			const handler = handleDelete(getModel);
 			await handler(req, res);
 			expect(publishDestroy).toHaveBeenCalledWith(_aware, "destroy")
@@ -123,9 +123,9 @@ describe("restful.js", async () => {
 		it('expects handleGet to fail', async () => {
 			const getModel = withModel("error");
 			const res = mockResponse('error', 'find');
-			const req = {
+			const req = fixture<Request>({
 				context: {},
-			} as Request;
+			});
 			const handler = handleGet(getModel);
 			await handler(req, res);
 		})
@@ -133,9 +133,9 @@ describe("restful.js", async () => {
 		it('expects handleCreate to fail', async () => {
 			const getModel = withModel("error");
 			const res = mockResponse('error', 'create');
-			const req = {
+			const req = fixture<Request>({
 				context: {},
-			} as Request;
+			});
 			const handler = handleCreate(getModel);
 			await handler(req, res);
 			expect(publishCreate).toHaveBeenCalledTimes(2);
@@ -145,9 +145,9 @@ describe("restful.js", async () => {
 			const getModel = withModel();
 			const preCreate = {} as unknown as PreCreate;
 			const res = mockResponse('error', 'create');
-			const req = {
+			const req = fixture<Request>({
 				context: {},
-			} as Request;
+			});
 			const handler = handleCreate(getModel, preCreate);
 
 			await expect(async () => await handler(req, res)).rejects.toThrow();
@@ -157,9 +157,9 @@ describe("restful.js", async () => {
 		it('expects handleUpdate to fail', async () => {
 			const getModel = withModel("error");
 			const res = mockResponse('error', 'update');
-			const req = {
+			const req = fixture<Request>({
 				context: { params: { id: 1 } },
-			} as unknown as Request;
+			});
 			const handler = handleUpdate(getModel);
 			await handler(req, res);
 			expect(publishUpdate).toHaveBeenCalledOnce();
@@ -168,9 +168,9 @@ describe("restful.js", async () => {
 		it('expects handleDelete to fail', async () => {
 			const getModel = withModel("error");
 			const res = mockResponse('error', 'destroy');
-			const req = {
+			const req = fixture<Request>({
 				context: { params: { id: 1 } },
-			} as unknown as Request;
+			});
 			const handler = handleDelete(getModel);
 			await handler(req, res);
 			expect(publishDestroy).toHaveBeenCalledOnce()

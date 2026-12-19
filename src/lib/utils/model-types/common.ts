@@ -58,16 +58,16 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 				log.debug("PublishDestroy to %s", _modelName);
 			}
 		},
-		async find<T = any>(options: FindOptions<T>): Promise<FindData<T>> {
+		async find<T>(options: FindOptions<T>): Promise<FindData<T>> {
 			return { data: undefined, recordCount: 0 };
 		},
-		async create<T = any>(options: CreateOptions): Promise<CreateData> {
+		async create(_options: CreateOptions): Promise<CreateData> {
 			return { data: {} };
 		},
-		async update<T = any>(options: UpdateOptions): Promise<UpdateData> {
+		async update(_options: UpdateOptions): Promise<UpdateData> {
 			return { data: {} };
 		},
-		async destroy<T = any>(options: DeleteOptions): Promise<DeleteData<T>> {
+		async destroy<T>(_options: DeleteOptions): Promise<DeleteData<T>> {
 			return { data: undefined };
 		},
 	};

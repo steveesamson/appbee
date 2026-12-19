@@ -1,10 +1,10 @@
 import { expect, describe, it, beforeAll, afterAll } from 'vitest';
-import { base, clearMocks, mockModules } from '@testapp/index.js';
+import { base, clearMocks, mockModules, fixture } from '@testapp/index.js';
 import loader from './loader.js';
 import { baseModel, makeModel } from './store-models.js';
 import type { Model, Source } from '../types.js';
-const useSource = (): Source | undefined => ({ db: {}, storeType: 'mysql' });
-const user: Model = {
+const useSource = (): Source => fixture<Source>({ db: {}, storeType: 'mysql' });
+const user = fixture<Model>({
 	schema: {
 		id: "int",
 		upline: 'int',
@@ -28,7 +28,7 @@ const user: Model = {
 	insertKey: 'id',
 	uniqueKeys: ['id'],
 
-};
+});
 
 describe('store-models.js', () => {
 
@@ -120,7 +120,7 @@ describe('store-models.js', () => {
 			const { store } = await loadConfig();
 			const models: Models = {} as Models;
 
-			makeModel("users", { ...user, store: 'people' }, { store, models, useSource: () => undefined });
+			makeModel("users", { ...user, store: 'people' }, { store, models, useSource: () => undefined as unknown as Source });
 			expect(models.Users).toBeDefined();
 			expect(models.Users).toBeTypeOf('function');
 			expect(() => models.Users({})).toThrowError(/Null/);

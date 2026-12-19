@@ -9,11 +9,13 @@ export const decodeToken = async (token: string, req: Request | IOSocketRequest)
 	const { verify } = await useToken();
 	const decoded = await verify(token);
 	if (decoded) {
-		req.currentUser = decoded as unknown as any;
-		if(req.context){
-			req.context.tenant = (decoded as any).tenant??'';
-		}else{
-			req.context = { tenant: (decoded as any).tenant??''}
+		// The token's claims; a token signed with a plain string has no tenant.
+		const user = decoded as Params;
+		req.currentUser = user;
+		if (req.context) {
+			req.context.tenant = user.tenant ?? '';
+		} else {
+			req.context = { tenant: user.tenant ?? '' };
 		}
 	}
 }

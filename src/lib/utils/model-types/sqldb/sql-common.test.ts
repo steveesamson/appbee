@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { getRowCounter, getOperator, normalizeIncludes, getWheres, prepSearch, collectionInstance, getSQLFinalizer, prepWhere, validOptionsExtractor } from "./sql-common.js";
-import type { AppModel, FindOptions, Model, Params } from "$lib/types.js";
-import { Db, data } from "@testapp/index.js";
+import type { AppModel, FindOptions, Params } from "$lib/types.js";
+import { Db, data, fixture } from "@testapp/index.js";
 // import { extractOptions } from "../mongodb/mongo-common.js";
 
 
@@ -13,7 +13,7 @@ describe('sql-common.js', () => {
 			expect(getRowCounter).toBeTypeOf('function');
 		})
 		it('should return a  valid count with insertKey', async () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -22,14 +22,14 @@ describe('sql-common.js', () => {
 				},
 				insertKey: 'id',
 				db: Db
-			};
+			});
 			const db = new Db("user");
 			const rowCount = getRowCounter(model);
 			const output = await rowCount(db);
 			expect(output).toEqual({ recordCount: 1 })
 		})
 		it('should return a  valid count without insertKey', async () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -37,7 +37,7 @@ describe('sql-common.js', () => {
 					name: 'string'
 				},
 				db: Db
-			};
+			});
 			const db = new Db("user");
 			const rowCount = getRowCounter(model);
 			const output = await rowCount(db);
@@ -134,15 +134,15 @@ describe('sql-common.js', () => {
 		})
 
 		it('should return {users:"*"} for empty includes', () => {
-			const result = normalizeIncludes("", { instanceName: 'Users' } as Model);
+			const result = normalizeIncludes("", fixture<AppModel>({ instanceName: 'Users' }));
 			expect(result).toEqual({ users: '*' });
 		})
 		it('should return {users:"*"} for includes of 1', () => {
-			const result = normalizeIncludes("1", { instanceName: 'Users' } as Model);
+			const result = normalizeIncludes("1", fixture<AppModel>({ instanceName: 'Users' }));
 			expect(result).toEqual({ users: '*' });
 		})
 		it('should return {users:"*"} for includes of 1', () => {
-			const result = normalizeIncludes("id,name|people:gender,dob|others:*", { instanceName: 'Users', includes: ['age'] } as Model);
+			const result = normalizeIncludes("id,name|people:gender,dob|others:*", fixture<AppModel>({ instanceName: 'Users', includes: ['age'] }));
 			expect(result).toEqual({ users: 'id,name,age', people: 'gender,dob', others: '*' });
 		})
 
@@ -230,9 +230,9 @@ describe('sql-common.js', () => {
 		})
 		it('should return valid sql params object that matches model type', () => {
 			const input = { id: '12344555', "a <>": 10, 'b >': 20 };
-			const model = {
+			const model = fixture<AppModel>({
 				transients: [],
-			} as AppModel;
+			});
 			const extractOptions = validOptionsExtractor(model);
 			const extract = extractOptions(input);
 			expect(extract).toEqual({ id: '12344555', "a <>": 10, 'b >': 20 })
@@ -257,7 +257,7 @@ describe('sql-common.js', () => {
 		it('should return a valid db instance object with no prefixed model name', () => {
 
 			// const db = new Db("user");
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -267,7 +267,7 @@ describe('sql-common.js', () => {
 				collection: 'user',
 				db: Db,
 				searchPath: ['name', 'email']
-			};
+			});
 			const instance = collectionInstance(model);
 			const output = instance({ search: 'steve', query: { email: 'steve@gmail.com' } });
 			expect(output.db).toBeDefined()
@@ -276,7 +276,7 @@ describe('sql-common.js', () => {
 		it('should return a valid db instance object with prefixed model name', () => {
 
 			// const db = new Db("user");
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -287,7 +287,7 @@ describe('sql-common.js', () => {
 				collection: 'user',
 				db: Db,
 				searchPath: ['name', 'email']
-			};
+			});
 			const instance = collectionInstance(model);
 			const output = instance({ search: 'steve', query: { email: 'steve@gmail.com' } });
 			expect(output.db).toBeDefined()
@@ -302,7 +302,7 @@ describe('sql-common.js', () => {
 		})
 		it('should finalize with a valid response when using a uniquekey w/o relaxExcludes', async () => {
 
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -315,7 +315,7 @@ describe('sql-common.js', () => {
 				resolveResult: async (input: Params[] | Params, _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 			const db = new Db("user");
 			const finalize = getSQLFinalizer(model);
 			const output = await finalize({ query: { id: data.id }, includeMap: {} }, db.select("id, email, name"));
@@ -323,7 +323,7 @@ describe('sql-common.js', () => {
 		})
 		it('should finalize with a valid response when using a key with relaxExcludes', async () => {
 
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -336,7 +336,7 @@ describe('sql-common.js', () => {
 				resolveResult: async (input: Params[] | Params, _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 			const db = new Db("user");
 
 			const finalize = getSQLFinalizer(model);
@@ -345,7 +345,7 @@ describe('sql-common.js', () => {
 		})
 
 		it('should finalize with a valid response when not using a key w/o relaxExclude', async () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'number',
@@ -358,7 +358,7 @@ describe('sql-common.js', () => {
 				resolveResult: async (input: Params[] | Params, _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 
 
 			const finalize = getSQLFinalizer(model);
@@ -373,7 +373,7 @@ describe('sql-common.js', () => {
 			})
 		})
 		it('should finalize with a valid response when not using a key with relaxExclude', async () => {
-			const model: AppModel = {
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'number',
@@ -386,7 +386,7 @@ describe('sql-common.js', () => {
 				resolveResult: async (input: Params[] | Params, _: Params<1 | string>) => {
 					return input;
 				}
-			}
+			})
 			const finalize = getSQLFinalizer(model);
 
 			const db = new Db("user");
@@ -407,7 +407,7 @@ describe('sql-common.js', () => {
 			expect(prepWhere).toBeTypeOf('function');
 		})
 		it('should prep with options', async () => {
-			const options: FindOptions = {
+			const options = fixture<FindOptions>({
 				query: { email: 'steve@gmail.com' },
 				offset: '0',
 				limit: '10',
@@ -415,8 +415,8 @@ describe('sql-common.js', () => {
 				orderDirection: 'DESC',
 				search: 'steve',
 				includes: "id, name, email"
-			}
-			const model: AppModel = {
+			})
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -427,7 +427,7 @@ describe('sql-common.js', () => {
 				db: Db,
 				excludes: ['exclude1', 'exclude2'],
 				uniqueKeys: ['id', 'email'],
-			}
+			})
 			const output = prepWhere(model, options);
 			expect(output).toBeDefined()
 			expect(output).toBeInstanceOf(Promise)
@@ -435,14 +435,14 @@ describe('sql-common.js', () => {
 		})
 
 		it('should prep with context', async () => {
-			const options: FindOptions = {
+			const options = fixture<FindOptions>({
 				query: { email: 'steve@gmail.com' },
 				offset: '0',
 				limit: '10',
 				search: 'steve',
 				includes: "id, name, email"
-			}
-			const model: AppModel = {
+			})
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -455,7 +455,7 @@ describe('sql-common.js', () => {
 				db: Db,
 				excludes: ['exclude1', 'exclude2'],
 				uniqueKeys: ['id', 'email'],
-			}
+			})
 
 			const output = prepWhere(model, options);
 			expect(output).toBeDefined()
@@ -465,14 +465,14 @@ describe('sql-common.js', () => {
 		})
 
 		it('should prep with no order/direction with array of projections', async () => {
-			const options: FindOptions = {
+			const options = fixture<FindOptions>({
 				query: { email: 'steve@gmail.com' },
 				offset: '0',
 				limit: '10',
 				search: 'steve',
 				includes: ["id", "name", "email"]
-			}
-			const model: AppModel = {
+			})
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -483,7 +483,7 @@ describe('sql-common.js', () => {
 				db: Db,
 				excludes: ['email'],
 				uniqueKeys: ['id', 'email'],
-			}
+			})
 
 			const output = prepWhere(model, options);
 			expect(output).toBeDefined()
@@ -492,13 +492,13 @@ describe('sql-common.js', () => {
 		})
 
 		it('should prep with no order/direction with no projections', async () => {
-			const options: FindOptions = {
+			const options = fixture<FindOptions>({
 				query: { email: 'steve@gmail.com' },
 				offset: '0',
 				limit: '10',
 				search: 'steve',
-			}
-			const model: AppModel = {
+			})
+			const model = fixture<AppModel>({
 				instanceName: "User",
 				schema: {
 					id: 'objectId',
@@ -509,7 +509,7 @@ describe('sql-common.js', () => {
 				db: Db,
 				excludes: ['exclude1', 'exclude2'],
 				uniqueKeys: ['id', 'email'],
-			}
+			})
 
 			const output = prepWhere(model, options);
 			expect(output).toBeDefined()

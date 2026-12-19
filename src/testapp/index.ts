@@ -15,19 +15,15 @@ export const mockModules = () => {
     appState({
         env: {
             SECRET,
+            // Only SECRET and IO.emit are used by the code under test.
             IO: {
-                // emit(evt: string, data: Params) {
                 emit() {
+                    return true;
                 }
-            },
-        },
-        useBus: () => {
-            return {
-                broadcast: () => {
-
-                }
-            }
-        }
+            } as never,
+        } as never,
+        // Only broadcast is used by the code under test.
+        useBus: (() => ({ broadcast: () => { } })) as never
     });
 
     vi.mock('mongodb', () => {
@@ -199,13 +195,13 @@ export const mockModules = () => {
             const Queue = vi.fn();
             const QueueEvents = vi.fn();
             class Worker {
-                constructor(queue: string, processor: (job: Job<T>, token?: unknown, signal?: AbortSignal) => Promise<(void | unknown)>) {
+                constructor(queue: string, processor: (job: Job<unknown>, token?: unknown, signal?: AbortSignal) => Promise<(void | unknown)>) {
                     if (jobs.length) {
                         const [jb] = jobs;
                         processor(jb);
                     }
                 }
-                on(evnt: string, fn: (par: Params) => void) {
+                on(_evnt: string, _fn: (par: Params) => void) {
 
                 }
             }
@@ -245,7 +241,7 @@ export const mockResponse = (key: string, shouldBe: string) => {
         json: (e: Params) => {
             expect(e[key]).toBe(shouldBe);
         },
-        status: (s: number) => {
+        status: (_s: number) => {
             return res;
         }
     } as Response;
@@ -256,11 +252,18 @@ export const mockResponse = (key: string, shouldBe: string) => {
 export const data = { name: 'Samson', email: 'stve@gmail.com', id: 12345 };
 
 
-export function Db(...args: string[]) {
-    if (!(this instanceof Db)) {
-        return new Db(...args);
+/** A stand-in for a knex instance: `Db(table)` and `new Db()` both return a chainable builder. */
+type FakeDb = {
+    (...args: string[]): Params;
+    new(...args: string[]): Params;
+    prototype: Params;
+};
+function DbBuilder(this: unknown, ...args: string[]): unknown {
+    if (!(this instanceof DbBuilder)) {
+        return new (DbBuilder as unknown as FakeDb)(...args);
     }
 }
+export const Db = DbBuilder as unknown as FakeDb;
 Db.prototype.count = function () {
     return this;
 }
@@ -317,7 +320,7 @@ export class Mango {
         this.withError = withError;
     }
     collection() {
-        const dis = this;
+        const { withError } = this;
         return {
             aggregate() {
 
@@ -330,26 +333,32 @@ export class Mango {
                 }
             },
             insertOne() {
-                return dis.withError ? { acknowledged: false } : { acknowledged: true, insertedId: '67a2b1f94d1c3bd7610536a9' }
+                return withError ? { acknowledged: false } : { acknowledged: true, insertedId: '67a2b1f94d1c3bd7610536a9' }
             },
             insertMany() {
-                return dis.withError ? { acknowledged: 0 } : { acknowledged: true, insertedIds: { 0: '67a2b1f94d1c3bd7610536a9' } }
+                return withError ? { acknowledged: 0 } : { acknowledged: true, insertedIds: { 0: '67a2b1f94d1c3bd7610536a9' } }
             },
             find() {
-                return { toArray: async () => (dis.withError ? [] : [{ _id: '67a2b1f94d1c3bd7610536a9' }]) };
+                return { toArray: async () => (withError ? [] : [{ _id: '67a2b1f94d1c3bd7610536a9' }]) };
             },
             updateOne() {
-                return dis.withError ? { modifiedCount: 0 } : { modifiedCount: 1 }
+                return withError ? { modifiedCount: 0 } : { modifiedCount: 1 }
             },
             updateMany() {
-                return dis.withError ? { modifiedCount: 0 } : { modifiedCount: 1 }
+                return withError ? { modifiedCount: 0 } : { modifiedCount: 1 }
             },
             deleteOne() {
-                return dis.withError ? { deletedCount: 0 } : { deletedCount: 1 }
+                return withError ? { deletedCount: 0 } : { deletedCount: 1 }
             },
             deleteMany() {
-                return dis.withError ? { deletedCount: 0 } : { deletedCount: 1 }
+                return withError ? { deletedCount: 0 } : { deletedCount: 1 }
             }
         }
     }
 }
+
+/**
+ * Types a test fixture that is deliberately partial or shaped the old way (string schemas,
+ * string offsets), so tests can pass it where the full type is expected.
+ */
+export const fixture = <T>(value: unknown): T => value as T;

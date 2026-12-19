@@ -1,4 +1,4 @@
-import type { RestHandler, PreCreate, RouteConfig, RouteMap, RouteMethods, GetModel } from "../types.js";
+import type { RequestHandler, PreCreate, RouteConfig, RouteMap, RouteMethods, GetModel } from "../types.js";
 import { handleCreate, handleGet, handleUpdate, handleDelete } from "./restful.js"
 import stringToModelKeyType from "../utils/string-to-model-key-type.js";
 import { validateSchema } from "../utils/valibot/schema-validation.js";
@@ -41,7 +41,7 @@ export const definePreCreate = (fn: PreCreate): PreCreate => {
  * (A handler whose second parameter has a default value reports a length of 1, so on its own it
  * reads as pre-create: name both parameters plainly, or mark pre-create routines explicitly.)
  */
-export const splitPostArgs = (args: unknown[]): { handlers: RestHandler[]; preCreate?: PreCreate } => {
+export const splitPostArgs = (args: unknown[]): { handlers: RequestHandler[]; preCreate?: PreCreate } => {
 	args.forEach((fn, i) => {
 		if (typeof fn !== "function") {
 			throw Error(`post expects functions, but argument ${i + 1} is ${fn === null ? "null" : typeof fn}.`);
@@ -67,7 +67,7 @@ export const splitPostArgs = (args: unknown[]): { handlers: RestHandler[]; preCr
 			"or declare a handler's (req, res) parameters.",
 		);
 	}
-	return { handlers: handlers as unknown as RestHandler[], preCreate: preCreates[0] as PreCreate | undefined };
+	return { handlers: handlers as unknown as RequestHandler[], preCreate: preCreates[0] as PreCreate | undefined };
 };
 type Mount = `/${string}`;
 const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): RouteMethods => {
@@ -90,12 +90,12 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 	const { sanitizeRead, createSchema, updateSchema, deleteSchema } = schema ? useSchema(schema) : {};
 
 	const maps: RouteMethods = {
-		get(path: string, ...handler: RestHandler[]) {
+		get(path: string, ...handler: RequestHandler[]) {
 			path = normalizePath(path, mountPoint);
-			const validators: RestHandler[] = [];
+			const validators: RequestHandler[] = [];
 			if (sanitizeRead) {
 				// validators.push(validateSchema(readSchema));
-				validators.push(sanitizeRead as unknown as RestHandler);
+				validators.push(sanitizeRead as unknown as RequestHandler);
 			}
 			if (handler && handler.length) {
 				validators.push(...handler);
@@ -107,10 +107,10 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 			route[`get ${path}`] = [...validators];
 			return maps;
 		},
-		post(path: string, ...handlerOrPreCreate: (RestHandler | PreCreate)[]) {
+		post(path: string, ...handlerOrPreCreate: (RequestHandler | PreCreate)[]) {
 			path = normalizePath(path, mountPoint);
 			const { handlers, preCreate } = splitPostArgs(handlerOrPreCreate);
-			const validators: RestHandler[] = [...handlers];
+			const validators: RequestHandler[] = [...handlers];
 
 			if (!handlers.length) {
 				if (!createSchema || !getModel) {
@@ -127,9 +127,9 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 
 			return maps;
 		},
-		put(path: string, ...handler: RestHandler[]) {
+		put(path: string, ...handler: RequestHandler[]) {
 			path = normalizePath(path, mountPoint);
-			const validators: RestHandler[] = [];
+			const validators: RequestHandler[] = [];
 
 			if (updateSchema) {
 				validators.push(validateSchema(updateSchema!));
@@ -145,9 +145,9 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 			route[`put ${path}`] = [...validators];
 			return maps;
 		},
-		destroy(path: string, ...handler: RestHandler[]) {
+		destroy(path: string, ...handler: RequestHandler[]) {
 			path = normalizePath(path, mountPoint);
-			const validators: RestHandler[] = [];
+			const validators: RequestHandler[] = [];
 
 			if (deleteSchema) {
 				validators.push(validateSchema(deleteSchema!));
@@ -162,9 +162,9 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 
 			return maps;
 		},
-		patch(path: string, ...handler: RestHandler[]) {
+		patch(path: string, ...handler: RequestHandler[]) {
 			path = normalizePath(path, mountPoint);
-			const validators: RestHandler[] = [];
+			const validators: RequestHandler[] = [];
 			if (updateSchema) {
 				validators.push(validateSchema(updateSchema!));
 			}
@@ -177,12 +177,12 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 			route[`patch ${path}`] = [...validators];
 			return maps;
 		},
-		head(path: string, ...handler: RestHandler[]) {
+		head(path: string, ...handler: RequestHandler[]) {
 			path = normalizePath(path, mountPoint);
 			route[`head ${path}`] = handler;
 			return maps;
 		},
-		options(path: string, ...handler: RestHandler[]) {
+		options(path: string, ...handler: RequestHandler[]) {
 			path = normalizePath(path, mountPoint);
 			route[`options ${path}`] = handler;
 			return maps;

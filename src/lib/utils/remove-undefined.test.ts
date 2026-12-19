@@ -11,12 +11,12 @@ describe('remove-undefined.js', () => {
     describe('functional', () => {
         it('should return null for null', () => {
             const f = null;
-            expect(removeUndefined(f)).toEqual(null)
+            expect(removeUndefined(f as never)).toEqual(null)
         });
 
         it('should return string for string', () => {
             const f = 'string';
-            expect(removeUndefined(f)).toEqual('string')
+            expect(removeUndefined(f as never)).toEqual('string')
         })
         it('should return array of string for array of string', () => {
             const f = ['string', 'teir', 'toast'];
