@@ -2,7 +2,7 @@ import { expect, it, describe, beforeAll, afterAll, vi } from 'vitest';
 import { clearMocks, mockModules, base } from '@testapp/index.js';
 import type { Configuration } from '../types.js';
 import loader from '../utils/loader.js';
-import { configureSources, createSource } from './data-source.js';
+import { configureSources, createSource, toKnexConnection } from './data-source.js';
 
 
 let storeMap;
@@ -47,7 +47,9 @@ describe("data-source.js", () => {
 			const store = stores?.people;
 			expect(store).toBeDefined();
 			expect(store.db).toBeDefined();
+			// The source must be the knex instance itself, called by models as db(table).
 			expect(store.db).toBeTypeOf('function');
+			expect(store.db('users').insert).toBeTypeOf('function');
 			expect(store.storeType).toBeDefined()
 			expect(store.storeType).toBe(peeps.type);
 		})
@@ -105,6 +107,15 @@ describe("data-source.js", () => {
 
 	})
 
+	describe('toKnexConnection', () => {
+		it('passes a connection string through, builds an object otherwise', () => {
+			expect(toKnexConnection({ type: 'pg', connectionString: 'postgres://x', host: 'h' })).toBe('postgres://x');
+			expect(toKnexConnection({ type: 'mysql', host: 'h', user: 'u', password: 'p', database: 'd' })).toEqual({ host: 'h', user: 'u', password: 'p', database: 'd' });
+			expect(toKnexConnection({ type: 'pg', host: 'h', port: 5433 })).toMatchObject({ host: 'h', port: 5433 });
+			expect(toKnexConnection({ type: 'sqlite3', database: '/tmp/app.db' })).toEqual({ filename: '/tmp/app.db' });
+		});
+	});
+
 	describe('createSource & configureSources Error', () => {
 
 		beforeAll(async () => {
@@ -143,6 +154,10 @@ describe("data-source.js", () => {
 
 			const people = storeMap!['people'];
 			await expect(async () => await createSource(people)).rejects.toThrowError(/Unable to connect/);
+		})
+
+		it('createSource: should reject an unsupported store type instead of hanging', async () => {
+			await expect(createSource({ type: 'kafka' })).rejects.toThrowError(/Unsupported store type: kafka/);
 		})
 
 		it('createSoure: should return an error object for error thrown [redis]', async () => {

@@ -71,37 +71,43 @@ class ProdBus implements EventBusType {
 
 	name = "ProdBus";
 
-	constructor(redisClient: import('redis').RedisClientType) {
-
+	/**
+	 * @param redisClient a connected client, used to publish.
+	 * @param subscriber a separate connected client: a Redis connection in subscribe mode
+	 * can't run other commands. Create it with `connectDuplicate`.
+	 */
+	constructor(redisClient: import('redis').RedisClientType, subscriber: import('redis').RedisClientType) {
 		this.bm = new BusMessenger(redisClient);
-		this.publisher = redisClient.duplicate();
-		this.subscriber = redisClient.duplicate();
-		console.log(`Redis connected >> eventBus profile`);
+		this.publisher = redisClient;
+		this.subscriber = subscriber;
+	}
+
+	private report(action: string, eventName: string) {
+		return (e: unknown) => console.error(`ProdBus: ${action} '${eventName}' failed:`, e);
 	}
 
 	on(eventName: string, fn: EventHandler) {
-		const listener = (message: string, channel: string) => {
-			console.log("Receiving on channel: ", channel);
-			if (channel === eventName) {
-				fn(this.bm.toObject(message));
-			}
+		const listener = (message: string) => {
+			fn(this.bm.toObject(message));
 		};
-		this.subscriber.subscribe(eventName, listener);
+		this.subscriber.subscribe(eventName, listener).catch(this.report("subscribe", eventName));
+		// Remove only this listener; other listeners on the same channel keep working.
 		return () => {
-			this.subscriber.unsubscribe(eventName);
+			this.subscriber.unsubscribe(eventName, listener).catch(this.report("unsubscribe", eventName));
 		};
 	}
 	once(eventName: string, fn: EventHandler) {
-		const onceWrapper = (message: string, channel: string) => {
-			if (channel === eventName) {
-				fn(this.bm.toObject(message));
-				this.subscriber.unsubscribe(eventName);
-			}
+		let fired = false;
+		const onceWrapper = (message: string) => {
+			if (fired) return;
+			fired = true;
+			this.subscriber.unsubscribe(eventName, onceWrapper).catch(this.report("unsubscribe", eventName));
+			fn(this.bm.toObject(message));
 		};
-		this.subscriber.subscribe(eventName, onceWrapper);
+		this.subscriber.subscribe(eventName, onceWrapper).catch(this.report("subscribe", eventName));
 	}
 	emit(eventName: string, args: Params) {
-		this.publisher.publish(eventName, this.bm.toString(args));
+		this.publisher.publish(eventName, this.bm.toString(args)).catch(this.report("publish", eventName));
 	}
 
 	broadcast(load: Params, room?: string) {
@@ -114,12 +120,12 @@ const prodbuses: Params<EventBusType> = {};
 const initEventBus = (busOptions?: EventBusOptions) => (): EventBusType => {
 
 	if (busOptions) {
-		const { profile, redisClient } = busOptions;
+		const { profile, redisClient, subscriber } = busOptions;
 		const existingBus = prodbuses[profile];
 		if (existingBus) {
 			return existingBus;
 		}
-		const newBus = new ProdBus(redisClient);
+		const newBus = new ProdBus(redisClient, subscriber);
 		prodbuses[profile] = newBus;
 		return newBus;
 	}

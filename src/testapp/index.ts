@@ -66,14 +66,9 @@ export const mockModules = () => {
     });
 
     vi.mock('knex', () => {
+        // Like real knex: the instance is a function called as db(table), with no `.db`.
         const knex = vi.fn().mockImplementation(() => {
-            return {
-                db: vi.fn().mockImplementation(() => {
-                    return {
-                        insert: vi.fn()
-                    }
-                })
-            }
+            return vi.fn().mockImplementation(() => ({ insert: vi.fn() }));
         });
         return { default: knex };
     });
@@ -139,73 +134,44 @@ export const mockModules = () => {
         return { createClient };
     })*/
     vi.mock("redis", () => {
+        // Behaves like node-redis v4 where it matters: a client (including a duplicate()) must
+        // connect() before any command, and clients made from one another share pub/sub.
         const createClient = vi.fn().mockImplementation(() => {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            let messages: Params<(e: string, d: any) => void> = {};
             const handlers = {} as Record<string, ((m: string, c: string) => void)[]>;
-            const ls = {
-            } as any;
-
-            const client = {
-                async connect() {
-
-                    if ('ready' in ls) {
-                        ls['ready'](this);
+            const makeClient = (): any => {
+                let isOpen = false;
+                const ensureOpen = () => {
+                    if (!isOpen) throw new Error("The client is closed");
+                };
+                const client = {
+                    get isOpen() { return isOpen; },
+                    async connect() { isOpen = true; return client; },
+                    async quit() { isOpen = false; },
+                    async disconnect() { isOpen = false; },
+                    duplicate() { return makeClient(); },
+                    async flushAll() { ensureOpen(); },
+                    on: vi.fn(() => client),
+                    async psubscribe() { ensureOpen(); },
+                    async pUnsubscribe() { ensureOpen(); },
+                    async subscribe(evt: string, h: (d: string, c: string) => void) {
+                        ensureOpen();
+                        (handlers[evt] ??= []).push(h);
+                    },
+                    async unsubscribe(evt: string, h?: (d: string, c: string) => void) {
+                        ensureOpen();
+                        handlers[evt] = h ? (handlers[evt] ?? []).filter((x) => x !== h) : [];
+                    },
+                    async publish(evt: string, data: string) {
+                        ensureOpen();
+                        for (const h of [...(handlers[evt] ?? [])]) {
+                            h(data, evt);
+                        }
+                        return (handlers[evt] ?? []).length;
                     }
-                    // if (withError) {
-                    //     throw Error("connection error");
-                    //     // if ('error' in ls) {
-                    //     //     ls['error']('test error');
-                    //     // }
-                    // } else {
-                    //     if ('ready' in ls) {
-                    //         ls['ready'](this);
-                    //     }
-                    // }
-                },
-
-                quit() {
-
-                },
-                duplicate() {
-                    return this;
-                },
-                flushAll() { },
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                on(event: string, fn: (chan: string, data?: any) => void) {
-                    if (event === 'message') {
-                        messages[event] = fn;
-                    } else {
-                        ls[event] = fn;
-                    }
-
-                    return this;
-                },
-                psubscribe() { },
-                subscribe(evt: string, h: (d: string, c: string) => void) {
-                    const hands = handlers[evt] ?? [];
-                    hands.push(h);
-                    handlers[evt] = hands;
-                    // return this.unsubscribe.bind(eventName);
-                },
-                unsubscribe(event: string) {
-                    messages = {};
-                    const hands = handlers[event] ?? [];
-                    hands.pop();
-                    handlers[event] = hands;
-                },
-                publish(event: string, data: string) {
-                    // Object.values(messages).forEach((next: (ch: string, d: any) => void) => {
-                    //     next(data, event);
-                    // })
-                    const hands = handlers[event] ?? [];
-                    for (const h of hands) {
-                        h(data, event);
-                    }
-                }
-            }
-            return client;
-
+                };
+                return client;
+            };
+            return makeClient();
         });
         return { createClient };
     })

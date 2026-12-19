@@ -319,7 +319,10 @@ export type CronMaster = {
 
 export type EventHandler = (data: Params) => void;
 export type EventBusOptions = {
+    /** Connected client the bus publishes with. */
     redisClient: import('redis').RedisClientType;
+    /** A second connected client, used only for subscriptions (see `connectDuplicate`). */
+    subscriber: import('redis').RedisClientType;
     profile: string;
 }
 export type EventBusType = {

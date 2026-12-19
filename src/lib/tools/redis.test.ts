@@ -1,5 +1,5 @@
-import { expect, describe, it, beforeAll, afterAll } from "vitest";
-import { useRedis, closedOverRedis } from "./redis.js";
+import { expect, describe, it, beforeAll, afterAll, vi } from "vitest";
+import { useRedis, closedOverRedis, connectDuplicate, toRedisOptions } from "./redis.js";
 import { clearMocks, base, mockModules } from "@testapp/index.js";
 import type { Configuration, RedisStoreConfig, StoreConfigMap } from "../types.js";
 import loader from "../utils/loader.js";
@@ -40,7 +40,42 @@ describe('redis.js', () => {
 			expect(client).toBeTruthy();
 		})
 	})
+	describe('toRedisOptions', () => {
+		it('puts host and port under socket and maps user and database', () => {
+			expect(toRedisOptions({ host: 'redis.local', port: 6380, user: 'app', password: 'pw', database: '2' })).toEqual({
+				socket: { host: 'redis.local', port: 6380 },
+				username: 'app',
+				password: 'pw',
+				database: 2,
+			});
+		});
+		it('prefers a connection string, or the bus url', () => {
+			expect(toRedisOptions({ connectionString: 'redis://a:1', host: 'ignored' })).toEqual({ url: 'redis://a:1' });
+			expect(toRedisOptions({ url: 'redis://b:2' })).toEqual({ url: 'redis://b:2' });
+		});
+		it('ignores a non-numeric database', () => {
+			expect(toRedisOptions({ database: 'messages' }).database).toBeUndefined();
+		});
+	});
+
+	describe('connectDuplicate', () => {
+		it('returns a connected copy (a bare duplicate is not connected)', async () => {
+			const client = await useRedis(storeMap['queue'] as RedisStoreConfig);
+			expect(client.duplicate().isOpen).toBe(false);
+			await expect(client.duplicate().publish('x', 'y')).rejects.toThrow(/closed/);
+			const copy = await connectDuplicate(client);
+			expect(copy.isOpen).toBe(true);
+			await expect(copy.publish('x', 'y')).resolves.toBe(0);
+		});
+	});
+
+	describe('error handling', () => {
+		it('listens for client errors so they cannot crash the process', async () => {
+			const { createClient } = await import('redis');
+			await useRedis({ host: 'h' });
+			const client = vi.mocked(createClient).mock.results.at(-1)!.value;
+			expect(vi.mocked(createClient)).toHaveBeenLastCalledWith({ socket: { host: 'h' } });
+			expect(client.on).toHaveBeenCalledWith('error', expect.any(Function));
+		});
+	});
 });
-
-
-

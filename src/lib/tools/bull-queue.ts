@@ -1,10 +1,37 @@
 import type { Params, BeeQueueType, RedisStoreConfig, JobEvent, JobEventHandler } from "$lib/types.js";
-import { Job, Queue, Worker, QueueEvents, type QueueOptions } from "bullmq";
+import { Job, Queue, Worker, QueueEvents, type ConnectionOptions } from "bullmq";
 
 
 type RedisConnection = {
-	connection: RedisStoreConfig;
+	connection: ConnectionOptions;
 }
+
+/**
+ * Turns the bus config into BullMQ (ioredis) connection options. ioredis has no `url` or
+ * `user` option, so a URL is split into its parts and `user` becomes `username`; otherwise
+ * both were dropped and queues connected to localhost without credentials.
+ */
+export const toBullConnection = (config: RedisStoreConfig): ConnectionOptions => {
+	const { url, host, port, user, password } = config;
+	if (url) {
+		const parsed = new URL(url);
+		const db = Number(parsed.pathname.replace(/^\//, ""));
+		return {
+			host: parsed.hostname,
+			port: parsed.port ? Number(parsed.port) : 6379,
+			...(parsed.username ? { username: decodeURIComponent(parsed.username) } : {}),
+			...(parsed.password ? { password: decodeURIComponent(parsed.password) } : {}),
+			...(Number.isInteger(db) && parsed.pathname.length > 1 ? { db } : {}),
+			...(parsed.protocol === "rediss:" ? { tls: {} } : {}),
+		};
+	}
+	return {
+		...(host ? { host } : {}),
+		...(port ? { port } : {}),
+		...(user ? { username: user } : {}),
+		...(password ? { password } : {}),
+	};
+};
 
 class BullQueue implements BeeQueueType {
 
@@ -21,7 +48,7 @@ class BullQueue implements BeeQueueType {
 		// let options: BeeQConfig = { redis, getEvents: false, removeOnSuccess: true, isWorker: false, autoConnect: true };
 		this.kind = isWorker ? "worker" : "queue";
 		this.isWorker = isWorker;
-		this.options = { connection };
+		this.options = { connection: toBullConnection(connection) };
 		this.queueName = queueName;
 		// if (isWorker) {
 		// 	// options = { ...options, isWorker: true };

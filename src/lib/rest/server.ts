@@ -65,12 +65,13 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 		const profile = "server";
 		const { initQueue } = await import('../tools/bull-queue.js');
 		const { initEventBus } = await import(brel);
-		const { useRedis, closedOverRedis } = await import('../tools/redis.js');
+		const { useRedis, closedOverRedis, connectDuplicate } = await import('../tools/redis.js');
 		redisClient = await useRedis(bus!, profile);
 		if (!redisClient) {
 			throw new Error("Unable to connect to bus.")
 		}
-		const useBus = initEventBus({ redisClient, profile });
+		const subscriber = await connectDuplicate(redisClient, `${profile}-subscriber`);
+		const useBus = initEventBus({ redisClient, subscriber, profile });
 		const { useQueue, useWorker } = initQueue(bus!);
 		appState({
 			useQueue,
@@ -118,7 +119,9 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 
 	if (redisClient) {
 		const { createAdapter } = await import('@socket.io/redis-adapter');
-		io.adapter(createAdapter(redisClient, redisClient.duplicate()));
+		const { connectDuplicate } = await import('../tools/redis.js');
+		// The adapter needs its own connected subscriber; a bare duplicate() is not connected.
+		io.adapter(createAdapter(redisClient, await connectDuplicate(redisClient, "socket-adapter")));
 	}
 	app.server = httpServer;
 	app.io = io;

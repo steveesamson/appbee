@@ -1,6 +1,6 @@
 import { expect, it, describe, beforeAll, afterAll, vi } from 'vitest';
 import { clearMocks, base, mockModules } from '@testapp/index.js';
-import { initQueue } from './bull-queue.js';
+import { initQueue, toBullConnection } from './bull-queue.js';
 import type { Configuration, StoreConfigMap } from '../types.js';
 import loader from '../utils/loader.js';
 import type { Job } from 'bullmq';
@@ -64,5 +64,16 @@ describe('bull-queue.js', () => {
 			);
 		})
 
+	})
+	describe('toBullConnection', () => {
+		it('maps user to username', () => {
+			expect(toBullConnection({ host: 'h', port: 1, user: 'u', password: 'p' })).toEqual({ host: 'h', port: 1, username: 'u', password: 'p' });
+		})
+		it('splits a url into ioredis options', () => {
+			expect(toBullConnection({ url: 'rediss://us%40r:p%3Ass@cache.example:6390/3' })).toEqual({
+				host: 'cache.example', port: 6390, username: 'us@r', password: 'p:ss', db: 3, tls: {},
+			});
+			expect(toBullConnection({ url: 'redis://cache.example' })).toEqual({ host: 'cache.example', port: 6379 });
+		})
 	})
 })

@@ -47,12 +47,13 @@ export const createWorker = async (base: string, app: WorkerApp, extension?: Par
 	const profile = "worker";
 	const { initQueue } = await import('../tools/bull-queue.js');
 	const { initEventBus } = await import(brel);
-	const { useRedis, closedOverRedis } = await import('../tools/redis.js');
+	const { useRedis, closedOverRedis, connectDuplicate } = await import('../tools/redis.js');
 	const redisClient: import('redis').RedisClientType = await useRedis(bus!, profile);
 	if (!redisClient) {
 		throw new Error("Unable to connect to bus.")
 	}
-	const useBus = initEventBus({ redisClient, profile });
+	const subscriber = await connectDuplicate(redisClient, `${profile}-subscriber`);
+	const useBus = initEventBus({ redisClient, subscriber, profile });
 	const { useQueue, useWorker } = initQueue(bus!);
 	workerState({
 		useQueue,

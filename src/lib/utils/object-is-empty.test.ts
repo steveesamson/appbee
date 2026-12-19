@@ -10,8 +10,9 @@ describe('object-is-empty.js', () => {
         expect(objectIsEmpty({ a: 'a' })).toBeFalsy();
     })
     it('should return true', () => {
-        const a = {}
-        expect(objectIsEmpty(a)).toBeFalsy();
+        expect(objectIsEmpty({})).toBe(true);
+        expect(objectIsEmpty(null)).toBe(true);
+        expect(objectIsEmpty(undefined)).toBe(true);
     })
 
 })
