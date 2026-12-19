@@ -155,3 +155,7 @@ pnpm run build               # builds dist/ with svelte-package
 
 Limit the integration stores with `APPBEE_IT_STORES`, for example
 `APPBEE_IT_STORES=sqlite,pg pnpm run test:integration`. SQLite runs in memory and needs no Docker.
+
+## License
+
+[MIT](LICENSE)
