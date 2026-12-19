@@ -51,9 +51,13 @@ class DevBus implements EventBusType {
 		});
 	}
 
-	broadcast(load: Params) {
+	broadcast(load: Params, room?: string) {
 		const { env: { IO } } = appState();
-		IO?.emit("comets", load);
+		if (room) {
+			IO?.to(room).emit("comets", load);
+		} else {
+			IO?.emit("comets", load);
+		}
 		// const { verb, room, data } = load;
 		// this.emit(`${verb}::${room}`, data);
 	}
@@ -100,8 +104,8 @@ class ProdBus implements EventBusType {
 		this.publisher.publish(eventName, this.bm.toString(args));
 	}
 
-	broadcast(load: Params) {
-		this.bm.emit("comets", load);
+	broadcast(load: Params, room?: string) {
+		this.bm.emit("comets", load, room);
 	}
 }
 

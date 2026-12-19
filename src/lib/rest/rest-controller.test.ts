@@ -404,7 +404,8 @@ describe("rest-controller.js", async () => {
 			expect(res.status).not.toBe(StatusCodes.OK);
 			expect(res.data).toBeUndefined();
 			expect(res.error).toBeDefined();
-			expect(res.error).toBe("You need a query object to delete any model");
+			expect(res.status).toBe(StatusCodes.BAD_REQUEST);
+			expect(res.error).toBe("Either params or query is required");
 		});
 		it(`expects get '/nonexistent' to return a 'Not Found' error.`, async () => {
 			const res = await Transport.sync(`/nonexistent`, "get");
@@ -429,7 +430,7 @@ describe("rest-controller.js", async () => {
 					},
 				});
 			const res = await post<User>("/users", { testRawBody: " username=omoo&email=some@some.com&password=secret&phone=0803566221144" });
-			expect(res.status).toBe(StatusCodes.OK);
+			expect(res.status).toBe(StatusCodes.BAD_REQUEST);
 
 		});
 		it(`expects get '/nonexistent' to return a 'HTTP Read Error'.`, async () => {

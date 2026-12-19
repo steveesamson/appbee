@@ -15,8 +15,12 @@ class BusMessenger {
 	toString(obj: Params) {
 		return JSON.stringify(obj);
 	}
-	emit(eventName: string, args: Params) {
-		this.emitter.emit(eventName, args);
+	emit(eventName: string, args: Params, room?: string) {
+		if (room) {
+			this.emitter.to(room).emit(eventName, args);
+		} else {
+			this.emitter.emit(eventName, args);
+		}
 	}
 }
 export { BusMessenger };

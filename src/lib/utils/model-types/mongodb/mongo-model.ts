@@ -7,7 +7,7 @@ import {
 	normalizeIncludes,
 	validOptionsExtractor,
 } from "./mongo-common.js";
-import { getUniqueKeyChecker } from "../common.js";
+import { getUniqueKeyChecker, hasConditions } from "../common.js";
 
 const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 	const _modelName = base.instanceName?.toLowerCase();
@@ -80,7 +80,7 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 		async update<T = Params>(options: MongoUpdateOptions): Promise<UpdateData<T>> {
 			const { query, upsert, includes, data, ...rest } = options;
 
-			if (!query) {
+			if (!hasConditions(query)) {
 				return { error: "You need a query object to update any model" };
 			}
 			const extractOptions = validOptionsExtractor(this);
@@ -114,7 +114,7 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 		async destroy<T = Params>(options: DeleteOptions): Promise<DeleteData<T>> {
 			const { query } = options;
 
-			if (!query) {
+			if (!hasConditions(query)) {
 				return { error: "You need a query object to delete any model" };
 			}
 			const hasKey = getUniqueKeyChecker(this);

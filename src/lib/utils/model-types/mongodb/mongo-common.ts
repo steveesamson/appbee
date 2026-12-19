@@ -151,12 +151,14 @@ export const prepWhere = (context: AppModel, options: FindOptions) => {
 	const facetArgs = [];
 
 	if (search) {
-		const cleaned = search.split(" ").filter((a: string) => !!a.trim());
-		let searches: Params[] = [];
-		for (const fd of context.searchPath) {
-			searches = [...searches, { [fd]: { $in: cleaned.map((s: string) => new RegExp(`.*${s}.*`, "i")) } }];
+		// Escape the terms: user text must match literally, not run as a regular expression.
+		const cleaned = `${search}`.split(" ").filter((a: string) => !!a.trim())
+			.map((s: string) => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
+		const searches: Params[] = context.searchPath.map((fd: string) => ({ [fd]: { $in: cleaned } }));
+		if (cleaned.length && searches.length) {
+			// $and keeps any existing conditions (including an $or) intact.
+			queries = { ...queries, $and: [...(queries.$and ?? []), { $or: searches }] };
 		}
-		queries = { ...queries, $or: searches };
 	}
 
 	const direction = (orderDirection || context.orderDirection || "ASC").toUpperCase();

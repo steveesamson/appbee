@@ -6,8 +6,10 @@
 import type { Response, NextFunction, Request, RequestHandler } from "$lib/types.js";
 import useChunkDecoder from "./chunk-decoder.js";
 import useFileUploader from "./file-uploader.js";
+import { DEFAULT_BODY_LIMITS, type BodyLimits } from "./body-limits.js";
 
-const multipart = (): RequestHandler => (req: Request, res: Response, next: NextFunction) => {
+const multipart = (overrides: Partial<BodyLimits> = {}): RequestHandler => (req: Request, res: Response, next: NextFunction) => {
+	const limits: BodyLimits = { ...DEFAULT_BODY_LIMITS, ...overrides };
 
 	const contentType = req.headers["content-type"];
 
@@ -21,13 +23,13 @@ const multipart = (): RequestHandler => (req: Request, res: Response, next: Next
 			return;
 		}
 
-		const decodeChunks = useChunkDecoder(req, res, next, { isJson, isUrlEncoded })
+		const decodeChunks = useChunkDecoder(req, res, next, { isJson, isUrlEncoded, bodyLimit: limits.bodyLimit })
 		 decodeChunks();
 		 return;
 	}
 
 
-	useFileUploader(req, res, next);
+	useFileUploader(req, res, next, limits);
 };
 
 export default multipart;

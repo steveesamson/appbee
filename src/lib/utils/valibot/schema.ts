@@ -1,5 +1,6 @@
 import { type GetContext, type NextFunction,  type Request } from "$lib/types.js";
 import { v } from '$lib/common/valibot.js';
+import { hasConditions } from '$lib/utils/model-types/common.js';
 
 
 // export type Base<T extends Params = Params> = v.ObjectSchema<
@@ -67,11 +68,11 @@ export const useSchema = <
             data: v.partial(baseSchema),
             ...conditionSchema.entries
         }),
-        v.check((input) => !!input.params || !!input.query, "Either params or query is required")
+        v.check((input) => hasConditions(input.params) || hasConditions(input.query), "Either params or query is required")
     );
     const deleteSchema = v.pipe(
         conditionSchema,
-        v.check((input) => !!input.params || !!input.query, "Either params or query is required")
+        v.check((input) => hasConditions(input.params) || hasConditions(input.query), "Either params or query is required")
     );
 
     return { readSchema, createSchema, updateSchema, deleteSchema, sanitizeRead };

@@ -31,7 +31,7 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 			await this.postCreate!({ source, io, context }, dat);
 			if (io) {
 				const payload = getBroadcastPayload({ data: dat, verb: "create", room: _modelName });
-				broadcast(payload);
+				broadcast(payload, context?.tenant);
 				console.log("PublishCreate to %s", _modelName);
 			}
 		},
@@ -41,7 +41,7 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 			await this.postUpdate!({ source, io, context }, dat);
 			if (io) {
 				const payload = getBroadcastPayload({ data: dat, verb: "update", room: _modelName });
-				broadcast(payload);
+				broadcast(payload, context?.tenant);
 				console.log("PublishUpdate to %s", _modelName);
 			}
 		},
@@ -52,7 +52,7 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 			await this.postDestroy!({ source, io, context }, dat);
 			if (io) {
 				const payload = getBroadcastPayload({ data: dat, verb: "destroy", room: _modelName });
-				broadcast(payload);
+				broadcast(payload, context?.tenant);
 				console.log("PublishDestroy to %s", _modelName);
 			}
 		},
@@ -76,6 +76,13 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 export const getUniqueKeyChecker = (context: AppModel) => (options: Params = {}): boolean => {
 	return context.uniqueKeys.some((r: string) => Object.keys(options).includes(r) && !Array.isArray(options[r]));
 };
+
+/**
+ * True when `query` holds at least one defined condition. Update and delete refuse to run
+ * without one, so an empty filter can never touch every row in a table.
+ */
+export const hasConditions = (query?: Params | null): boolean =>
+    !!query && typeof query === "object" && Object.values(query).some((value) => value !== undefined);
 
 export const cleanDataKey = (str: string) =>
 	str

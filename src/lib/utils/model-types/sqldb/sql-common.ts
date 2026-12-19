@@ -67,22 +67,25 @@ export const getWheres = (db: any, modelName: string, opts: Params) => {
 	}
 };
 
+/**
+ * Adds the search clause as one parenthesised group, matching any term on any search path
+ * (as the MongoDB model does): `(path1 LIKE t1 OR path2 LIKE t1 OR path1 LIKE t2 ...)`.
+ * Without the grouping, a bare OR would combine with the query's other filters and return
+ * rows those filters were meant to exclude.
+ */
 export const prepSearch = (searchStrings: string, _searchPaths: string[], db: any, modelName: string) => {
-	if (searchStrings.length) {
-		const searchParams = searchStrings.split(/\s/),
-			searchPaths: string[] = [..._searchPaths];
-
+	const searchParams = `${searchStrings}`.split(/\s+/).filter((s: string) => !!s);
+	const searchPaths: string[] = [..._searchPaths];
+	if (!searchParams.length || !searchPaths.length) {
+		return;
+	}
+	db.where(function (this: any) {
 		for (const sstr of searchParams) {
-			for (let index = 0; index < searchPaths.length; ++index) {
-				const attr = searchPaths[index];
-				if (index === 0) {
-					db.where(attr.indexOf(".") === -1 ? `${modelName}.${attr}` : attr, "like", `%${sstr}%`);
-				} else {
-					db.orWhere(attr.indexOf(".") === -1 ? `${modelName}.${attr}` : attr, "like", `%${sstr}%`);
-				}
+			for (const attr of searchPaths) {
+				this.orWhere(attr.indexOf(".") === -1 ? `${modelName}.${attr}` : attr, "like", `%${sstr}%`);
 			}
 		}
-	}
+	});
 };
 export const collectionInstance = (context: AppModel) => (options: Params) => {//withSchema
 	const { query, search } = options;

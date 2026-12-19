@@ -1,4 +1,4 @@
-import { useCaptcha as captcha } from "$lib/tools/use-captcha.js";
+import { useCaptcha as captcha, useCaptchaVerifier as verifyCaptcha } from "$lib/tools/use-captcha.js";
 import { useExcelExport as excelExport } from "$lib/tools/use-excel-export.js";
 import { useUnlink as unlink } from "$lib/tools/use-unlink.js";
 import {  validateParams as schema } from "$lib/utils/valibot/params-schema-validation.js";
@@ -24,6 +24,7 @@ export type {  Request, Response, NextFunction, AddCronReturn, AfterData, AppCon
 const useFetch = () => usefetch;
 export const use: Use = {
     captcha,
+    verifyCaptcha,
     unlink,
     schema,
     excelExport

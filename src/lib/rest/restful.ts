@@ -1,10 +1,14 @@
 import { StatusCodes } from "http-status-codes";
+import { guardRead } from "../utils/valibot/read-guard.js";
 import type {  Response, Request , PreCreate, GetModel, PutContext, DeleteContext, GetContext, PostContext } from "../types.js";
 
 const handleGet = (getModel: GetModel) => async (req: Request, res: Response) => {
 	const model = getModel(req);
-	const { query = {}, params = {}, ...rem }  = req.context as GetContext;
-	const { error, ...rest } = await model.find({ query: { ...query, ...params }, ...rem });
+	const { error: invalid, options } = guardRead(model, req.context as GetContext);
+	if (invalid) {
+		return res.status(StatusCodes.BAD_REQUEST).json({ error: invalid });
+	}
+	const { error, ...rest } = await model.find(options!);
 	if (error) {
 		console.error(error);
 		return res.status(StatusCodes.OK).json({ error });
@@ -16,11 +20,6 @@ const handleCreate = (getModel: GetModel, preCreate?: PreCreate) => async (
 	res: Response,
 ) => {
 	const { data: _data, params, ...rest } = req.context as PostContext;
-	console.log({_data});
-	// if(!Array.isArray(inData)){
-
-	// }
-	// const { relaxExclude, includes, ..._data } = inData || {};
 	const model = getModel(req);
 	let injection = {};
 

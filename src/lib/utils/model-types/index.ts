@@ -14,10 +14,25 @@ export const getBroadcastPayload = ({ data: dataIn, room, verb }: BroadcastPaylo
 	}));
 };
 
-export const broadcast = (load: Params[]) => {
-	const { useBus } = appState();
+/** Socket.IO room that every socket authenticated for `tenant` joins. */
+export const tenantRoom = (tenant: string) => `tenant:${tenant}`;
+
+/**
+ * Publishes model changes to connected sockets. In a multi-tenant app the change only goes to
+ * sockets of the tenant it belongs to, and is dropped when that tenant is unknown, so one
+ * tenant's records never reach another tenant's clients.
+ */
+export const broadcast = (load: Params[], tenant?: string) => {
+	const { useBus, env } = appState();
+	let room: string | undefined;
+	if (env?.isMultitenant) {
+		if (!tenant) {
+			return;
+		}
+		room = tenantRoom(tenant);
+	}
 	const bus = useBus();
 	for (const data of load) {
-		bus.broadcast(data);
+		bus.broadcast(data, room);
 	}
 };

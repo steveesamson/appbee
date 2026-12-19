@@ -10,6 +10,9 @@ import dedupeArray from "./dedupe-array.js";
 import restRouter from "../rest/rest-router.js";
 import { configurePolicies, type PolicyMap } from "./configure-policies.js";
 import { useGlobals } from "./use-globals.js";
+import { appState } from "$lib/tools/app-state.js";
+import { decodeToken } from "$lib/rest/middlewares/session-user.js";
+import { tenantRoom } from "./model-types/index.js";
 
 const baseTrap: { base: string; } = { base: '' };
 const ioRoutes: IORoutes = {
@@ -101,11 +104,28 @@ const configureRealtimeRoutes = (app: Application) => {
 		});
 		const authToken = socket.handshake.auth.token;
 
+		// In a multi-tenant app, model broadcasts go to a per-tenant room. A socket joins its
+		// tenant's room only from a verified token, never from anything the client claims.
+		if (authToken && appState().env?.isMultitenant) {
+			const holder: { currentUser?: Params; context?: Params } = {};
+			decodeToken(authToken, holder as unknown as IOSocketRequest)
+				.then(() => {
+					const tenant = holder.context?.tenant;
+					if (tenant) socket.join(tenantRoom(tenant));
+				})
+				.catch((e: unknown) => console.error(e));
+		}
+
 		["get", "post", "delete", "put", "patch", "options"].forEach((method: string) => {
 			socket.on(method, (req: IOSocketRequest, cb: (re: Params) => void) => {
+				// Only the path and payload come from the client. Anything else on the socket
+				// message (currentUser, context, source, headers...) would let a client forge
+				// identity, so it is dropped here.
 				const request: IORequest = {
 					req: {
-						...req, headers: (authToken ? {
+						path: req?.path,
+						data: req?.data,
+						headers: (authToken ? {
 							'authorization': `Bearer ${authToken}`
 						} : {})
 					},

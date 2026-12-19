@@ -183,36 +183,32 @@ describe('sql-common.js', () => {
 			expect(prepSearch).toBeTypeOf('function');
 		})
 
-		it('should call the appropriate methods on db object with no prefixed model name', () => {
-			const where = vi.fn();
+		const runSearch = (term: string, paths: string[]) => {
 			const orWhere = vi.fn();
+			const inner = { orWhere };
+			const where = vi.fn((fn: (this: unknown) => void) => fn.call(inner));
+			prepSearch(term, paths, { where, orWhere: vi.fn() }, 'users');
+			return { where, orWhere };
+		};
 
-			const db = {
-				where,
-				orWhere,
-			};
-
-			prepSearch("jon doe", ['name', 'description'], db, 'users');
-			expect(where).toHaveBeenCalled();
-			expect(orWhere).toHaveBeenCalled();
+		it('should wrap every search clause in a single where group', () => {
+			const { where, orWhere } = runSearch("jon doe", ['name', 'description']);
+			expect(where).toHaveBeenCalledTimes(1);
+			expect(orWhere).toHaveBeenCalledTimes(4);
+			expect(orWhere).toHaveBeenCalledWith('users.name', 'like', '%jon%');
+			expect(orWhere).toHaveBeenCalledWith('users.description', 'like', '%doe%');
 		})
 
-		it('should call the appropriate methods on db object with prefixed model name', () => {
-			const where = vi.fn();
-			const orWhere = vi.fn();
-
-			const db = {
-				where,
-				orWhere,
-			};
-
-			prepSearch("jon doe", ['users.name', 'people.description'], db, 'users');
-			expect(where).toHaveBeenCalled();
-			expect(orWhere).toHaveBeenCalled();
+		it('should keep prefixed paths as given', () => {
+			const { orWhere } = runSearch("jon", ['users.name', 'people.description']);
+			expect(orWhere).toHaveBeenCalledWith('users.name', 'like', '%jon%');
+			expect(orWhere).toHaveBeenCalledWith('people.description', 'like', '%jon%');
 		})
 
-
-
+		it('should add nothing for an empty search or no search paths', () => {
+			expect(runSearch("  ", ['name']).where).not.toHaveBeenCalled();
+			expect(runSearch("jon", []).where).not.toHaveBeenCalled();
+		})
 	});
 
 	describe('validOptionsExtractor', () => {

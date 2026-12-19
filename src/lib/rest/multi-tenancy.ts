@@ -7,13 +7,17 @@ const multiTenancy = (req: Request, res: Response, next: NextFunction) => {
 	const { context } = req;
 	const { env: { isMultitenant } } = appState();
 	if (isMultitenant) {
-		if (context.tenant) {
-			const tenant = context.tenant;
-			req.source = useSource(tenant);
-			next();
-		} else {
-			res.status(StatusCodes.OK).json({ error: 'Unable to determine tenant in a multi tenant env.' });
+		if (!context.tenant) {
+			res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Unable to determine tenant in a multi tenant env.' });
+			return;
 		}
+		const source = useSource(context.tenant);
+		if (!source) {
+			res.status(StatusCodes.FORBIDDEN).json({ error: 'Unknown tenant.' });
+			return;
+		}
+		req.source = source;
+		next();
 	} else {
 		req.source = useSource("core");
 		next();

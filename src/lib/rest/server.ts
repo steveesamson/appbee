@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import express, { Router } from "express";
+import express, { Router, type Request, type Response, type NextFunction } from "express";
 import compression from "compression";
 import errorHandler from "errorhandler";
 import cors from "cors";
@@ -12,6 +12,7 @@ import { appState } from "../tools/app-state.js";
 import beeMultiparts from "./multiparts.js";
 import type { Params, Resource, Application } from "../types.js";
 import objectIsEmpty from "../utils/object-is-empty.js";
+import { isDev } from "../utils/loader.js";
 
 
 export const createRestServer = async (base: string, extension: Params = {}): Promise<Application> => {
@@ -87,9 +88,11 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 
 	appState({ model, plugin });
 	const app: Application = express();
-	app.set("trust proxy", true);
+	// Trusting X-Forwarded-* from anyone lets clients spoof req.ip and req.protocol. Only trust
+	// what the app is configured to sit behind (Express's own default is to trust nothing).
+	app.set("trust proxy", application.trustProxy ?? false);
 
-	const { env: { PUBLIC_DIR, APP_PORT, APP_HOST = "127.0.0.1", MOUNT_PATH = "" } } = appState();
+	const { env: { PUBLIC_DIR, APP_PORT, MOUNT_PATH = "" } } = appState();
 	const corsOptions = application.allowedOrigins? {
 		origin: application.allowedOrigins
 	}: undefined;
@@ -99,8 +102,10 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 		express.static(PUBLIC_DIR!),
 		compression({ threshold: 0 }),
 		methodOverride(),
-		beeMultiparts(),
-		errorHandler()]
+		beeMultiparts({
+			...(application.bodyLimit ? { bodyLimit: application.bodyLimit } : {}),
+			...(application.uploadLimits ?? {}),
+		})]
 	);
 
 	const ioServerOptions = {
@@ -124,6 +129,21 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 	configureRealtimeRoutes(app);
 	app.use(MOUNT_PATH, router);
 
+	// Error handlers go last so they see errors from the routes. Stack traces are only shown
+	// in development; elsewhere the client gets a generic message.
+	if (isDev) {
+		app.use(errorHandler());
+	} else {
+		app.use((err: { status?: number; statusCode?: number; message?: string }, _req: Request, res: Response, next: NextFunction) => {
+			if (res.headersSent) {
+				return next(err);
+			}
+			console.error(err);
+			const status = err?.status ?? err?.statusCode ?? 500;
+			res.status(status).json({ error: status < 500 && err?.message ? err.message : "Internal Server Error" });
+		});
+	}
+
 	const listenPort = typeof extension.port === "number" ? extension.port : APP_PORT;
 	await new Promise<void>((resolve, reject) => {
 		const onError = (error: Error) => {
@@ -136,7 +156,12 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 		};
 		httpServer.once("error", onError);
 		httpServer.once("listening", onListening);
-		httpServer.listen(listenPort);
+		// Bind to the configured host only; without one, listen on all interfaces as before.
+		if (host) {
+			httpServer.listen(listenPort, host);
+		} else {
+			httpServer.listen(listenPort);
+		}
 	});
 
 	const address = httpServer.address();
@@ -145,7 +170,7 @@ export const createRestServer = async (base: string, extension: Params = {}): Pr
 		const { env } = appState();
 		appState({ env: { ...env, APP_PORT: boundPort } });
 	}
-	console.log(`Server running at http://${APP_HOST}:${boundPort}`);
+	console.log(`Server running at http://${host || "0.0.0.0"}:${boundPort}`);
 	return app;
 };
 

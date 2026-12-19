@@ -28,10 +28,15 @@ const restRouter = () => (_req:RawReq, _res: RawRes, _next: RawNext) => {
 		req.context = { ...body, params, query };
 	}
 
+	// The tenant decides which database a request reaches, so it may only come from a verified
+	// token (see decodeToken). Never trust one supplied in the body or query.
+	delete (req.context as { tenant?: string }).tenant;
+	delete req.currentUser;
+
 	req.aware = () => {
 		return { io: req.io, source: req.source, context: req.context };
 	}
-	restSessionUser(req, res, next)
+	restSessionUser(req, res, next).catch(next);
 };
 
 export default restRouter;

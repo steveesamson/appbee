@@ -3,24 +3,33 @@ import type { HTTP_METHODS, IORequest, Params, Request, Response } from "$lib/ty
 import { StatusCodes } from "http-status-codes";
 
 const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
+	const reply = typeof cb === "function" ? cb : () => { };
 
-	const mtd = method as HTTP_METHODS;
-	let statusCode = 200;
+	const mtd = `${method}`.toLowerCase() as HTTP_METHODS;
+	let statusCode: number = StatusCodes.OK;
 	const res = {
 		json(body: Params) {
-			cb({ status: statusCode, ...body });
+			reply({ status: statusCode, ...body });
 		},
 		status(stat: number) {
 			statusCode = stat;
 			return res;
 		},
 		send(data: string) {
-			cb({ status: statusCode, data });
+			reply({ status: statusCode, data });
 		},
 		error(error: string) {
-			cb({ status: statusCode, error });
+			reply({ status: statusCode, error });
 		},
 	};
+
+	const routes = ioRoutes[mtd];
+	if (!routes) {
+		return res.status(StatusCodes.METHOD_NOT_ALLOWED).error("Method Not Allowed");
+	}
+	if (typeof req.path !== "string" || !req.path) {
+		return res.status(StatusCodes.BAD_REQUEST).error("A request path is required");
+	}
 
 	req.io = socket;
 	req.url = req.path;
@@ -31,15 +40,14 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 		const _path = parts[0];
 		req.path = _path;
 		const searchParams = new URLSearchParams(parts[1]);
-        req.query = Object.fromEntries(searchParams.entries());
+		req.query = Object.fromEntries(searchParams.entries());
 	}
 
 	delete req.data;
 	req.method = mtd;
-	if (['post', 'put', 'patch'].includes(method.toLowerCase())) {
+	if (['post', 'put', 'patch'].includes(mtd)) {
 		req.body = data;
 	}
-	const routes = ioRoutes[mtd];
 
 	const url = Object.keys(routes).find((p: string) => {
 		const sanitised = p.split('/').map((s: string) => !s ? '' : (s.includes("?") ? `{/${s.replace("?", '')}}` : `/${s}`)).join('');
@@ -55,9 +63,12 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 		return res.status(StatusCodes.NOT_FOUND).error("Not Found");
 	}
 
-
-	const handler = ioRoutes[mtd][url];
-	handler(req as unknown as Request, res as unknown as Response);
+	try {
+		await routes[url](req as unknown as Request, res as unknown as Response);
+	} catch (e) {
+		console.error(e);
+		res.status(StatusCodes.INTERNAL_SERVER_ERROR).error("Internal Server Error");
+	}
 };
 
 export default ioRouter;

@@ -2,6 +2,7 @@ import isArray from "lodash/isArray.js";
 import raa from "$lib/tools/resolve-asyn-await.js";
 import type { FindOptions, DeleteOptions, FindData, SqlUpdateOptions, AppModel, CreateData, CreateOptions, UpdateData, DeleteData, ResolveData, IncludeMap, Params } from "$lib/types.js";
 
+import { hasConditions } from "../common.js";
 import {
 	collectionInstance,
 	getSQLFinalizer,
@@ -75,7 +76,7 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 			const getCollection = collectionInstance(this as AppModel);
 			const getValidOptions = validOptionsExtractor(this as AppModel);
 
-			if (!query) {
+			if (!hasConditions(query)) {
 				return { error: "You need a query object to update any model" };
 			}
 			const idKey = this.insertKey!;
@@ -89,7 +90,7 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 		async destroy<T = Params>(options: DeleteOptions): Promise<DeleteData<T>> {
 			const { query } = options;
 
-			if (!query) {
+			if (!hasConditions(query)) {
 				return { error: "You need a query object to delete any model" };
 			}
 			const getCollection = collectionInstance(this as AppModel);

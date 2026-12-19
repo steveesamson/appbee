@@ -206,6 +206,12 @@ export type AppConfig = {
     uploadDir?: string;
     templateDir?: string;
     allowedOrigins?: string[];
+    /** Express "trust proxy" setting: which proxies may set X-Forwarded-* headers. Default false. */
+    trustProxy?: boolean | number | string | string[];
+    /** Largest JSON, url-encoded or raw request body, in bytes. Default 1 MiB. */
+    bodyLimit?: number;
+    /** Multipart upload limits. Defaults: 10 MiB per file, 10 files, 100 fields, 1 MiB per field. */
+    uploadLimits?: { fileSize?: number; files?: number; fields?: number; fieldSize?: number };
 }
 
 export type ViewConfig = {
@@ -321,7 +327,8 @@ export type EventBusType = {
     on: (eventName: string, fn: EventHandler) => () => void;
     once: (eventName: string, fn: EventHandler) => void;
     emit: (eventName: string, data: Params) => void;
-    broadcast: (Params: Params) => void;
+    /** Sends `load` to every socket, or only to the sockets in `room` when one is given. */
+    broadcast: (load: Params, room?: string) => void;
 }
 
 export type WorkerApp = () => void;
@@ -439,6 +446,7 @@ export type Utils = {
 }
 export type Use = {
     captcha: () => RequestHandler;
+    verifyCaptcha: (fields?: { answerField?: string; tokenField?: string }) => RequestHandler;
     excelExport: () => RequestHandler;
     unlink: () => RequestHandler;
     schema: (schema: ModelSchema) => RequestHandler;
