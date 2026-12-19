@@ -28,6 +28,8 @@ export type IncludeMap = Params<1 | string>;
 export type Result = {
     data?: Params;
     error?: string;
+    /** HTTP status for `error`, when the model knows it (e.g. 404, 409). Unset means 500. */
+    status?: number;
     recordCount?: number;
 };
 
@@ -69,6 +71,8 @@ export type UpdateOptions = SqlUpdateOptions | MongoUpdateOptions;
 export type UpdateData<T = any> = {
     data?: T;
     error?: string;
+    /** HTTP status for `error`, when the model knows it (e.g. 404, 409). Unset means 500. */
+    status?: number;
 }
 export type DeleteData<T = Params> = UpdateData<T>;
 
@@ -96,12 +100,16 @@ export type CreateOptions<T = any> = {
 export type CreateData<T = any> = {
     data?: T;
     error?: string;
+    /** HTTP status for `error`, when the model knows it (e.g. 409). Unset means 500. */
+    status?: number;
 };
 
 export type FindData<T = any> = {
     data?: T;
     recordCount?: number;
     error?: string;
+    /** HTTP status for `error`, when the model knows it. Unset means 500. */
+    status?: number;
 };
 
 export type DbFinalizer = {

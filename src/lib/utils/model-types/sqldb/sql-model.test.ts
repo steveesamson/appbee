@@ -74,7 +74,7 @@ describe('sql-model.js', () => {
 				return [];
 			}
 			const output = await model.create({ data: [] });
-			expect(output).toEqual({ error: 'No record was inserted.' })
+			expect(output).toEqual({ error: 'No record was inserted.', status: 500 })
 			Db.prototype.insert = oldInsert;
 		})
 	})
@@ -97,7 +97,7 @@ describe('sql-model.js', () => {
 		it('should return an error with no query', async () => {
 			model.storeType = 'pg';
 			const output = await model.update({ data: { email: 'me@me.com', name: "Steve" } });
-			expect(output).toEqual({ error: "You need a query object to update any model" })
+			expect(output).toEqual({ error: "You need a query object to update any model", status: 400 })
 		})
 	})
 
@@ -118,7 +118,7 @@ describe('sql-model.js', () => {
 		})
 		it('should return an error with no id/where clause', async () => {
 			const output = await model.destroy({});
-			expect(output).toEqual({ error: "You need a query object to delete any model" })
+			expect(output).toEqual({ error: "You need a query object to delete any model", status: 400 })
 		})
 	})
 })

@@ -1,8 +1,10 @@
 import isArray from "lodash/isArray.js";
 import raa from "$lib/tools/resolve-asyn-await.js";
+import handleError from "$lib/utils/handle-error.js";
 import type { FindOptions, DeleteOptions, FindData, SqlUpdateOptions, AppModel, CreateData, CreateOptions, UpdateData, DeleteData, ResolveData, IncludeMap, Params } from "$lib/types.js";
 
-import { hasConditions } from "../common.js";
+import { hasConditions, modelError } from "../common.js";
+import { StatusCodes } from "http-status-codes";
 import {
 	collectionInstance,
 	getSQLFinalizer,
@@ -60,16 +62,22 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 			const _data = isMultiple ? data.map((next: Params) => getValidOptions(next)) : getValidOptions(data);
 
 			const idKey = this.insertKey!;
-			const result = await this.db(this.collection).insert(
-				_data,
-				canReturnDrivers.includes(this.storeType!) ? [idKey] : null,
-			);
+			let result;
+			try {
+				result = await this.db(this.collection).insert(
+					_data,
+					canReturnDrivers.includes(this.storeType!) ? [idKey] : null,
+				);
+			} catch (e) {
+				// Database errors become results, with 409/400 for constraint violations.
+				return handleError(e);
+			}
 			if (result?.length) {
 				return isMultiple
 					? this.find!({ beeSkipCount: true, query: { [idKey]: [...result] }, relaxExclude, includes })
 					: this.find!({ beeSkipCount: true, query: { [idKey]: result[0] }, relaxExclude, includes });
 			}
-			return { error: "No record was inserted." };
+			return modelError(StatusCodes.INTERNAL_SERVER_ERROR, "No record was inserted.");
 		},
 		async update<T = Params>(options: SqlUpdateOptions): Promise<UpdateData<T>> {
 			const { query, data, includes } = options;
@@ -77,13 +85,17 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 			const getValidOptions = validOptionsExtractor(this as AppModel);
 
 			if (!hasConditions(query)) {
-				return { error: "You need a query object to update any model" };
+				return modelError(StatusCodes.BAD_REQUEST, "You need a query object to update any model");
 			}
 			const idKey = this.insertKey!;
 
 			const { db } = getCollection({ query });
 			const _data = getValidOptions(data);
-			await db.update(_data, canReturnDrivers.includes(this.storeType!) ? [idKey] : null);
+			try {
+				await db.update(_data, canReturnDrivers.includes(this.storeType!) ? [idKey] : null);
+			} catch (e) {
+				return handleError(e);
+			}
 
 			return this.find!({ query, beeSkipCount: true, includes });
 		},
@@ -91,7 +103,7 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 			const { query } = options;
 
 			if (!hasConditions(query)) {
-				return { error: "You need a query object to delete any model" };
+				return modelError(StatusCodes.BAD_REQUEST, "You need a query object to delete any model");
 			}
 			const getCollection = collectionInstance(this as AppModel);
 			const { db } = getCollection({ query });

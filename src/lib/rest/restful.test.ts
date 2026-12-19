@@ -211,4 +211,50 @@ describe("restful.js", async () => {
 			expect(model.destroy).not.toHaveBeenCalled();
 		})
 	})
+	describe('functional:status codes', () => {
+		const capture = () => {
+			const out: { status?: number; body?: Record<string, unknown> } = {};
+			const res = {
+				status(s: number) { out.status = s; return res; },
+				json(b: Record<string, unknown>) { out.body = b; return res; },
+			};
+			return { res: res as never, out };
+		};
+		const failing = (result: Record<string, unknown>) => () => ({
+			find: vi.fn(async () => result),
+			create: vi.fn(async () => result),
+			update: vi.fn(async () => result),
+			destroy: vi.fn(async () => result),
+		}) as unknown as AppModel;
+
+		it('answers 500 for a model error without a status', async () => {
+			const { res, out } = capture();
+			await handleGet(failing({ error: 'db down' }))({ context: { query: {}, params: {} } } as unknown as Request, res);
+			expect(out.status).toBe(500);
+			expect(out.body).toEqual({ error: 'db down' });
+		})
+
+		it('passes the model status through on create, update and delete', async () => {
+			const dup = failing({ error: 'duplicate', status: 409 });
+			const create = capture();
+			await handleCreate(dup)({ context: { data: {} } } as unknown as Request, create.res);
+			expect(create.out.status).toBe(409);
+
+			const update = capture();
+			await handleUpdate(failing({ error: 'bad', status: 400 }))({ context: { params: { id: 1 } } } as unknown as Request, update.res);
+			expect(update.out.status).toBe(400);
+
+			const lookup = capture();
+			await handleDelete(failing({ error: 'gone', status: 404 }))({ context: { params: { id: 1 } } } as unknown as Request, lookup.res);
+			expect(lookup.out.status).toBe(404);
+			expect(lookup.out.body).toEqual({ error: 'gone' });
+		})
+
+		it('never answers an error with 200', async () => {
+			const { res, out } = capture();
+			await handleCreate(failing({}))({ context: { data: {} } } as unknown as Request, res);
+			expect(out.status).toBe(500);
+			expect(out.body?.error).toBeTypeOf('string');
+		})
+	})
 })

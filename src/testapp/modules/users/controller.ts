@@ -55,7 +55,7 @@ post(`/users/upload`, async (req, res) => {
         const data = { ...firstFile, withError };
         return res.status(StatusCodes.OK).json({ data });
     }
-    res.status(StatusCodes.OK).json({ error: 'upload failed' });
+    res.status(StatusCodes.BAD_REQUEST).json({ error: 'upload failed' });
 });
 
 put(`/users/:id?`, (req, res) => {

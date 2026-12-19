@@ -2,16 +2,27 @@ import { StatusCodes } from "http-status-codes";
 import { guardRead } from "../utils/valibot/read-guard.js";
 import type {  Response, Request , PreCreate, GetModel, PutContext, DeleteContext, GetContext, PostContext } from "../types.js";
 
+/**
+ * Answers a failed model call with `{ error }` and its HTTP status. Models set `status` when
+ * they know it (400 bad filter, 404 no match, 409 duplicate); anything else is a server error.
+ */
+const sendModelError = (res: Response, { error, status }: { error?: string; status?: number }) => {
+	const code = status ?? StatusCodes.INTERNAL_SERVER_ERROR;
+	if (code >= 500) {
+		console.error(error);
+	}
+	return res.status(code).json({ error: error || "The operation failed." });
+};
+
 const handleGet = (getModel: GetModel) => async (req: Request, res: Response) => {
 	const model = getModel(req);
 	const { error: invalid, options } = guardRead(model, req.context as GetContext);
 	if (invalid) {
 		return res.status(StatusCodes.BAD_REQUEST).json({ error: invalid });
 	}
-	const { error, ...rest } = await model.find(options!);
+	const { error, status, ...rest } = await model.find(options!);
 	if (error) {
-		console.error(error);
-		return res.status(StatusCodes.OK).json({ error });
+		return sendModelError(res, { error, status });
 	}
 	res.status(StatusCodes.OK).json({ ...rest });
 };
@@ -30,13 +41,13 @@ const handleCreate = (getModel: GetModel, preCreate?: PreCreate) => async (
 		injection = preCreate(req);
 	}
 
-	const { error, data } = await model.create({ ...rest, data: { ..._data, ...injection } });
+	const { error, status, data } = await model.create({ ...rest, data: { ..._data, ...injection } });
 
 	if (data) {
 		model.publishCreate(req.aware(), data);
 		res.status(StatusCodes.CREATED).json({ data: data });
 	} else {
-		res.status(StatusCodes.OK).json({ error });
+		sendModelError(res, { error, status });
 	}
 
 };
@@ -62,9 +73,9 @@ const handleUpdate = (getModel: GetModel) => async (
 	const { query: qry = {}, params = {}, data:input } = req.context as PutContext;
 	const model = getModel(req);
 	const query = { ...qry, ...params }
-	const { error, data } = await model.update({ query, data:input });
+	const { error, status, data } = await model.update({ query, data:input });
 	if (error) {
-		return res.status(StatusCodes.OK).json({ error });
+		return sendModelError(res, { error, status });
 	}
 
 	if (!data) {
@@ -78,17 +89,17 @@ const handleDelete = (getModel: GetModel) => async (req: Request, res: Response)
 	const { query: qry = {}, params = {} } = req.context as DeleteContext;
 	const model = getModel(req);
 	const query = { ...qry, ...params }
-	const { data, error: findError } = await model.find({ query });
+	const { data, error: findError, status: findStatus } = await model.find({ query });
 	if (findError) {
-		return res.status(StatusCodes.OK).json({ error: findError });
+		return sendModelError(res, { error: findError, status: findStatus });
 	}
 	if (!data) {
 		// Always answer: no matching record used to leave the request hanging.
 		return res.status(StatusCodes.NOT_FOUND).json({ error: "No matching record was found." });
 	}
-	const { error } = await model.destroy({ query });
+	const { error, status } = await model.destroy({ query });
 	if (error) {
-		return res.status(StatusCodes.OK).json({ error });
+		return sendModelError(res, { error, status });
 	}
 	model.publishDestroy(req.aware(), data);
 	res.status(StatusCodes.OK).json({ data });

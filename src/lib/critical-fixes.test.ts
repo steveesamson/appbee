@@ -46,12 +46,12 @@ describe("1. update/delete refuse an empty filter", () => {
 	it("SQL and Mongo models never reach the database with {}", async () => {
 		const db = vi.fn(() => { throw new Error("database must not be called"); });
 		const sql = sqlModel({ instanceName: "Posts", collection: "posts", db } as unknown as AppModel);
-		expect(await sql.update({ query: {}, data: { a: 1 } })).toEqual({ error: "You need a query object to update any model" });
-		expect(await sql.destroy({ query: {} })).toEqual({ error: "You need a query object to delete any model" });
+		expect(await sql.update({ query: {}, data: { a: 1 } })).toEqual({ error: "You need a query object to update any model", status: 400 });
+		expect(await sql.destroy({ query: {} })).toEqual({ error: "You need a query object to delete any model", status: 400 });
 
 		const mongo = mongoDBModel({ instanceName: "Posts", collection: "posts", db: { collection: db } } as unknown as AppModel);
-		expect(await mongo.update({ query: {}, data: { a: 1 } })).toEqual({ error: "You need a query object to update any model" });
-		expect(await mongo.destroy({ query: {} })).toEqual({ error: "You need a query object to delete any model" });
+		expect(await mongo.update({ query: {}, data: { a: 1 } })).toEqual({ error: "You need a query object to update any model", status: 400 });
+		expect(await mongo.destroy({ query: {} })).toEqual({ error: "You need a query object to delete any model", status: 400 });
 		expect(db).not.toHaveBeenCalled();
 	});
 

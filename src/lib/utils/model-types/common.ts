@@ -84,6 +84,9 @@ export const getUniqueKeyChecker = (context: AppModel) => (options: Params = {})
 export const hasConditions = (query?: Params | null): boolean =>
     !!query && typeof query === "object" && Object.values(query).some((value) => value !== undefined);
 
+/** An error result that carries its HTTP status, for the REST handlers to send. */
+export const modelError = (status: number, error: string) => ({ error, status });
+
 export const cleanDataKey = (str: string) =>
 	str
 		.replace(/<>/g, "")

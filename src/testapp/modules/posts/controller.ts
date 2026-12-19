@@ -44,7 +44,7 @@ put(`/posts/:id?`, (req, res) => {
     const { params, query, ...others } = req.context as PutContext;
 
     if (!params.id && !query.id) {
-        return res.status(StatusCodes.OK).json({ error: "You need an id/where object to update any model" });
+        return res.status(StatusCodes.BAD_REQUEST).json({ error: "You need an id/where object to update any model" });
     }
     const id = params.id || query.id;
     users = users.map((u: Params) => u.id == id ? ({ ...u, ...others }) : (u));
@@ -54,7 +54,7 @@ put(`/posts/:id?`, (req, res) => {
 destroy(`/posts/:id?`, (req, res) => {
     const { params, query, } = req.context as DeleteContext;
     if (!params.id && !query.id) {
-        return res.status(StatusCodes.OK).json({ error: "You need an id/where object to delete any model" });
+        return res.status(StatusCodes.BAD_REQUEST).json({ error: "You need an id/where object to delete any model" });
     }
     const id = params.id || query.id;
     const user = users.find((u: Params) => u.id == id);
@@ -65,7 +65,7 @@ destroy(`/posts/:id?`, (req, res) => {
 patch(`/posts/:id?`, (req, res) => {
     const { query, params, ...others } = req.context as PutContext;
     if (!params.id && !query.id) {
-        return res.status(StatusCodes.OK).json({ error: "You need an id/where object to update any model" });
+        return res.status(StatusCodes.BAD_REQUEST).json({ error: "You need an id/where object to update any model" });
     }
     const id = params.id || query.id;
     users = users.map((u: Params) => u.id == id ? ({ ...u, ...others }) : (u));

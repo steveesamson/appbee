@@ -69,7 +69,7 @@ describe('mongo-model.js', () => {
 		it('should return an error with no result', async () => {
 			model.db = new Mango(true);
 			const output = await model.create({ data: {} });
-			expect(output).toEqual({ error: 'No record was inserted.' })
+			expect(output).toEqual({ error: 'No record was inserted.', status: 500 })
 			model.db = new Mango(false);
 		})
 	})
@@ -93,9 +93,26 @@ describe('mongo-model.js', () => {
 			const output = await model.update({ query: { id: data.id }, $unset: { a: '', b: '', c: '' }, $set: { email: 'me@me.com', name: "Steve" } });
 			expect(output).toEqual({ data })
 		})
+		it('should succeed when a record matched but nothing changed', async () => {
+			const db = new Mango(false);
+			const collection = db.collection();
+			collection.updateOne = () => ({ matchedCount: 1, modifiedCount: 0 }) as never;
+			const original = model.db;
+			model.db = { collection: () => collection };
+			const output = await model.update({ query: { id: data.id }, $set: { name: 'Samson' } });
+			model.db = original;
+			expect(output.error).toBeUndefined();
+		})
+		it('should return 409 when the database reports a duplicate key', async () => {
+			const original = model.db;
+			model.db = { collection: () => ({ insertOne: async () => { throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 }); } }) };
+			const output = await model.create({ data: { name: 'x' } });
+			model.db = original;
+			expect(output).toEqual({ error: 'E11000 duplicate key', status: 409 });
+		})
 		it('should return an error with no query', async () => {
 			const output = await model.update({ $set: { email: 'me@me.com', name: "Steve" } });
-			expect(output).toEqual({ error: "You need a query object to update any model" })
+			expect(output).toEqual({ error: "You need a query object to update any model", status: 400 })
 		})
 
 	})
@@ -120,7 +137,7 @@ describe('mongo-model.js', () => {
 		})
 		it('should return an error with no query clause', async () => {
 			const output = await model.destroy({});
-			expect(output).toEqual({ error: "You need a query object to delete any model" })
+			expect(output).toEqual({ error: "You need a query object to delete any model", status: 400 })
 		})
 	})
 
@@ -134,12 +151,12 @@ describe('mongo-model.js', () => {
 		it('should return an error', async () => {
 
 			const output = await model.update({ query: { id: data.id } });
-			expect(output).toEqual({ error: 'No, record was updated.' })
+			expect(output).toEqual({ error: 'No, record was updated.', status: 404 })
 
 		})
 		it('should return array  as data with a query of an array', async () => {
 			const output = await model.destroy({ query: { id: [data.id] } });
-			expect(output).toEqual({ error: 'No, record was deleted' })
+			expect(output).toEqual({ error: 'No, record was deleted', status: 404 })
 		})
 
 	})

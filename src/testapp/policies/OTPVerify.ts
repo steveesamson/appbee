@@ -29,7 +29,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
 
         next();
     } else {
-        return res.status(StatusCodes.OK).json({ error: 'The entered URL is no more valid' });
+        return res.status(StatusCodes.BAD_REQUEST).json({ error: 'The entered URL is no more valid' });
     }
 
 

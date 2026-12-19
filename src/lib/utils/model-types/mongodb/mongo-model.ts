@@ -1,5 +1,6 @@
 import type { Params, FindOptions, DeleteOptions, AppModel, FindData, CreateOptions, CreateData, MongoUpdateOptions, MongoUpdateType, UpdateData, DeleteData, ResolveData, IncludeMap } from "$lib/types.js";
 import raa from "$lib/tools/resolve-asyn-await.js";
+import handleError from "$lib/utils/handle-error.js";
 import {
 	prepWhere,
 	getMongoParams,
@@ -7,7 +8,8 @@ import {
 	normalizeIncludes,
 	validOptionsExtractor,
 } from "./mongo-common.js";
-import { getUniqueKeyChecker, hasConditions } from "../common.js";
+import { getUniqueKeyChecker, hasConditions, modelError } from "../common.js";
+import { StatusCodes } from "http-status-codes";
 
 const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 	const _modelName = base.instanceName?.toLowerCase();
@@ -65,7 +67,13 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 
 			const insertOperation = isMultiple ? "insertMany" : "insertOne";
 
-			const res = await collection[insertOperation](validOptions);
+			let res;
+			try {
+				res = await collection[insertOperation](validOptions);
+			} catch (e) {
+				// Database errors become results, with 409 for duplicate keys.
+				return handleError(e);
+			}
 
 
 			const idKey = this.insertKey;
@@ -75,13 +83,13 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 					: { beeSkipCount: true, query: { [idKey!]: res.insertedId }, relaxExclude, includes };
 				return this.find(query);
 			}
-			return { error: "No record was inserted." };
+			return modelError(StatusCodes.INTERNAL_SERVER_ERROR, "No record was inserted.");
 		},
 		async update<T = Params>(options: MongoUpdateOptions): Promise<UpdateData<T>> {
 			const { query, upsert, includes, data, ...rest } = options;
 
 			if (!hasConditions(query)) {
-				return { error: "You need a query object to update any model" };
+				return modelError(StatusCodes.BAD_REQUEST, "You need a query object to update any model");
 			}
 			const extractOptions = validOptionsExtractor(this);
 			const hasKey = getUniqueKeyChecker(this);
@@ -104,18 +112,27 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			const isSingle = hasKey(query);
 			const updateOperation = isSingle ? "updateOne" : "updateMany";
 
-			const { modifiedCount } = await collection[updateOperation](
-				conditions,
-				{ ...actions },
-				{ upsert },
-			);
-			return modifiedCount ? this.find({ query, beeSkipCount: true, includes }) : { error: "No, record was updated." };
+			let outcome;
+			try {
+				outcome = await collection[updateOperation](
+					conditions,
+					{ ...actions },
+					{ upsert },
+				);
+			} catch (e) {
+				return handleError(e);
+			}
+			const { matchedCount, modifiedCount, upsertedCount } = outcome;
+			// A matched record whose values were already current counts as updated: check what
+			// matched, not only what changed.
+			const touched = (matchedCount ?? modifiedCount ?? 0) + (upsertedCount ?? 0);
+			return touched ? this.find({ query, beeSkipCount: true, includes }) : modelError(StatusCodes.NOT_FOUND, "No, record was updated.");
 		},
 		async destroy<T = Params>(options: DeleteOptions): Promise<DeleteData<T>> {
 			const { query } = options;
 
 			if (!hasConditions(query)) {
-				return { error: "You need a query object to delete any model" };
+				return modelError(StatusCodes.BAD_REQUEST, "You need a query object to delete any model");
 			}
 			const hasKey = getUniqueKeyChecker(this);
 			const extractOptions = validOptionsExtractor(this);
@@ -126,8 +143,13 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			const isSingle = hasKey(query);
 
 			const deleteOperation = isSingle ? "deleteOne" : "deleteMany";
-			const { deletedCount } = await collection[deleteOperation](qry);
-			return (deletedCount ? { data: query } : { error: "No, record was deleted" }) as DeleteData<T>;
+			let deletedCount;
+			try {
+				({ deletedCount } = await collection[deleteOperation](qry));
+			} catch (e) {
+				return handleError(e) as DeleteData<T>;
+			}
+			return (deletedCount ? { data: query } : modelError(StatusCodes.NOT_FOUND, "No, record was deleted")) as DeleteData<T>;
 		},
 	} as AppModel;
 
