@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Route } from "./route.js";
+import { Route, definePreCreate, splitPostArgs, routes } from "./route.js";
 import type { RouteMethods,Request, Response } from "../types.js";
 import { configureRestServer } from "../utils/configurer.js";
 import { base, clearMocks, mockModules } from "@testapp/index.js";
@@ -152,6 +152,46 @@ describe("route.js", async () => {
 				expect(destroy).toEqual(r);
 			})
 
+		})
+	})
+	describe('post handler classification', () => {
+		const middleware = (req: Request, res: Response, next: () => void) => { next(); };
+		const variadic = (...args: unknown[]) => args;
+
+		it('keeps (req, res, next) middleware and variadic handlers', () => {
+			for (const fn of [middleware, variadic]) {
+				const { handlers, preCreate } = splitPostArgs([fn]);
+				expect(handlers).toEqual([fn]);
+				expect(preCreate).toBeUndefined();
+			}
+			const { handlers } = splitPostArgs([middleware, fakeHandler]);
+			expect(handlers).toEqual([middleware, fakeHandler]);
+		})
+		it('treats a lone one-parameter function as pre-create', () => {
+			expect(splitPostArgs([preCreate])).toEqual({ handlers: [], preCreate });
+		})
+		it('recognizes a definePreCreate routine whatever its arity', () => {
+			const marked = definePreCreate((() => ({ a: 1 })) as never);
+			expect(splitPostArgs([marked])).toEqual({ handlers: [], preCreate: marked });
+		})
+		it('rejects ambiguous, mixed, duplicate and non-function arguments', () => {
+			const marked = definePreCreate((req: Request) => ({ a: req.url }));
+			const other = definePreCreate((req: Request) => ({ b: req.url }));
+			expect(() => splitPostArgs([fakeHandler, preCreate])).toThrowError(/one-parameter/);
+			expect(() => splitPostArgs([marked, fakeHandler])).toThrowError(/handling the request/);
+			expect(() => splitPostArgs([marked, other])).toThrowError(/only one/);
+			expect(() => splitPostArgs([fakeHandler, 'oops'])).toThrowError(/argument 2 is string/);
+		})
+		it('registers a three-parameter handler on the route instead of dropping it', () => {
+			const r = Route('Accounts', '/accounts');
+			r.post('/with-next', middleware as never);
+			const registered = Object.values(routes).find((next) => next.mountPoint === '/accounts')!;
+			const key = Object.keys(registered).find((k) => k.startsWith('post ') && k.includes('with-next'))!;
+			expect(registered[key]).toEqual([middleware]);
+		})
+		it('throws when a pre-create routine has no model to create', () => {
+			const r = Route('NotFound', '/not');
+			expect(() => r.post('/pre', preCreate)).toThrowError(/needs a model and schema/);
 		})
 	})
 })

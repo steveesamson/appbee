@@ -8,6 +8,65 @@ import { useSchema } from "../utils/valibot/schema.js";
 import { components } from "../utils/configurer.js";
 
 const routes: RouteMap = {};
+
+const PRE_CREATE = Symbol("appbee.preCreate");
+type MarkedPreCreate = PreCreate & { [PRE_CREATE]?: true };
+
+/**
+ * Marks a function as a pre-create routine for `Route().post`, so it is never mistaken for a
+ * request handler: `post('/', definePreCreate((req) => ({ owner: req.currentUser.id })))`.
+ */
+export const definePreCreate = (fn: PreCreate): PreCreate => {
+	if (typeof fn !== "function") {
+		throw Error("definePreCreate expects a function that returns an object.");
+	}
+	(fn as MarkedPreCreate)[PRE_CREATE] = true;
+	return fn;
+};
+
+/**
+ * Sorts the functions given to `post` into request handlers and at most one pre-create routine.
+ *
+ * Classification used to rest on `fn.length` alone: exactly 2 parameters meant handler, 1 meant
+ * pre-create, and everything else was dropped without a word. That lost `(req, res, next)`
+ * middleware and `(...args)` wrappers. Now:
+ * - a function marked with `definePreCreate` is the pre-create routine;
+ * - an unmarked function is a pre-create routine only when it is the sole argument and takes
+ *   exactly one parameter (the established shorthand `post('/', (req) => ({...}))`);
+ * - every other function is a handler.
+ * A one-parameter function among several arguments is ambiguous and throws, as does anything
+ * that is not a function, more than one pre-create, or a pre-create mixed with handlers.
+ * (A handler whose second parameter has a default value reports a length of 1, so on its own it
+ * reads as pre-create: name both parameters plainly, or mark pre-create routines explicitly.)
+ */
+export const splitPostArgs = (args: unknown[]): { handlers: RestHandler[]; preCreate?: PreCreate } => {
+	args.forEach((fn, i) => {
+		if (typeof fn !== "function") {
+			throw Error(`post expects functions, but argument ${i + 1} is ${fn === null ? "null" : typeof fn}.`);
+		}
+	});
+	const fns = args as ((...a: unknown[]) => unknown)[];
+	const isMarked = (fn: unknown) => (fn as MarkedPreCreate)[PRE_CREATE] === true;
+
+	if (fns.length === 1 && !isMarked(fns[0]) && fns[0].length === 1) {
+		return { handlers: [], preCreate: fns[0] as unknown as PreCreate };
+	}
+	const preCreates = fns.filter(isMarked);
+	const handlers = fns.filter((fn) => !isMarked(fn));
+	if (preCreates.length > 1) {
+		throw Error("post accepts only one pre-create routine.");
+	}
+	if (preCreates.length && handlers.length) {
+		throw Error("You cannot pass a pre-create routine since you're handling the request.");
+	}
+	if (fns.length > 1 && handlers.some((fn) => fn.length === 1)) {
+		throw Error(
+			"post got a one-parameter function among several. Wrap a pre-create routine in definePreCreate(), " +
+			"or declare a handler's (req, res) parameters.",
+		);
+	}
+	return { handlers: handlers as unknown as RestHandler[], preCreate: preCreates[0] as PreCreate | undefined };
+};
 type Mount = `/${string}`;
 const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): RouteMethods => {
 	const { models } = components;
@@ -48,31 +107,19 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 		},
 		post(path: string, ...handlerOrPreCreate: (RestHandler | PreCreate)[]) {
 			path = normalizePath(path, mountPoint);
-			let validators: RestHandler[] = [];
+			const { handlers, preCreate } = splitPostArgs(handlerOrPreCreate);
+			const validators: RestHandler[] = [...handlers];
 
-			if (handlerOrPreCreate.length) {
-				const hasHandler = handlerOrPreCreate.some((next) => {
-					return typeof next === 'function' && next.length === 2;
-				});
-				const hasPrecreate = handlerOrPreCreate.some((next) => {
-					return typeof next === 'function' && next.length === 1;
-				});
-
-				if (hasHandler && hasPrecreate) {
-					throw Error("You cannot pass a pre-create routine since you're handling the request.");
+			if (!handlers.length) {
+				if (!createSchema || !getModel) {
+					if (preCreate) {
+						// A pre-create routine with nothing to create used to be dropped silently.
+						throw Error(`post ${path}: a pre-create routine needs a model and schema for module '${candidate}'.`);
+					}
+				} else {
+					validators.push(validateSchema(createSchema));
+					validators.push(handleCreate(getModel, preCreate));
 				}
-				if (hasHandler) {
-					validators = [...validators, ...handlerOrPreCreate];
-				}
-
-				if (hasPrecreate && createSchema) {
-					const pre = handlerOrPreCreate[0];
-					validators.push(validateSchema(createSchema!));
-					validators.push(handleCreate(getModel!, pre as PreCreate));
-				}
-			} else if (createSchema) {
-				validators.push(validateSchema(createSchema!));
-				validators.push(handleCreate(getModel!));
 			}
 			route[`post ${path}`] = [...validators];
 
