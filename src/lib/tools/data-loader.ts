@@ -92,20 +92,21 @@ export const useDataLoader: DataLoader = <T = any>() => {
 				// }
 
 				const nextDatas = Array.isArray(jobData) ? jobData : [jobData];
-				let foundMatch = nextDatas.find((nextData) => {
+				const match = nextDatas.find((nextData) => {
 					const keyOnData = `${next[from]}`;
 					const keyOnJobData = `${nextData[to]}`;
 					return keyOnData === keyOnJobData;
 				});
 
-				if (!foundMatch) continue;
-				if (selects) {
-					const picked = selects.reduce((acc: Params, s: string) => {
-						acc[s] = foundMatch![s];
+				if (!match) continue;
+				// Work on a copy: several input rows can point at the same loaded record, and
+				// renaming fields on the shared record left nothing to rename for the next row.
+				const foundMatch: Params = selects
+					? selects.reduce((acc: Params, s: string) => {
+						acc[s] = match[s];
 						return acc;
-					}, {});
-					foundMatch = picked;
-				}
+					}, {})
+					: { ...match };
 
 				for (const [frm, too] of Object.entries(jobMap)) {
 					foundMatch[too] = foundMatch[frm];

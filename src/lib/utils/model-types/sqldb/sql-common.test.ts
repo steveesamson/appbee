@@ -507,4 +507,29 @@ describe('sql-common.js', () => {
 		})
 
 	})
+	describe('getSQLFinalizer record count', () => {
+		it('counts with the search filter as well as the query', async () => {
+			// knex is mocked in this suite, so record the builder calls instead.
+			const calls: string[] = [];
+			const chain: Record<string, unknown> = new Proxy({}, {
+				get: (_target, prop) => {
+					if (prop === 'then') return undefined;
+					return (...args: unknown[]) => {
+						calls.push(String(prop));
+						if (prop === 'first') return Promise.resolve({ recordCount: 1 });
+						if (prop === 'where' && typeof args[0] === 'function') (args[0] as () => void).call(chain);
+						return chain;
+					};
+				},
+			});
+			const context = {
+				db: () => chain, collection: 'users', insertKey: 'id', uniqueKeys: ['id'], excludes: [], searchPath: ['name'],
+				resolveResult: async (rows: unknown) => rows,
+			} as unknown as AppModel;
+			const finalize = getSQLFinalizer(context);
+			const out = await finalize({ query: { role: 'a' }, search: 'bob', includeMap: {} }, Promise.resolve([{ id: 1 }]));
+			expect(out).toEqual({ data: [{ id: 1 }], recordCount: 1 });
+			expect(calls).toContain('orWhere');
+		})
+	})
 })

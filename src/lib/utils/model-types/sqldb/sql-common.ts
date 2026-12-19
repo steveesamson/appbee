@@ -121,7 +121,7 @@ export const validOptionsExtractor = (context: AppModel) => (opts: Params = {}) 
 
 
 export const getSQLFinalizer = (context: AppModel) => async (options: DbFinalizer, db: any): Promise<FindData> => {
-	const { relaxExclude, includeMap, beeSkipCount, query = {} } = options;
+	const { relaxExclude, includeMap, beeSkipCount, query = {}, search } = options;
 	const removeExcludes = removeModelExcludes(context);
 	const hasKey = getUniqueKeyChecker(context);
 	const rowCount = getRowCounter(context);
@@ -139,7 +139,9 @@ export const getSQLFinalizer = (context: AppModel) => async (options: DbFinalize
 		}
 		return { data };
 	} else {
-		const { db: counter } = getCollection({ query });
+		// Count with the same filters as the page, search included: without it the total
+		// counted every row matching the query, and pagination ran past the search results.
+		const { db: counter } = getCollection({ query, search });
 		const { recordCount } = await rowCount(counter);
 		let data = await context.resolveResult(unResolved, includeMap);
 		if (!relaxExclude && context.excludes.length) {

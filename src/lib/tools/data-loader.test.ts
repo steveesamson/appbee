@@ -182,4 +182,18 @@ describe('data-loader.js', () => {
 		})
 	})
 
+	describe('shared matches', () => {
+		it('maps fields for every row that points at the same record', async () => {
+			const record = { id: '1', name: 'Ann' };
+			const users = { schema: v.object({ id: v.string() }), find: async () => ({ data: [record] }) };
+			const load = useDataLoader();
+			const out = await load({
+				name: 'owners',
+				input: [{ uid: '1' }, { uid: '1' }],
+				pipeline: [{ model: users, from: 'uid', to: 'id', includes: 1, map: 'name=>owner' }],
+			} as never);
+			expect(out).toEqual([{ uid: '1', owner: 'Ann' }, { uid: '1', owner: 'Ann' }]);
+			expect(record).toEqual({ id: '1', name: 'Ann' });
+		})
+	})
 })

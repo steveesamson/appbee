@@ -114,6 +114,8 @@ export type FindData<T = any> = {
 
 export type DbFinalizer = {
     query: Params;
+    /** The search text of the find, so the record count matches the rows it can return. */
+    search?: string;
     includeMap: Params<string | 1>;
     relaxExclude?: BoolType;
     beeSkipCount?: BoolType
@@ -379,6 +381,8 @@ export type DataPagerOptions<T = any> = {
     LIMIT?: number;
     debug?: BoolType;
     onPage: (data: T[], next?: () => void) => void;
+    /** Called when a page fails to load; paging then ends with onPage([]). Default: log it. */
+    onError?: (error: string) => void;
 };
 
 export type DataPager = <T>(dataPagerOptions: DataPagerOptions<T>) => { start: () => Promise<void>; };

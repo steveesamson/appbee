@@ -24,6 +24,18 @@ const defaultOptions: RequestInit = {
 
 let BASE_URL: string = '';
 
+/** The response body as an object; empty or non-JSON bodies (204, HTML error pages) give {}. */
+const readBody = async (response: Response): Promise<Params> => {
+	const text = await response.text();
+	if (!text) return {};
+	try {
+		const parsed = JSON.parse(text);
+		return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : { data: parsed };
+	} catch {
+		return {};
+	}
+};
+
 // export type UseFetchReturn = Params<(path: string, params?: Params) => Promise<Result>>;
 
 const transport = async <T>(path: string, method: (HTTP_METHODS | 'upload'), params?: Params): Promise<Result<T>> => {
@@ -54,12 +66,16 @@ const transport = async <T>(path: string, method: (HTTP_METHODS | 'upload'), par
 
 	try {
 		const response = await fetch(completeUrl, opts);
+		const body = await readBody(response);
 		if (response.ok) {
-			const result = await response.json();
-			return { ...result, status: response.status } as Result<T>;
-		} else {
-			return { error: response.statusText, status: response.status } as Result<T>;
+			return { ...body, status: response.status } as Result<T>;
 		}
+		// The server answers errors as { error } with a real status: keep its message, which is
+		// what callers need to show, and fall back to the status text only when there is none.
+		const error = typeof body.error === "string" && body.error
+			? body.error
+			: typeof body.message === "string" && body.message ? body.message : response.statusText;
+		return { error, status: response.status } as Result<T>;
 
 	} catch (e) {
 		const error = errorMessage(e);

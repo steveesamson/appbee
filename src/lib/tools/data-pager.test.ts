@@ -42,4 +42,37 @@ describe('data-pager.js', () => {
 
 	})
 
+	describe('page boundaries and errors', () => {
+		const run = (find: (opts: { offset: number }) => Promise<unknown>, extra: Record<string, unknown> = {}) =>
+			new Promise<number[]>((done) => {
+				const pages: number[] = [];
+				useDataPager({
+					model: { find, instanceName: 'Thing' } as never,
+					LIMIT: 2,
+					...extra,
+					onPage: (data: unknown[], next?: () => void) => {
+						pages.push(data.length);
+						if (next) next(); else done(pages);
+					},
+				} as never).start();
+			});
+
+		it('stops after the last full page when the total is an exact multiple', async () => {
+			const find = vi.fn(async ({ offset }: { offset: number }) => ({ data: offset < 4 ? [1, 2] : [], recordCount: 4 }));
+			expect(await run(find)).toEqual([2, 2]);
+			expect(find).toHaveBeenCalledTimes(2);
+		})
+
+		it('still fetches a final partial page', async () => {
+			const find = vi.fn(async ({ offset }: { offset: number }) => ({ data: offset < 4 ? [1, 2] : [3], recordCount: 5 }));
+			expect(await run(find)).toEqual([2, 2, 1]);
+		})
+
+		it('reports a failed page through onError', async () => {
+			const onError = vi.fn();
+			const find = vi.fn(async () => ({ error: 'db down' }));
+			expect(await run(find, { onError })).toEqual([0]);
+			expect(onError).toHaveBeenCalledWith('db down');
+		})
+	})
 })
