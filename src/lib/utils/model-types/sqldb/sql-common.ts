@@ -189,7 +189,9 @@ export const getSQLFinalizer = (context: AppModel) => async (options: DbFinalize
 		// Count with the same filters as the page, search included: without it the total
 		// counted every row matching the query, and pagination ran past the search results.
 		const { db: counter } = getCollection({ query, search });
-		const { recordCount } = await rowCount(applySqlPipeline(context, counter));
+		const counted = await rowCount(applySqlPipeline(context, counter));
+		// Postgres returns count(*) as a bigint, which its driver hands over as a string.
+		const recordCount = Number(counted?.recordCount ?? 0);
 		let data = await context.resolveResult(unResolved, includeMap);
 		if (!relaxExclude && context.excludes.length) {
 			data = removeExcludes(data) as Params[];

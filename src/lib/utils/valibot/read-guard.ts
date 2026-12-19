@@ -36,7 +36,7 @@ const toNonNegativeInt = (value: unknown): number | undefined | null => {
  * Validates a GET context before it reaches the database through the default handler.
  * Only fields declared on the model's schema (or its keys) can be filtered or sorted on, never
  * fields listed in `excludes`; values must be scalars; limit and offset must be non-negative
- * integers, and limit is capped at MAX_READ_LIMIT.
+ * integers, and limit is capped at MAX_READ_LIMIT (0 or none means the cap).
  */
 export const guardRead = (model: AppModel, context: GetContext): ReadGuardResult => {
 	const { query = {}, params = {}, includes, limit, offset, orderBy, orderDirection, search } = context;
@@ -92,7 +92,8 @@ export const guardRead = (model: AppModel, context: GetContext): ReadGuardResult
 			orderBy: orderBy || undefined,
 			orderDirection,
 			offset: off,
-			limit: Math.min(lim ?? MAX_READ_LIMIT, MAX_READ_LIMIT),
+			// Models read `limit: 0` as "no limit", so a client's 0 gets the cap like a missing limit.
+			limit: lim ? Math.min(lim, MAX_READ_LIMIT) : MAX_READ_LIMIT,
 		},
 	};
 };

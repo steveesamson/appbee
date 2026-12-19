@@ -53,6 +53,13 @@ describe("SQL find, aligned with MongoDB", () => {
 			'select count("sub"."id") as "recordCount" from (select "users"."id" from "users" inner join "roles" on "roles"."id" = "users"."roleId") as "sub" limit 1',
 		);
 	});
+	it("returns the record count as a number, as Postgres sends it as a string", async () => {
+		const chain: Params = new Proxy({}, {
+			get: (_target, prop) => prop === "then" ? undefined : () => (prop === "first" ? Promise.resolve({ recordCount: "3" }) : chain),
+		});
+		const ctx = { ...context(), db: () => chain, uniqueKeys: ["id"], excludes: [], resolveResult: async (rows: unknown) => rows } as unknown as AppModel;
+		expect(await getSQLFinalizer(ctx)({ query: {}, includeMap: {} }, Promise.resolve([]))).toEqual({ data: [], recordCount: 3 });
+	});
 	it("runs the pipeline hook on the count query too", async () => {
 		const chain: Params = new Proxy({}, {
 			get: (_target, prop) => prop === "then" ? undefined : (...args: unknown[]) => {
@@ -71,12 +78,13 @@ describe("SQL find, aligned with MongoDB", () => {
 });
 
 /** A stand-in knex that records every call and answers select/insert with canned rows. */
-const fakeDb = (answers: { select?: Params[]; insert?: (rows: unknown) => unknown[] } = {}) => {
+const fakeDb = (answers: { select?: Params[]; insert?: (rows: unknown) => unknown[]; fail?: { method: string; error: unknown } } = {}) => {
 	const calls: { table: string; method: string; args: unknown[] }[] = [];
 	const builder = (table: string) => {
 		const chain: Params = new Proxy({}, {
 			get: (_target, prop) => prop === "then" ? undefined : (...args: unknown[]) => {
 				calls.push({ table, method: String(prop), args });
+				if (answers.fail?.method === prop) return Promise.reject(answers.fail.error);
 				if (prop === "select") return Promise.resolve(answers.select ?? []);
 				if (prop === "insert") return Promise.resolve(answers.insert ? answers.insert(args[0]) : []);
 				if (prop === "update" || prop === "del") return Promise.resolve(1);
@@ -175,6 +183,27 @@ describe("SQL destroy", () => {
 		const { db, calls } = fakeDb({ select: [] });
 		const { model } = makeModel(db);
 		expect(await model.destroy({ query: { id: 1 } })).toEqual({ error: "No matching record was found.", status: 404 });
+		expect(calls.some((c) => c.method === "del")).toBe(false);
+	});
+});
+
+describe("SQL write errors", () => {
+	const duplicate = Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505" });
+	const foreignKey = Object.assign(new Error("violates foreign key constraint"), { code: "23503" });
+
+	it("answers create, update and destroy database errors with their status", async () => {
+		expect((await makeModel(fakeDb({ fail: { method: "insert", error: duplicate } }).db).model.create({ data: { name: "a" } })).status).toBe(409);
+		expect((await makeModel(fakeDb({ select: [{ id: 1 }], fail: { method: "update", error: duplicate } }).db).model.update({ query: { id: 1 }, data: { name: "a" } })).status).toBe(409);
+		expect((await makeModel(fakeDb({ select: [{ id: 1 }], fail: { method: "del", error: foreignKey } }).db).model.destroy({ query: { id: 1 } })).status).toBe(400);
+	});
+	it("answers 500 for an unknown failure while finding the rows to change", async () => {
+		const output = await makeModel(fakeDb({ fail: { method: "select", error: new Error("connection lost") } }).db).model.destroy({ query: { id: 1 } });
+		expect(output).toEqual({ error: "connection lost" });
+	});
+	it("stops a destroy, deleting nothing, when reading the records fails", async () => {
+		const { db, calls } = fakeDb({ select: [{ id: 1 }] });
+		const { model } = makeModel(db, { find: vi.fn(async () => ({ error: "read failed", status: 503 })) });
+		expect(await model.destroy({ query: { id: 1 } })).toEqual({ error: "read failed", status: 503 });
 		expect(calls.some((c) => c.method === "del")).toBe(false);
 	});
 });

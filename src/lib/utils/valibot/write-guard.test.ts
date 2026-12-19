@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ObjectId } from "mongodb";
 import { guardWriteFilter } from "./write-guard.js";
 
 describe("guardWriteFilter", () => {
@@ -18,5 +19,12 @@ describe("guardWriteFilter", () => {
 	it("refuses object values that would act as database operators", () => {
 		expect(guardWriteFilter({ email: { $ne: "x" } })).toMatch(/Invalid filter value for 'email'/);
 		expect(guardWriteFilter({ id: [{ $gt: 0 }] })).toMatch(/Invalid filter value/);
+	});
+	it("accepts ObjectId and Date values, which schemas produce for ids and dates", () => {
+		const id = new ObjectId();
+		expect(guardWriteFilter({ id })).toBeUndefined();
+		expect(guardWriteFilter({ id: [id, new ObjectId()] })).toBeUndefined();
+		expect(guardWriteFilter({ createdAt: new Date() })).toBeUndefined();
+		expect(guardWriteFilter({ id: Object.create(null) })).toMatch(/Invalid filter value/);
 	});
 });

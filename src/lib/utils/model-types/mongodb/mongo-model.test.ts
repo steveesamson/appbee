@@ -195,4 +195,41 @@ describe('mongo-model.js', () => {
 		})
 
 	})
+	describe('write errors', () => {
+		const withCollection = async (overrides: Record<string, unknown>, run: () => Promise<unknown>) => {
+			const original = model.db;
+			model.db = { collection: () => ({ ...new Mango().collection(), ...overrides }) };
+			try {
+				return await run();
+			} finally {
+				model.db = original;
+			}
+		};
+		const duplicate = Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
+
+		it('answers update and destroy database errors with their status', async () => {
+			const updated = await withCollection({ updateOne: async () => { throw duplicate; } },
+				() => model.update({ query: { id: data.id }, data: { email: 'b@x.com' } }));
+			expect(updated).toEqual({ error: 'E11000 duplicate key', status: 409 });
+			const destroyed = await withCollection({ deleteMany: async () => { throw new Error('connection lost'); } },
+				() => model.destroy({ query: { id: data.id } }));
+			expect(destroyed).toEqual({ error: 'connection lost' });
+		})
+		it('sets data with $set, leaving out transient fields', async () => {
+			const updateOne = vi.fn(async () => ({ matchedCount: 1 }));
+			model.transients = ['confirm'];
+			await withCollection({ updateOne }, () => model.update({ query: { id: data.id }, data: { name: 'x', confirm: 'y' } }));
+			model.transients = [];
+			expect(updateOne).toHaveBeenCalledWith({ _id: data.id }, { $set: { name: 'x' } }, { upsert: undefined });
+		})
+		it('stops a destroy, deleting nothing, when reading the records fails', async () => {
+			const deleteMany = vi.fn();
+			const failing = { ...model, transients: [], find: vi.fn(async () => ({ error: 'read failed', status: 503 })) } as AppModel;
+			const original = model.db;
+			failing.db = { collection: () => ({ ...new Mango().collection(), deleteMany }) };
+			expect(await failing.destroy({ query: { id: data.id } })).toEqual({ error: 'read failed', status: 503 });
+			expect(deleteMany).not.toHaveBeenCalled();
+			model.db = original;
+		})
+	})
 })

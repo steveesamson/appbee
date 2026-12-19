@@ -112,6 +112,10 @@ describe("3. read filters are validated before reaching the database", () => {
 		expect(guardRead(model, ctx({ limit: "999999" as never })).options?.limit).toBe(MAX_READ_LIMIT);
 		expect(guardRead(model, ctx({})).options?.limit).toBe(MAX_READ_LIMIT);
 	});
+	it("caps limit=0 too, which the models would read as no limit at all", () => {
+		expect(guardRead(model, ctx({ limit: 0 })).options?.limit).toBe(MAX_READ_LIMIT);
+		expect(guardRead(model, ctx({ limit: "0" as never })).options?.limit).toBe(MAX_READ_LIMIT);
+	});
 	it("accepts normal filters, operators and arrays", () => {
 		const { error, options } = guardRead(model, ctx({ query: { name: "jo", "id>": "3", id: ["1", "2"] }, orderBy: "name", limit: "20" as never }));
 		expect(error).toBeUndefined();

@@ -1,8 +1,16 @@
 import type { Params } from "$lib/types.js";
 import { cleanDataKey } from "$lib/utils/model-types/common.js";
 
-const isPlainObject = (value: unknown) =>
-	!!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
+/**
+ * Only plain objects (`{ $ne: "" }`) are refused: class instances a schema produced, such as
+ * ObjectId and Date, are ordinary values. Refusing every object made REST update and delete by
+ * id impossible on MongoDB.
+ */
+const isPlainObject = (value: unknown) => {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+	const proto = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+};
 
 /**
  * Checks the filter of a REST update or delete, which reaches the database as is. Returns an
