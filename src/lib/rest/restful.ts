@@ -12,7 +12,7 @@ import type {
 	PostContext
 } from '../types.js';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 /**
  * Answers a failed model call with `{ error }` and its HTTP status. Models set `status` when

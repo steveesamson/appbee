@@ -1,6 +1,6 @@
 import { existsSync as x } from 'fs';
 import { join } from 'path';
-import type { Params, WorkerApp } from '$lib/types.js';
+import type { Params, WorkerApp } from '#lib/types.js';
 import { workerState } from '../tools/app-state.js';
 import { configureWorker, components, useJob } from '../utils/configurer.js';
 import objectIsEmpty from '../utils/object-is-empty.js';

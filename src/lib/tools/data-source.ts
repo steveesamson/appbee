@@ -3,7 +3,7 @@ import { errorMessage } from '../utils/handle-error.js';
 import { onShutdown } from './shutdown.js';
 import { useRedis } from './redis.js';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 const SQLs = ['pg', 'mysql', 'mysql2', 'oracledb', 'mssql', 'sqlite3'];
 

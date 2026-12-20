@@ -1,11 +1,11 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import type { Request, Response } from '$lib/types.js';
+import type { Request, Response } from '#lib/types.js';
 import multiTenancy from './multi-tenancy.js';
 import { appState } from '../tools/app-state.js';
-import { mockResponse, fixture } from '@testapp/index.js';
+import { mockResponse, fixture } from '#testapp/index.js';
 
-vi.mock('$lib/utils/configurer.js', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/utils/configurer.js')>();
+vi.mock('#lib/utils/configurer.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/utils/configurer.js')>();
 	return {
 		...actual,
 		useSource: vi.fn((store: string) => {

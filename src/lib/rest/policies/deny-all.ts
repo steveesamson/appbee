@@ -1,7 +1,7 @@
 import { StatusCodes } from 'http-status-codes';
-import type { Request, Response } from '$lib/types.js';
+import type { Request, Response } from '#lib/types.js';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 export default (req: Request, res: Response): void => {
 	log.error('Forbidden access to ' + req.url);

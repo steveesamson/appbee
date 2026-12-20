@@ -1,8 +1,8 @@
 import { match } from 'path-to-regexp';
-import type { HTTP_METHODS, IORequest, Params, Request, Response } from '$lib/types.js';
+import type { HTTP_METHODS, IORequest, Params, Request, Response } from '#lib/types.js';
 import { StatusCodes } from 'http-status-codes';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 	const reply = typeof cb === 'function' ? cb : () => {};

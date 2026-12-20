@@ -1,6 +1,6 @@
 import type { Params } from '../types.js';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 type Debuggable = (line: Params | string) => void;
 // type Debugger = (debuggable: boolean) => Debuggable;

@@ -7,10 +7,10 @@ import type {
 	ModelFactory,
 	RequestHandler
 } from '../types.js';
-import { denyAll, allowAll } from '$lib/rest/policies/index.js';
-import { routes } from '$lib/rest/route.js';
+import { denyAll, allowAll } from '#lib/rest/policies/index.js';
+import { routes } from '#lib/rest/route.js';
 import importModel from './model-importer.js';
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 export const isDev = process.env.NODE_ENV === 'development' || process.env.TEST === 'true';
 let ext = '.js';

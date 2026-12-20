@@ -2,7 +2,7 @@ import type { Request as RawReq, Response as RawRes, NextFunction as RawNext } f
 // import multiTenancy from "./multi-tenancy.js";
 import { restSessionUser } from './middlewares/session-user.js';
 import type { DeleteContext, GetContext, Request, Response, NextFunction } from '../types.js';
-import { removeUndefined } from '$lib/utils/remove-undefined.js';
+import { removeUndefined } from '#lib/utils/remove-undefined.js';
 
 const restRouter = () => (_req: RawReq, _res: RawRes, _next: RawNext) => {
 	const { method, body = {}, params: _params = {}, query = {} } = _req;

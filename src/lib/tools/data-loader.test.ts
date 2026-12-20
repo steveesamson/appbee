@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { useDataLoader, compileMap } from './data-loader.js';
-import { type AppModel, type DataLoaderOptions, type Params } from '$lib/types.js';
-import { v } from '$lib/common/valibot.js';
-import { fixture } from '@testapp/index.js';
+import { type AppModel, type DataLoaderOptions, type Params } from '#lib/types.js';
+import { v } from '#lib/common/valibot.js';
+import { fixture } from '#testapp/index.js';
 
 const publishCreate = vi.fn();
 const publishUpdate = vi.fn();

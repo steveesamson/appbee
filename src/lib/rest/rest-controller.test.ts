@@ -1,7 +1,7 @@
 import { io, Socket } from 'socket.io-client';
 import fs from 'fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { base, clearMocks, mockModules, SECRET, fixture } from '@testapp/index.js';
+import { base, clearMocks, mockModules, SECRET, fixture } from '#testapp/index.js';
 import { closeRestServer, createRestServer } from './server.js';
 import {
 	configure,

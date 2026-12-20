@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { validateParams } from './params-schema-validation.js';
-import { v } from '$lib/common/valibot.js';
-import type { Request, Response } from '$lib/types.js';
+import { v } from '#lib/common/valibot.js';
+import type { Request, Response } from '#lib/types.js';
 import type { ModelSchema } from './schema.js';
 
 const capture = () => {

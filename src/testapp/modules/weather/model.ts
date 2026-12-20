@@ -1,5 +1,5 @@
-import { defineModel } from '$lib/utils/helpers.js';
-import { v } from '$lib/common/valibot.js';
+import { defineModel } from '#lib/utils/helpers.js';
+import { v } from '#lib/common/valibot.js';
 
 const schema = v.object({
 	id: v.number(),

@@ -1,4 +1,4 @@
-import { defineStore } from '$lib/utils/helpers.js';
+import { defineStore } from '#lib/utils/helpers.js';
 
 export default defineStore({
 	core: {

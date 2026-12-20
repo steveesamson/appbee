@@ -1,4 +1,4 @@
-import type { Request, Response, NextFunction } from '$lib/types.js';
+import type { Request, Response, NextFunction } from '#lib/types.js';
 import qs from 'node:querystring';
 import { StatusCodes } from 'http-status-codes';
 

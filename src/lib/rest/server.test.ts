@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Application, Params } from '$lib/types.js';
-import { setLogLevel } from '$lib/tools/logger.js';
+import type { Application, Params } from '#lib/types.js';
+import { setLogLevel } from '#lib/tools/logger.js';
 
 // Each test describes the app's configuration; the configurer is replaced so the server starts
 // from that configuration and a small router instead of loading an app folder.

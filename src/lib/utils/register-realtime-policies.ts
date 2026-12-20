@@ -1,7 +1,7 @@
-import type { Request, Response, RequestHandler } from '$lib/types.js';
+import type { Request, Response, RequestHandler } from '#lib/types.js';
 import { StatusCodes } from 'http-status-codes';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 /**
  * Runs a route's middleware chain (rest router, middlewares, policies, handlers) for a socket

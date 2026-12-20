@@ -1,11 +1,11 @@
 import fs from 'fs-extra';
 import path from 'path';
-import type { Request, Response } from '$lib/types.js';
+import type { Request, Response } from '#lib/types.js';
 import { appState } from './app-state.js';
 import { errorMessage } from '../utils/handle-error.js';
 import { StatusCodes } from 'http-status-codes';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 /** True when `target` resolves to a location strictly inside `root`. */
 export const isInside = (root: string, target: string): boolean => {

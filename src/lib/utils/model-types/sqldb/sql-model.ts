@@ -1,6 +1,6 @@
 import isArray from 'lodash/isArray.js';
-import raa from '$lib/tools/resolve-asyn-await.js';
-import handleError from '$lib/utils/handle-error.js';
+import raa from '#lib/tools/resolve-asyn-await.js';
+import handleError from '#lib/utils/handle-error.js';
 import type {
 	FindOptions,
 	DeleteOptions,
@@ -14,7 +14,7 @@ import type {
 	ResolveData,
 	IncludeMap,
 	Params
-} from '$lib/types.js';
+} from '#lib/types.js';
 
 import {
 	cleanDataKey,

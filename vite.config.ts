@@ -1,9 +1,10 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import { sveltekit } from '@sveltejs/kit/vite';
+import kitConfig from './kit.config.js';
 
 export default defineConfig({
-	plugins: [tailwindcss(), sveltekit()],
+	plugins: [tailwindcss(), sveltekit(kitConfig)],
 	// The docs layout reads the version from package.json.
 	server: { fs: { allow: ['./package.json'] } },
 	test: {

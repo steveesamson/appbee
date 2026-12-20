@@ -1,5 +1,5 @@
-import type { AppModel, FindOptions, GetContext, Params } from '$lib/types.js';
-import { cleanDataKey } from '$lib/utils/model-types/common.js';
+import type { AppModel, FindOptions, GetContext, Params } from '#lib/types.js';
+import { cleanDataKey } from '#lib/utils/model-types/common.js';
 
 /** Largest page a client may ask for through the default GET handler. */
 export const MAX_READ_LIMIT = 1000;

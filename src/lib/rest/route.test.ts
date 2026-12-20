@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Route, definePreCreate, splitPostArgs, routes } from './route.js';
 import type { RouteMethods, Request, Response } from '../types.js';
 import { configureRestServer } from '../utils/configurer.js';
-import { base, clearMocks, mockModules } from '@testapp/index.js';
+import { base, clearMocks, mockModules } from '#testapp/index.js';
 
 let route: RouteMethods;
 const fakeHandler = (_req: Request, _res: Response) => {};

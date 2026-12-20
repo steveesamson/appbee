@@ -13,7 +13,7 @@ import type {
 import { workerState } from './app-state.js';
 import { useDataPager } from './data-pager.js';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 const createCronMaster = (): CronMaster => {
 	const cronStack: Params<CronJob> = {};

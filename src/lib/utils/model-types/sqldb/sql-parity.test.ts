@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import knex from 'knex';
-import type { AppModel, Params } from '$lib/types.js';
+import type { AppModel, Params } from '#lib/types.js';
 import { commonModel } from '../common.js';
 import { sqlModel } from './sql-model.js';
 import { getRowCounter, getSQLFinalizer, prepWhere, toSqlProjection } from './sql-common.js';

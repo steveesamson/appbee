@@ -24,33 +24,32 @@ const mdsvexOptions = {
 	}
 };
 
-/** @type {import('@sveltejs/kit').Config} */
+/**
+ * SvelteKit and Svelte options for the docs site, passed to sveltekit() in vite.config.ts.
+ * SvelteKit 3 no longer reads svelte.config.js; ESLint imports this file to parse .svelte files.
+ * @type {import('@sveltejs/kit/vite').Config}
+ */
 const config = {
-	// Consult https://svelte.dev/docs/kit/integrations
-	// for more information about preprocessors
 	preprocess: [vitePreprocess(), mdsvex(mdsvexOptions)],
+	extensions: ['.svelte', '.md'],
 
-	kit: {
-		// The docs site: a static build into docs/, which GitHub Pages serves from main.
-		adapter: adapter({
-			pages: 'docs',
-			assets: 'docs',
-			fallback: null,
-			precompress: false
-		}),
-		paths: {
-			// GitHub Pages serves the site at /appbee; BASE_PATH overrides it.
-			base: process.argv.includes('dev') ? '' : (process.env.BASE_PATH ?? '/appbee')
-		},
-		// SvelteKit stamps each build with the time by default, which renames the docs' entry
-		// files on every build. The package version keeps docs/ unchanged until the site changes.
-		version: { name: pkg.version },
-		alias: {
-			'@testapp': 'src/testapp'
-		}
+	// The docs site: a static build into docs/, which GitHub Pages serves from main.
+	adapter: adapter({
+		pages: 'docs',
+		assets: 'docs',
+		precompress: false
+	}),
+	paths: {
+		// GitHub Pages serves the site at /appbee; BASE_PATH overrides it.
+		base: /** @type {'' | `/${string}`} */ (
+			process.argv.includes('dev') ? '' : (process.env.BASE_PATH ?? '/appbee')
+		)
 	},
-
-	extensions: ['.svelte', '.md']
+	// SvelteKit stamps each build with the time by default, which renames the docs' entry
+	// files on every build. The package version keeps docs/ unchanged until the site changes.
+	version: { name: pkg.version }
+	// #lib and #testapp are subpath imports in package.json; svelte-package turns them into
+	// relative paths in dist/.
 };
 
 export default config;

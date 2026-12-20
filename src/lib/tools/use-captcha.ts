@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
-import type { NextFunction, Params, Request, Response } from '$lib/types.js';
+import type { NextFunction, Params, Request, Response } from '#lib/types.js';
 import svgCaptcha from 'svg-captcha';
 import { appState } from './app-state.js';
 

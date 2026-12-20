@@ -2,7 +2,7 @@ import express from 'express';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { NextFunction, Request, RequestHandler, Response } from '$lib/types.js';
+import type { NextFunction, Request, RequestHandler, Response } from '#lib/types.js';
 import { asyncHandler } from './async-handler.js';
 import { jsonErrorHandler } from './error-handler.js';
 

@@ -21,7 +21,7 @@ import { resolvePublicDir } from './static-dir.js';
 import { runShutdown } from '../tools/shutdown.js';
 import { checkSecretStrength } from '../tools/security.js';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 export const createRestServer = async (
 	base: string,

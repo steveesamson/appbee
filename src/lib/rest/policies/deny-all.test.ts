@@ -1,6 +1,6 @@
 import { it, expect, describe, vi } from 'vitest';
 import denyAll from './deny-all.js';
-import type { Params, Request, Response } from '$lib/types.js';
+import type { Params, Request, Response } from '#lib/types.js';
 import { StatusCodes } from 'http-status-codes';
 
 const json = vi.fn();

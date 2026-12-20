@@ -12,9 +12,9 @@ import type {
 	DeleteData,
 	ResolveData,
 	IncludeMap
-} from '$lib/types.js';
-import raa from '$lib/tools/resolve-asyn-await.js';
-import handleError from '$lib/utils/handle-error.js';
+} from '#lib/types.js';
+import raa from '#lib/tools/resolve-asyn-await.js';
+import handleError from '#lib/utils/handle-error.js';
 import {
 	prepWhere,
 	getMongoParams,

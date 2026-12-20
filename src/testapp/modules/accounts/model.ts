@@ -1,7 +1,7 @@
-// import { type Model } from "$lib/types.js";
-import { defineModel } from '$lib/utils/helpers.js';
-import { v } from '$lib/common/valibot.js';
-import { useSchema, type Infer } from '$lib/utils/valibot/schema.js';
+// import { type Model } from "#lib/types.js";
+import { defineModel } from '#lib/utils/helpers.js';
+import { v } from '#lib/common/valibot.js';
+import { useSchema, type Infer } from '#lib/utils/valibot/schema.js';
 
 const schema = v.object({
 	id: v.string(),

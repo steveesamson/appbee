@@ -1,6 +1,6 @@
 import { errorMessage } from '../utils/handle-error.js';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 type Closer = { name: string; close: () => unknown };
 

@@ -1,7 +1,7 @@
 import { it, describe, expect, vi } from 'vitest';
 import { useDataPager } from './data-pager.js';
 import type { AppModel, Params } from '../types.js';
-import { fixture } from '@testapp/index.js';
+import { fixture } from '#testapp/index.js';
 
 const mockModel = (withError = false) => {
 	return {

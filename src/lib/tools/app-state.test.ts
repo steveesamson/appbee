@@ -1,6 +1,6 @@
 import { expect, it, describe } from 'vitest';
 import { appState, workerState } from './app-state.js';
-import { fixture } from '@testapp/index.js';
+import { fixture } from '#testapp/index.js';
 
 describe('app-state.js', () => {
 	it('should be defined', () => {

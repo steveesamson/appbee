@@ -1,4 +1,4 @@
-import { defineSmtp } from '$lib/utils/helpers.js';
+import { defineSmtp } from '#lib/utils/helpers.js';
 
 export default defineSmtp({
 	sender: 'Domain Supports <support@domain.net>',

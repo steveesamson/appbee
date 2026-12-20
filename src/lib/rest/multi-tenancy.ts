@@ -1,6 +1,6 @@
-import type { NextFunction, Response, Request } from '$lib/types.js';
-import { appState } from '$lib/tools/app-state.js';
-import { useSource } from '$lib/utils/configurer.js';
+import type { NextFunction, Response, Request } from '#lib/types.js';
+import { appState } from '#lib/tools/app-state.js';
+import { useSource } from '#lib/utils/configurer.js';
 import { StatusCodes } from 'http-status-codes';
 
 const multiTenancy = (req: Request, res: Response, next: NextFunction) => {

@@ -1,4 +1,4 @@
-import { defineLDAP } from '$lib/utils/helpers.js';
+import { defineLDAP } from '#lib/utils/helpers.js';
 
 export default defineLDAP({
 	host: 'localhost',

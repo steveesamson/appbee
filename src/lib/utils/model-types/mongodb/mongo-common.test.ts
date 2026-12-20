@@ -10,9 +10,9 @@ import {
 	reduceUnset,
 	replaceMongoId
 } from './mongo-common.js';
-import { type AppModel, type FindOptions, type Params } from '$lib/types.js';
-import { v } from '$lib/common/valibot.js';
-import { mongoData as data, Mango, fixture } from '@testapp/index.js';
+import { type AppModel, type FindOptions, type Params } from '#lib/types.js';
+import { v } from '#lib/common/valibot.js';
+import { mongoData as data, Mango, fixture } from '#testapp/index.js';
 import { useUnwrap } from '../../unwrapper.js';
 
 describe('mongo-common.js', () => {

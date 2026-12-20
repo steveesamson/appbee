@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import extend from 'lodash/extend.js';
 import fs from 'fs-extra';
 import Busboy, { type FileInfo } from 'busboy';
-import type { Request, Response, NextFunction, Params, MultiPartFile } from '$lib/types.js';
+import type { Request, Response, NextFunction, Params, MultiPartFile } from '#lib/types.js';
 import { errorMessage } from '../utils/handle-error.js';
 import { StatusCodes } from 'http-status-codes';
 import type { Readable } from 'node:stream';

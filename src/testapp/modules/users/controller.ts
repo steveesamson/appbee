@@ -1,4 +1,4 @@
-import { Route } from '$lib/rest/route.js';
+import { Route } from '#lib/rest/route.js';
 import type {
 	MultiPartFile,
 	Params,
@@ -6,8 +6,8 @@ import type {
 	PutContext,
 	DeleteContext,
 	GetContext
-} from '$lib/types.js';
-import { appState } from '$lib/index.js';
+} from '#lib/types.js';
+import { appState } from '#lib/index.js';
 import { StatusCodes } from 'http-status-codes';
 
 const { get, post, put, patch, destroy } = Route('Users', '/users');

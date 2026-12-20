@@ -1,7 +1,7 @@
 import { expect, describe, it, beforeAll, afterAll, vi } from 'vitest';
 import { useRedis, closedOverRedis, connectDuplicate, toRedisOptions } from './redis.js';
 import { runShutdown } from './shutdown.js';
-import { clearMocks, base, mockModules } from '@testapp/index.js';
+import { clearMocks, base, mockModules } from '#testapp/index.js';
 import type { Configuration, RedisStoreConfig, StoreConfigMap } from '../types.js';
 import loader from '../utils/loader.js';
 

@@ -1,8 +1,8 @@
 /**
  * Created by steve Samson <stevee.samson@gmail.com> on 2/5/14.
  */
-import { appState } from '$lib/index.js';
-import type { Request, Response, NextFunction, PostContext } from '$lib/types.js';
+import { appState } from '#lib/index.js';
+import type { Request, Response, NextFunction, PostContext } from '#lib/types.js';
 const otp = function () {
 	return `${Math.floor(Math.random() * 89999 + 10000)}`;
 };

@@ -1,6 +1,6 @@
 import { it, expect, describe, vi } from 'vitest';
 import allowAll from './allow-all.js';
-import type { Request, Response } from '$lib/types.js';
+import type { Request, Response } from '#lib/types.js';
 
 const next = vi.fn();
 

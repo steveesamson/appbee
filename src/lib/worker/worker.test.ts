@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { base, clearMocks, mockModules } from '@testapp/index.js';
+import { base, clearMocks, mockModules } from '#testapp/index.js';
 import { work, createWorker } from './worker.js';
 import { workerState } from '../tools/app-state.js';
-import { utils } from '$lib/index.js';
+import { utils } from '#lib/index.js';
 
 describe('worker.js', async () => {
 	beforeAll(async () => {

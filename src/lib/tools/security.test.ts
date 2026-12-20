@@ -1,8 +1,8 @@
 import { expect, describe, it, beforeAll, afterAll } from 'vitest';
 import { useEncrypt, useToken, checkSecretStrength } from './security.js';
 import { vi } from 'vitest';
-import { appState } from '$lib/tools/app-state.js';
-import { clearMocks, mockModules, fixture } from '@testapp/index.js';
+import { appState } from '#lib/tools/app-state.js';
+import { clearMocks, mockModules, fixture } from '#testapp/index.js';
 
 describe('security.js', () => {
 	beforeAll(() => {

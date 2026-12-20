@@ -14,7 +14,7 @@ import { getSchema } from '../utils/model-importer.js';
 import { useSchema } from '../utils/valibot/schema.js';
 import { components } from '../utils/configurer.js';
 
-import { log } from '$lib/tools/logger.js';
+import { log } from '#lib/tools/logger.js';
 
 const routes: RouteMap = {};
 

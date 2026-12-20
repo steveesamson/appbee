@@ -8,7 +8,7 @@ import type {
 	DbFinalizer,
 	FindData,
 	SqlPipeline
-} from '$lib/types.js';
+} from '#lib/types.js';
 import {
 	cleanDataKey,
 	DEFAULT_LIMIT,

@@ -1,6 +1,6 @@
-import { type GetContext, type NextFunction, type Request, type Response } from '$lib/types.js';
-import { v } from '$lib/common/valibot.js';
-import { hasConditions } from '$lib/utils/model-types/common.js';
+import { type GetContext, type NextFunction, type Request, type Response } from '#lib/types.js';
+import { v } from '#lib/common/valibot.js';
+import { hasConditions } from '#lib/utils/model-types/common.js';
 
 // export type Base<T extends Params = Params> = v.ObjectSchema<
 //     { [K in keyof T]: v.BaseSchema<T[K], T[K], v.BaseIssue<T[K]>> },

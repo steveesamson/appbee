@@ -1,8 +1,8 @@
 /**
  * Created by steve Samson <stevee.samson@gmail.com> on 2/5/14.
  */
-import { appState } from '$lib/index.js';
-import type { Request, Response, NextFunction, PostContext } from '$lib/types.js';
+import { appState } from '#lib/index.js';
+import type { Request, Response, NextFunction, PostContext } from '#lib/types.js';
 import { StatusCodes } from 'http-status-codes';
 
 export default async (req: Request, res: Response, next: NextFunction) => {

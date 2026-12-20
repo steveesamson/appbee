@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AppModel, GetContext } from '$lib/types.js';
-import { v } from '$lib/common/valibot.js';
+import type { AppModel, GetContext } from '#lib/types.js';
+import { v } from '#lib/common/valibot.js';
 import { guardRead, MAX_READ_LIMIT, MAX_SEARCH_LENGTH } from './read-guard.js';
 
 const model = {

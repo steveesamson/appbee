@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { base, clearMocks, mockModules } from '@testapp/index.js';
+import { base, clearMocks, mockModules } from '#testapp/index.js';
 import { serve } from './rest-server.js';
 import { closeRestServer } from './server.js';
 import { appState } from '../tools/app-state.js';
 import { pendingShutdowns } from '../tools/shutdown.js';
-import { utils } from '$lib/index.js';
+import { utils } from '#lib/index.js';
 
 const { useFetch } = utils;
 describe('rest-server.js', async () => {

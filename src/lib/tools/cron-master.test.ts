@@ -3,11 +3,11 @@ import { useCronMaster } from './cron-master.js';
 import { workerState } from './app-state.js';
 import { addDays } from 'date-fns/addDays';
 import { type AddCronReturn, type AppModel, type CronConfig, type Model } from '../types.js';
-import { Mango, fixture } from '@testapp/index.js';
+import { Mango, fixture } from '#testapp/index.js';
 import { commonModel } from '../utils/model-types/common.js';
 import { mongoDBModel } from '../utils/model-types/mongodb/mongo-model.js';
-import { useSource } from '$lib/utils/configurer.js';
-import { v, x } from '$lib/common/valibot.js';
+import { useSource } from '#lib/utils/configurer.js';
+import { v, x } from '#lib/common/valibot.js';
 
 describe('cron-master.js', () => {
 	let model: AppModel;

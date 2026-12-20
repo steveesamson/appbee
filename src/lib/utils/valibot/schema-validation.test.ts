@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { validateSchema } from './schema-validation.js';
-import { type Request, type Response } from '$lib/types.js';
-import { v } from '$lib/common/valibot.js';
+import { type Request, type Response } from '#lib/types.js';
+import { v } from '#lib/common/valibot.js';
 
 const schema = v.object({
 	data: v.object({

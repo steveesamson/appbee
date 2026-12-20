@@ -1,7 +1,7 @@
-import { type Request, type Response, type NextFunction, type Context } from '$lib/types.js';
-import { v } from '$lib/common/valibot.js';
-import { useUnwrap } from '$lib/utils/unwrapper.js';
-import type { ModelSchema } from '$lib/utils/valibot/schema.js';
+import { type Request, type Response, type NextFunction, type Context } from '#lib/types.js';
+import { v } from '#lib/common/valibot.js';
+import { useUnwrap } from '#lib/utils/unwrapper.js';
+import type { ModelSchema } from '#lib/utils/valibot/schema.js';
 import { StatusCodes } from 'http-status-codes';
 
 export const validateSchema = <T extends ModelSchema>(schema: T) => {
