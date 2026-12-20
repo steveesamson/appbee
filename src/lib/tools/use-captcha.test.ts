@@ -114,6 +114,72 @@ describe('use-captcha.js', () => {
 		expect(() => jwt.verify(token, 'captcha-secret', { algorithms: ['HS256'] })).toThrow();
 	});
 
+	it('should answer 500 when there is no secret to sign with', async () => {
+		appState({ env: {} } as never);
+		try {
+			const { res, out } = capture();
+			await useCaptcha()({ context: {} } as unknown as Request, res);
+			expect(out).toEqual({ status: 500, body: { error: 'Captcha is not configured.' } });
+		} finally {
+			appState({ env: { SECRET: 'captcha-secret' } } as never);
+		}
+	});
+
+	it('should reject when the answer or token is missing or not a string', async () => {
+		const token = await issue();
+		for (const data of [
+			{ captchaToken: token },
+			{ captcha: 'abc9' },
+			{ captcha: 9, captchaToken: token }
+		]) {
+			const next = vi.fn();
+			const { res, out } = capture();
+			await useCaptchaVerifier()({ context: { data } } as unknown as Request, res, next);
+			expect(next).not.toHaveBeenCalled();
+			expect(out.status).toBe(400);
+		}
+	});
+
+	it('should reject every answer when there is no secret', async () => {
+		const token = await issue();
+		appState({ env: {} } as never);
+		try {
+			expect(await check('abc9', token)).toEqual({ passed: false, status: 400 });
+		} finally {
+			appState({ env: { SECRET: 'captcha-secret' } } as never);
+		}
+	});
+
+	it('should read the answer from the context itself and from custom fields', async () => {
+		const token = await issue();
+		const next = vi.fn();
+		await useCaptchaVerifier({ answerField: 'answer', tokenField: 'challenge' })(
+			{ context: { answer: 'ABC9 ', challenge: token } } as unknown as Request,
+			capture().res,
+			next
+		);
+		expect(next).toHaveBeenCalledOnce();
+	});
+
+	it('should reject an expired captcha', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			const token = await issue();
+			vi.setSystemTime(Date.now() + 6 * 60 * 1000);
+			expect(await check('abc9', token)).toEqual({ passed: false, status: 400 });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('should reject a validly signed token without an id', async () => {
+		const { createHmac } = await import('node:crypto');
+		const key = createHmac('sha256', 'captcha-secret').update('appbee:captcha').digest('hex');
+		const cap = createHmac('sha256', key).update('abc9').digest('hex');
+		const token = jwt.sign({ cap }, key, { algorithm: 'HS256', expiresIn: 60 });
+		expect(await check('abc9', token)).toEqual({ passed: false, status: 400 });
+	});
+
 	it('should record spent captchas in Redis when there is a bus', async () => {
 		const seen = new Set<string>();
 		const set = vi.fn(async (key: string) => (seen.has(key) ? null : (seen.add(key), 'OK')));
