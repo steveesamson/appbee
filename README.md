@@ -36,6 +36,73 @@ Install the drivers for the stores you use:
 | Oracle     | `oracledb` |
 | Redis bus  | `redis`    |
 
+## Upgrading from 1.x
+
+2.0.0 changes what clients receive and tightens defaults that used to leave apps open. Check each
+group below against your app.
+
+**Responses**
+
+- Errors are answered with a real HTTP status code instead of 200: 400 for bad input, 401 or 403
+  from policies (`false`, the built-in deny, now answers 403), 404 when nothing matched, 409 for a
+  duplicate key and 500 otherwise. The body is still `{ error }`, so clients that branch on
+  `status === 200` need to look at the status instead.
+- A 500 carries a generic message unless `NODE_ENV` is `development`. Invalid JSON answers 400 and
+  an unknown path answers a JSON 404.
+
+**Models**
+
+- `find` returns at most 1000 records unless you pass `limit` (`limit: 0` for all), sorted by the
+  key. REST requests are capped at 1000 records.
+- `update` answers 400 when `data` is empty and 404 when nothing matches. SQL models take values in
+  `data` only: `$set`, `$inc` and the other MongoDB operators answer 400. Both models accept
+  `upsert: true`.
+- `destroy` returns the deleted records, or 404 when nothing matches, on both MongoDB and SQL.
+- Update and delete refuse an empty filter; REST update and delete also need an equality condition
+  and may not filter on object values.
+- A SQL model's `pipeline(q)` receives the knex query builder, and runs on the count as well.
+- `search` ignores case and treats `%`, `_` and other wildcard characters literally.
+
+**Security**
+
+- Tokens expire after a day. Set `tokenExpiresIn` in `config/security.ts` (`'7d'`, a number of
+  seconds, or `false` for tokens that never expire).
+- Tokens are signed and checked with HS256 only. A secret shorter than 32 characters stops the
+  server when `NODE_ENV` is `production`, and logs a warning otherwise.
+- The tenant comes only from a verified token, never from the request body or query.
+- Model changes reach only sockets that connected with a valid token, and in a multi-tenant app only
+  sockets of the same tenant. `publicBroadcasts: true` in `config/application.ts` sends
+  single-tenant changes to every socket again.
+- `use.captcha()` answers `{ data, token }` instead of exposing the answer; check it with
+  `use.verifyCaptcha()`.
+
+**Server defaults**
+
+- CORS is off: list the browser origins that may call the API in `allowedOrigins`, or `'*'` for any.
+- Static files are served only from `staticDir` in `config/view.ts`, which must be inside the app.
+  Without `view.ts` nothing is served; 1.x served the app folder itself, config included.
+- `trustProxy` (Express's "trust proxy") is off, and `methodOverride: true` turns
+  `X-HTTP-Method-Override` back on.
+- Request bodies are limited to 1 MiB and uploads to 10 files of 10 MiB; raise them with
+  `bodyLimit` and `uploadLimits`.
+- The server listens on the configured `host` only.
+
+**Routes and workers**
+
+- `post` sorts its functions explicitly: `(req, res, next)` middleware is no longer dropped, and
+  unclear argument lists throw at start-up. Mark pre-create routines with `definePreCreate`.
+- Crons with `enabled: false` no longer run.
+
+**Dependencies**
+
+- Node.js 20.19 or later.
+- `mongodb` (7.8 or later) and `redis` are optional peer dependencies: install them when you use
+  MongoDB or `config/bus.ts`.
+
+**New in 2.0.0**: the `define*` helpers for config files, `definePreCreate`, `close(app)` and
+`closeWorker()` for a clean shutdown, SQL `upsert`, and `log`, `setLogger` and `APPBEE_LOG_LEVEL`
+for logging.
+
 ## Application layout
 
 ```
