@@ -16,6 +16,8 @@ broadcasts.
 
 Requires Node.js 20.19 or later.
 
+[Docs](https://steveesamson.github.io/appbee)
+
 ## Installation
 
 ```sh

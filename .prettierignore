@@ -7,3 +7,8 @@ bun.lockb
 
 # Miscellaneous
 /static/
+
+# Generated: the docs site and the package build
+/docs
+/dist
+/.svelte-kit
