@@ -113,17 +113,25 @@ const all: Record<string, () => Promise<TestStore>> = {
 	mongodb: mongoStore
 };
 
-/** The stores to test: all of them, or those named in APPBEE_IT_STORES (comma separated). */
-export const storeNames = (process.env.APPBEE_IT_STORES ?? Object.keys(all).join(','))
+// Redis is not a model store: it backs the event bus, queues, captchas and Socket.IO
+// (integration/redis.test.ts), so the model suite leaves it out.
+const REDIS = 'redis';
+const requested = (process.env.APPBEE_IT_STORES ?? [...Object.keys(all), REDIS].join(','))
 	.split(',')
 	.map((name) => name.trim())
-	.filter((name) => {
-		if (name && !all[name]) {
-			throw new Error(
-				`Unknown integration store '${name}'. Known: ${Object.keys(all).join(', ')}.`
-			);
-		}
-		return !!name;
-	});
+	.filter(Boolean);
+
+/** The stores to test: all of them, or those named in APPBEE_IT_STORES (comma separated). */
+export const storeNames = requested.filter((name) => {
+	if (name !== REDIS && !all[name]) {
+		throw new Error(
+			`Unknown integration store '${name}'. Known: ${[...Object.keys(all), REDIS].join(', ')}.`
+		);
+	}
+	return name !== REDIS;
+});
+
+/** Whether to run the Redis suite (the redis service in docker-compose.yml). */
+export const redisEnabled = requested.includes(REDIS);
 
 export const openStore = (name: string) => all[name]();
