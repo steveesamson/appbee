@@ -1,8 +1,9 @@
-import type { Request, Response, NextFunction } from "$lib/common/types.js";
+import type { RequestHandler } from '$lib/types.js';
+import { log } from '$lib/tools/logger.js';
 
-const logger = (req: Request, res: Response, next: NextFunction) => {
-    console.log(`Requesting: ${req.method}(${req.url}) @ - `, new Date().toDateString());
-    next();
-}
+const logger: RequestHandler = (req, res, next) => {
+	log.info(`Requesting: ${req.method}(${req.url}) @ - `, new Date().toDateString());
+	next?.();
+};
 
 export default logger;

@@ -1,55 +1,39 @@
 import fs from 'fs-extra';
-// import os from "node:os";
-// import path from "node:path";
+import path from 'node:path';
 
-// const appName = process.env.npm_package_name;
-// const MODEL_FILE = path.join(os.tmpdir(), `${appName}.models`);
-const interfaceSet = new Set<string>();
+/**
+ * The declaration file that types `Models` for the app's code, from its loaded models. It is
+ * written the way Prettier would format it, so a format check stays clean after it is rewritten.
+ */
+const renderGlobals = (modelNames: string[]) =>
+	[
+		"import type { AppModel, DBAware } from 'appbee';",
+		'declare global {',
+		'\texport interface Models {',
+		...modelNames.map((name) => `\t\t${name}: (req: DBAware) => AppModel;`),
+		'\t}',
+		'\t// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- apps add their jobs here',
+		'\texport interface Jobs {}',
+		'}',
+		'export {};',
+		''
+	].join('\n');
 
-const writeGlobals = (base: string) => async (list: string[]) => {
-  const globalTemplate = `
-	import type { AppModel, DBAware } from "appbee";
-	declare global {
-	  interface Models {
-		${list.join("\n\t\t")}
-	  }
-	}
-	`;
-  await fs.ensureDir(base);
-  const dest = `${base}/types/extensions.d.ts`;
-  await fs.outputFile(dest, globalTemplate);
-  // await saveModel(list.length);
-}
-
-
+/**
+ * In development, writes `<base>/types/extensions.d.ts` declaring every loaded model.
+ *
+ * It used to remember models in module state and list only ones it had not seen before, so the
+ * second configure in a process (tests, restarts) wrote an empty `Models` interface. It now
+ * writes the full list each time, sorted, and only touches the file when the content changes.
+ */
 export const useGlobals = async (isDev: boolean, base: string, models: Models) => {
-
-  const write = writeGlobals(base);
-  if (isDev) {
-    // const savedModels = getSavedModel();
-
-    const interfaceList: Set<string> = new Set<string>();
-
-    for (const key of Object.keys(models)) {
-      if (!interfaceSet.has(key)) {
-        interfaceList.add(`${key}: (req: DBAware) => AppModel;`);
-        interfaceSet.add(key);
-      }
-    }
-    // if (interfaceSet.size !== savedModels) {
-    await write([...interfaceList]);
-    // }
-  }
-}
-
-// function getSavedModel() {
-//   if (fs.existsSync(MODEL_FILE)) {
-//     const content = fs.readFileSync(MODEL_FILE, 'utf8');
-//     return parseInt(content, 10);
-//   }
-//   return 0;
-// }
-
-// async function saveModel(count: number) {
-//   await fs.outputFile(MODEL_FILE, `${count}`, 'utf8');
-// }
+	if (!isDev) {
+		return;
+	}
+	const content = renderGlobals(Object.keys(models).sort());
+	const dest = path.join(base, 'types', 'extensions.d.ts');
+	const current = await fs.readFile(dest, 'utf8').catch(() => undefined);
+	if (current !== content) {
+		await fs.outputFile(dest, content);
+	}
+};

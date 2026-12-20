@@ -1,0 +1,40 @@
+# Databases for the integration tests (npm run test:integration). Data lives in tmpfs, so
+# every `up` starts empty. Ports are offset from the defaults to avoid local servers.
+name: appbee-integration
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: appbee
+      POSTGRES_PASSWORD: appbee
+      POSTGRES_DB: appbee
+    ports: ['55432:5432']
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U appbee']
+      interval: 2s
+      retries: 30
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: appbee
+      MYSQL_USER: appbee
+      MYSQL_PASSWORD: appbee
+      MYSQL_DATABASE: appbee
+    ports: ['53306:3306']
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-uappbee', '-pappbee']
+      interval: 2s
+      retries: 60
+
+  mongo:
+    image: mongo:8
+    ports: ['57017:27017']
+    tmpfs: [/data/db]
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping')"]
+      interval: 2s
+      retries: 30

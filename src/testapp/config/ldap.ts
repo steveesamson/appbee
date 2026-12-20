@@ -1,10 +1,8 @@
-import type { LdapConfig } from "$lib/common/types.js";
+import { defineLDAP } from '$lib/utils/helpers.js';
 
-const ldap: LdapConfig = {
-  host: 'localhost',
-  port: 25,
-  user: 'ldapuser',
-  password: 'ldappassword'
-};
-
-export default ldap;
+export default defineLDAP({
+	host: 'localhost',
+	port: 25,
+	user: 'ldapuser',
+	password: 'ldappassword'
+});

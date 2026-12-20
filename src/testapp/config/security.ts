@@ -1,10 +1,12 @@
+import { defineSecret } from '$lib/utils/helpers.js';
 
-import type { Params } from "$lib/common/types.js";
-
-const security: Params = {
-    secret: 'my53cr3t',
-    ANY: 'ANY',
-    PEP: 'PEP'
+type SecType = {
+	secret: string;
+	ANY: string;
+	PEP: string;
 };
-
-export default security;
+export default defineSecret<SecType>({
+	secret: 'my53cr3t',
+	ANY: 'ANY',
+	PEP: 'PEP'
+});

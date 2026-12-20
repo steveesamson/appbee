@@ -1,12 +1,14 @@
-import type { Params } from "$lib/common/types.js";
-import { Emitter } from "@socket.io/redis-emitter";
-import type { RedisClientType } from "redis";
+import type { Params } from '$lib/types.js';
+import { Emitter } from '@socket.io/redis-emitter';
+import type { RedisClientType } from 'redis';
+
+import { log } from '$lib/tools/logger.js';
 
 class BusMessenger {
 	private emitter: Emitter;
 	constructor(redisClient: RedisClientType) {
 		this.emitter = new Emitter(redisClient);
-		console.log("Emitter created >> BusMessenger");
+		log.debug('Emitter created >> BusMessenger');
 	}
 
 	toObject(str: string) {
@@ -15,8 +17,12 @@ class BusMessenger {
 	toString(obj: Params) {
 		return JSON.stringify(obj);
 	}
-	emit(eventName: string, args: Params) {
-		this.emitter.emit(eventName, args);
+	emit(eventName: string, args: Params, room?: string) {
+		if (room) {
+			this.emitter.to(room).emit(eventName, args);
+		} else {
+			this.emitter.emit(eventName, args);
+		}
 	}
 }
 export { BusMessenger };

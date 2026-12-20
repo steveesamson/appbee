@@ -1,16 +1,13 @@
+import { defineCron } from '$lib/utils/helpers.js';
 
-import type { CronConfig } from "$lib/common/types.js";
-
-const RateUpdater: CronConfig = {
-    key: "jsdkadjad",
-    name: 'RateUpdater',
-    schedule: '*/15 * * * *',
-    enabled: true,
-    immediate: true,
-    task: () => {
-        console.log(new Date().toDateString())
-
-    }
-}
-
-export default RateUpdater;
+export default defineCron({
+	key: 'jsdkadjad',
+	name: 'RateUpdater',
+	schedule: '*/15 * * * *',
+	timeZone: 'Africa/Lagos',
+	enabled: true,
+	immediate: true,
+	task: () => {
+		console.log(new Date().toDateString());
+	}
+});

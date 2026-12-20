@@ -1,8 +1,11 @@
-import type { Request, Response } from "$lib/common/types.js";
-import { StatusCodes } from "http-status-codes";
+import { StatusCodes } from 'http-status-codes';
+import type { Request, Response } from '$lib/types.js';
+
+import { log } from '$lib/tools/logger.js';
 
 export default (req: Request, res: Response): void => {
-
-    console.error("Unauthorized Access to " + req.url);
-    res.status(StatusCodes.UNAUTHORIZED).json({ error: "Unauthorized" });
+	log.error('Forbidden access to ' + req.url);
+	// denyAll refuses everyone, signed in or not, so this is 403 Forbidden: 401 would tell
+	// clients to sign in and retry, which can never succeed.
+	res.status(StatusCodes.FORBIDDEN).json({ error: 'Forbidden' });
 };

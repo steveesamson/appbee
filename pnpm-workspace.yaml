@@ -1,0 +1,6 @@
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: true
+  sqlite3: true
+overrides:
+  '@types/express': ^4.17.25

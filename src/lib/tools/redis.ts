@@ -1,93 +1,102 @@
-import type { StoreConfig } from "$lib/common/types.js";
-import type { RedisClientOptions, RedisClientType } from "redis";
-import { errorMessage } from "../utils/handle-error.js";
+import type { RedisStoreConfig, StoreConfig } from '$lib/types.js';
+import type { RedisClientOptions, RedisClientType } from 'redis';
+import { errorMessage } from '../utils/handle-error.js';
+import { onShutdown } from './shutdown.js';
 
+import { log } from '$lib/tools/logger.js';
 
-// type RetryOptions = {
-// 	error?: { code: string; };
-// 	total_retry_time: number;
-// 	attempt: number;
-// }
+/** Store and bus configs both describe a Redis server; the bus calls its URL `url`. */
+export type RedisConfig = Pick<
+	StoreConfig,
+	'host' | 'port' | 'user' | 'password' | 'connectionString' | 'database'
+> &
+	Pick<RedisStoreConfig, 'url'>;
 
-// const retry_strategy = (options: RetryOptions) => {
+/**
+ * Turns an appbee Redis config into node-redis v4 client options. node-redis takes the host
+ * and port under `socket` and the database as a number; options under other names are ignored
+ * silently, which used to send every client to localhost:6379.
+ */
+export const toRedisOptions = (config: RedisConfig): RedisClientOptions => {
+	const { user, password, connectionString, url, host, port, database } = config;
+	const options: RedisClientOptions = {};
 
-// 	if (options.error && options.error.code === "ECONNREFUSED") {
-// 		// End reconnecting on a specific error and flush all commands with
-// 		// a individual error
-// 		return new Error("The server refused the connection");
-// 	}
-// 	if (options.total_retry_time > 1000 * 60 * 60) {
-// 		// End reconnecting after a specific timeout and flush all commands
-// 		// with a individual error
-// 		return new Error("Retry time exhausted");
-// 	}
-// 	if (options.attempt > 10) {
-// 		// End reconnecting with built in error
-// 		return undefined;
-// 	}
-// 	// reconnect after
-// 	return Math.min(options.attempt * 100, 3000);
-// };
+	const target = connectionString || url;
+	if (target) {
+		options.url = target;
+		return options;
+	}
+	if (host || port) {
+		options.socket = { ...(host ? { host } : {}), ...(port ? { port } : {}) };
+	}
+	if (user) {
+		options.username = user;
+	}
+	if (password) {
+		options.password = password;
+	}
+	if (database !== undefined && database !== '') {
+		const index = Number(database);
+		if (Number.isInteger(index) && index >= 0) {
+			options.database = index;
+		} else {
+			log.warn(`Redis: database must be a number, got '${database}'; using the default database.`);
+		}
+	}
+	return options;
+};
 
-export const useRedis = (config: StoreConfig, profile = "default"): Promise<RedisClientType> => {
-
-	const { user, password, connectionString, host, port, database } = config;
-
-	return new Promise((r, j) => {
-		(async () => {
-			try {
-				// More info https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/
-				// More info https://redis.io/docs/latest/develop/connect/clients/nodejs/
-
-				const { createClient } = await import("redis");
-				const options: RedisClientOptions = {};
-
-				if (connectionString) {
-					options.url = connectionString;
-				} else {
-					// const { retry} = remConfig;
-					// options.socket = { ...remConfig };
-					if (host) {
-						options.host = host;
-					}
-					if (port) {
-						options.port = port;
-					}
-					if (database) {
-						options.db = database;
-					}
-					if (user) {
-						options.username = user;
-					}
-					if (password) {
-						options.password = password;
-					}
-				}
-
-
-				const client = createClient(options) as RedisClientType;
-
-				client.on("ready", function () {
-					console.log(`Redis connected >> ${profile} profile`);
-					// if (flushOnStart) {
-					// 	client.flushAll();
-					// }
-					r(client);
-				});
-
-				await client.connect();
-
-
-			} catch (e) {
-				const error = errorMessage(e)
-				console.error("Connecting to Redis - ", error);
-				j(error);
-			}
-
-		})();
+/**
+ * Logs client errors. node-redis emits 'error' on every connection problem, and an
+ * EventEmitter with no 'error' listener crashes the process.
+ */
+const watchErrors = (client: RedisClientType, profile: string) => {
+	client.on('error', (e: unknown) => {
+		log.error(`Redis error >> ${profile} profile:`, errorMessage(e));
 	});
+	return client;
+};
+
+/** Quits a client that is still open; one closed elsewhere is left alone. */
+const closeClient = async (client: RedisClientType) => {
+	if (client.isOpen) {
+		await client.quit();
+	}
+};
+
+export const useRedis = async (
+	config: RedisConfig,
+	profile = 'default'
+): Promise<RedisClientType> => {
+	try {
+		const { createClient } = await import('redis');
+		const client = watchErrors(createClient(toRedisOptions(config)) as RedisClientType, profile);
+		await client.connect();
+		onShutdown(`redis ${profile}`, () => closeClient(client));
+		log.info(`Redis connected >> ${profile} profile`);
+		return client;
+	} catch (e) {
+		const error = errorMessage(e);
+		log.error('Connecting to Redis - ', error);
+		throw new Error(error);
+	}
+};
+
+/**
+ * A connected copy of `client` with the same options. node-redis duplicates start
+ * disconnected, and every command on one fails until it connects. Use this for subscribers,
+ * which need a connection of their own.
+ */
+export const connectDuplicate = async (
+	client: RedisClientType,
+	profile = 'duplicate'
+): Promise<RedisClientType> => {
+	const copy = watchErrors(client.duplicate() as RedisClientType, profile);
+	await copy.connect();
+	onShutdown(`redis ${profile}`, () => closeClient(copy));
+	return copy;
 };
 
 export const closedOverRedis = (redis: RedisClientType) => (): RedisClientType => {
 	return redis;
-}
+};

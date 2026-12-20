@@ -1,46 +1,40 @@
-import { Route } from "$lib/rest/route.js";
-import { type Request, type Response } from "$lib/common/types.js";
+import { Route } from '$lib/rest/route.js';
+import { StatusCodes } from 'http-status-codes';
 
-const { get, post, put, destroy, patch } = Route("Accounts", "/accounts");
+const { get, post, put, destroy, patch } = Route('Accounts', '/accounts');
 
-get(`/`, (req: Request, res: Response) => {
-
-  res.status(StatusCodes.OK).json({
-    data: [
-      { accountNo: "00001", balance: 2000 },
-      { accountNo: "00003", balance: 5000 }
-    ]
-  });
+get(`/`, (req, res) => {
+	res.status(StatusCodes.OK).json({
+		data: [
+			{ accountNo: '00001', balance: 2000 },
+			{ accountNo: '00003', balance: 5000 }
+		]
+	});
 });
 
-post(`/`, (req: Request, res: Response) => {
-
-  res.status(StatusCodes.OK).json({
-    data: req.body
-  });
+post(`/`, (req, res) => {
+	res.status(StatusCodes.OK).json({
+		data: req.body
+	});
 });
 
-put(`/:id`, (req: Request, res: Response) => {
-  res.status(StatusCodes.OK).json({
-    data: {
-      ...req.body
-    }
-  });
+put(`/:id`, (req, res) => {
+	res.status(StatusCodes.OK).json({
+		data: {
+			...req.body
+		}
+	});
 });
 
-destroy(`/:id?`, async (req: Request, res: Response) => {
-  res.status(StatusCodes.OK).json({ message: "Account removed" });
+destroy(`/:id?`, async (req, res) => {
+	res.status(StatusCodes.OK).json({ message: 'Account removed' });
 });
 
-
-patch(`/:id`, (req: Request, res: Response) => {
-
-  res.status(StatusCodes.OK).json({
-    data: {
-      ...req.body,
-      balance: 15000
-    }
-  });
+patch(`/:id`, (req, res) => {
+	res.status(StatusCodes.OK).json({
+		data: {
+			...req.body,
+			balance: 15000
+		}
+	});
 });
-
-
