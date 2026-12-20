@@ -85,6 +85,6 @@ The CI workflow ([`ci.yml`](.github/workflows/ci.yml)) runs on pull requests and
 
 ## If something fails
 
-- **Prepare release failed:** nothing was published. Fix the cause and run it again. If it got as far as pushing a `release/vX.Y.Z` branch, delete that branch (or its pull request) first.
+- **Prepare release failed:** nothing was published. Fix the cause and run it again. A `release/vX.Y.Z` branch left without a pull request is replaced; if its pull request is open, merge or close it first.
 - **Publish failed before publishing:** if it was a passing problem (the npm registry, a flaky test), re-run the failed run. Otherwise fix the cause on `main` without changing `package.json`, then run _Publish to npm_ by hand from the Actions tab. A manual run publishes only if the last change to `package.json` on `main` is the release pull request's merge, and it publishes `main` as it is then, fixes included.
 - **Published, but the GitHub Release is missing:** run _Publish to npm_ by hand. It skips publishing a version npm already has and creates the missing tag and Release at the current `main` commit (with the same check on the last change to `package.json`).
