@@ -685,7 +685,7 @@ pnpm install
 pnpm test                    # unit tests
 pnpm run test:integration    # model tests against SQLite, PostgreSQL, MySQL and MongoDB (needs Docker)
 pnpm run test:integration:down
-pnpm run lint
+pnpm run lint                # Prettier, ESLint and the docs page check; lint:fix fixes what it can
 pnpm run build               # builds dist/ with svelte-package
 ```
 
