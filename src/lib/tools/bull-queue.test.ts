@@ -1,19 +1,21 @@
 import { expect, it, describe, beforeAll, afterAll, vi } from 'vitest';
-import { clearMocks, base, mockModules } from '@testapp/index.js';
-import { initQueue, toBullConnection } from './bull-queue.js';
-import type { Configuration, StoreConfigMap } from '../types.js';
-import loader from '../utils/loader.js';
+import { clearMocks, mockModules } from '@testapp/index.js';
+import type { RedisClientType } from 'redis';
+import { initQueue } from './bull-queue.js';
 
-let redisConnection = null;
-let config: Configuration;
-let storeMap: StoreConfigMap;
+/** A stand-in for the app's node-redis client; each duplicate() is a new, distinct object. */
+const fakeClient = () => {
+	let copies = 0;
+	return {
+		duplicate: vi.fn(() => ({ copy: ++copies }))
+	} as unknown as RedisClientType & { duplicate: ReturnType<typeof vi.fn> };
+};
+
+let redisConnection: ReturnType<typeof fakeClient>;
 describe('bull-queue.js', () => {
 	beforeAll(async () => {
-		const { loadConfig } = loader(base);
-		config = await loadConfig();
-		storeMap = config.store;
 		mockModules();
-		redisConnection = storeMap['queue'];
+		redisConnection = fakeClient();
 	});
 	afterAll(() => {
 		clearMocks();
@@ -24,14 +26,14 @@ describe('bull-queue.js', () => {
 			expect(initQueue).toBeTypeOf('function');
 		});
 		it('should expose useQueue and useWorker', async () => {
-			const { useQueue, useWorker } = initQueue(redisConnection!);
+			const { useQueue, useWorker } = initQueue(redisConnection);
 			expect(useQueue).toBeDefined();
 			expect(useQueue).toBeTypeOf('function');
 			expect(useWorker).toBeDefined();
 			expect(useWorker).toBeTypeOf('function');
 		});
 		it('should addJob and processJob', async () => {
-			const { useQueue, useWorker } = initQueue(redisConnection!);
+			const { useQueue, useWorker } = initQueue(redisConnection);
 			const job = { id: 1, post: 'post' };
 			const postQueue = useQueue('post');
 			const onPost = useWorker('post');
@@ -43,7 +45,7 @@ describe('bull-queue.js', () => {
 			expect(processor).toHaveBeenCalled();
 		});
 		it('should addJob with tag and processJob', async () => {
-			const { useQueue } = initQueue(redisConnection!);
+			const { useQueue } = initQueue(redisConnection);
 			const job = { id: 1, post: 'post' };
 			const postQueue = useQueue('post');
 			const _job = await postQueue.addJob(job, 'myTag');
@@ -51,7 +53,7 @@ describe('bull-queue.js', () => {
 		});
 
 		it('should error on addJob and processJob for wrong queue/worker', async () => {
-			const { useQueue, useWorker } = initQueue(redisConnection!);
+			const { useQueue, useWorker } = initQueue(redisConnection);
 
 			const onPost = useWorker('post');
 			await expect(async () => await onPost.addJob({})).rejects.toThrowError(
@@ -64,28 +66,33 @@ describe('bull-queue.js', () => {
 			);
 		});
 	});
-	describe('toBullConnection', () => {
-		it('maps user to username', () => {
-			expect(toBullConnection({ host: 'h', port: 1, user: 'u', password: 'p' })).toEqual({
-				host: 'h',
-				port: 1,
-				username: 'u',
-				password: 'p'
-			});
+	describe('connections', () => {
+		it('gives the queue and its event stream their own copy of the app client', async () => {
+			const { Queue, QueueEvents } = await import('bullmq');
+			const client = fakeClient();
+			initQueue(client).useQueue('connections');
+			// bullmq's classes are mocked with vi.fn(); read the options each was constructed with.
+			const connectionOf = (ctor: unknown) =>
+				(
+					vi.mocked(ctor as () => void).mock.calls.at(-1) as unknown as [
+						string,
+						{ connection: unknown }
+					]
+				)[1].connection;
+			const queueConnection = connectionOf(Queue);
+			const eventsConnection = connectionOf(QueueEvents);
+			expect(client.duplicate).toHaveBeenCalledTimes(2);
+			expect(queueConnection).not.toBe(client);
+			expect(eventsConnection).not.toBe(client);
+			expect(queueConnection).not.toBe(eventsConnection);
 		});
-		it('splits a url into ioredis options', () => {
-			expect(toBullConnection({ url: 'rediss://us%40r:p%3Ass@cache.example:6390/3' })).toEqual({
-				host: 'cache.example',
-				port: 6390,
-				username: 'us@r',
-				password: 'p:ss',
-				db: 3,
-				tls: {}
-			});
-			expect(toBullConnection({ url: 'redis://cache.example' })).toEqual({
-				host: 'cache.example',
-				port: 6379
-			});
+
+		it('gives a worker its own copy when it starts processing', () => {
+			const client = fakeClient();
+			const worker = initQueue(client).useWorker('connections');
+			expect(client.duplicate).toHaveBeenCalledTimes(1); // its event stream
+			worker.processJob(vi.fn());
+			expect(client.duplicate).toHaveBeenCalledTimes(2);
 		});
 	});
 });

@@ -8,6 +8,26 @@
 			{
 				"name": "use-captcha.js should record spent captchas in Redis when there is a bus",
 				"reason": "The test pins node-redis 4's SET options ({ NX, EX }). appbee now needs node-redis 5.1+ and uses its { condition, expiration } form; the captcha is still recorded once with a 5-minute expiry (checked against a real Redis in integration/redis.test.ts). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"name": "bull-queue.js initQueue should addJob and processJob",
+				"reason": "initQueue is internal (not exported from appbee). It now takes the app's connected node-redis client instead of the bus config, since queues run on node-redis copies rather than ioredis; useQueue/useWorker behave the same (a real queue and worker run in integration/redis.test.ts)."
+			},
+			{
+				"name": "bull-queue.js initQueue should addJob with tag and processJob",
+				"reason": "initQueue is internal (not exported from appbee). It now takes the app's connected node-redis client instead of the bus config, since queues run on node-redis copies rather than ioredis; useQueue/useWorker behave the same (a real queue and worker run in integration/redis.test.ts)."
+			},
+			{
+				"name": "bull-queue.js initQueue should error on addJob and processJob for wrong queue/worker",
+				"reason": "initQueue is internal (not exported from appbee). It now takes the app's connected node-redis client instead of the bus config, since queues run on node-redis copies rather than ioredis; useQueue/useWorker behave the same (a real queue and worker run in integration/redis.test.ts)."
+			},
+			{
+				"name": "bull-queue.js toBullConnection maps user to username",
+				"reason": "toBullConnection was internal (not exported from appbee) and only mapped the bus config to ioredis options. Queues now use the node-redis client, so the mapping and ioredis are gone."
+			},
+			{
+				"name": "bull-queue.js toBullConnection splits a url into ioredis options",
+				"reason": "toBullConnection was internal (not exported from appbee) and only mapped the bus config to ioredis options. Queues now use the node-redis client, so the mapping and ioredis are gone."
 			}
 		]
 	}

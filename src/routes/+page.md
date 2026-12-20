@@ -108,8 +108,8 @@ group below against your app.
 
 - Node.js 20.19 or later.
 - `mongodb` (7.8 or later) and `redis` (5.1 or later, since 2.1.0) are optional peer dependencies:
-  install them when you use MongoDB or `config/bus.ts`. Queues use bullmq 6, which talks to Redis
-  through `ioredis`; appbee installs that itself.
+  install them when you use MongoDB or `config/bus.ts`. Queues (bullmq 6) use the same `redis`
+  client.
 
 **New in 2.0.0**: the `define*` helpers for config files, `definePreCreate`, `close(app)` and
 `closeWorker()` for a clean shutdown, SQL `upsert`, and `log`, `setLogger` and `APPBEE_LOG_LEVEL`

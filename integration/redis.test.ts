@@ -107,7 +107,8 @@ describe.runIf(redisEnabled)('redis', () => {
 			['host, port and password', PARTS_CONFIG]
 		])('runs a job added to a queue on a worker, connecting with %s', async (_name, config) => {
 			const name = `it-jobs-${Math.random().toString(36).slice(2)}`;
-			const { useQueue, useWorker } = initQueue(config);
+			const client = await useRedis(config, 'queues');
+			const { useQueue, useWorker } = initQueue(client);
 			const done: unknown[] = [];
 			const worker = useWorker(name);
 			worker.processJob(async (job: Job) => {
@@ -124,6 +125,13 @@ describe.runIf(redisEnabled)('redis', () => {
 			await until(() => done.length === 1 && completed.mock.calls.length === 1, 10_000);
 			expect(done).toEqual([{ to: 'someone@example.com' }]);
 			expect(completed.mock.calls[0][0]).toMatchObject({ returnvalue: { ok: true } });
+
+			// Queues and workers run on copies: closing them leaves the app's client working.
+			type Closable = { close: () => Promise<void> };
+			await (queue as unknown as Closable).close();
+			await (worker as unknown as Closable).close();
+			expect(client.isOpen).toBe(true);
+			expect(await client.ping()).toBe('PONG');
 		});
 	});
 
