@@ -94,8 +94,15 @@ jobs:
         run: |
           BRANCH="release/v$VERSION"
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
-            echo "::error::Branch $BRANCH already exists. Merge or delete its pull request first."
-            exit 1
+            OPEN="$(gh pr list --base main --head "$BRANCH" --state open --json url --jq '.[0].url // empty')"
+            if [ -n "$OPEN" ]; then
+              echo "::error::$OPEN is already open for $BRANCH. Merge or close it first."
+              exit 1
+            fi
+            # No open pull request: the branch was left by a run that failed after
+            # pushing it, so this run replaces it.
+            echo "::notice::Replacing $BRANCH, left by an earlier run without a pull request."
+            git push origin --delete "$BRANCH"
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -110,5 +117,10 @@ jobs:
             echo
             cat "$RUNNER_TEMP/release-check.md"
           } > "$RUNNER_TEMP/pr-body.md"
-          gh pr create --base main --head "$BRANCH" --title "Release v$VERSION" \
-            --body-file "$RUNNER_TEMP/pr-body.md"
+          if ! gh pr create --base main --head "$BRANCH" --title "Release v$VERSION" \
+            --body-file "$RUNNER_TEMP/pr-body.md"; then
+            # Don't leave a branch without a pull request behind.
+            git push origin --delete "$BRANCH"
+            echo "::error::Could not open the pull request, so $BRANCH was deleted. If it says Actions may not create pull requests, turn on Settings → Actions → General → Allow GitHub Actions to create and approve pull requests, then run this again."
+            exit 1
+          fi
