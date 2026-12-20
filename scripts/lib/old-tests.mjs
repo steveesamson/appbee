@@ -38,19 +38,36 @@ export const oldTestFiles = (files) =>
 	);
 
 /**
+ * Import prefixes that were renamed since earlier releases, so their tests still
+ * resolve: SvelteKit 3 (appbee 2.1.0) dropped $lib and aliases for subpath imports.
+ */
+export const RENAMED_IMPORTS = { '$lib/': '#lib/', '@testapp/': '#testapp/' };
+
+/**
  * Points an old test file's relative imports of other copied files (e.g. its
- * test component) at their compat copies, so the old test uses the old helper.
+ * test component) at their compat copies, so the old test uses the old helper,
+ * and renames import prefixes listed in RENAMED_IMPORTS.
  * @param {string} file the file's path in the old release
  * @param {string} source its content
  * @param {Set<string>} copied paths, in the old release, of every copied file
  */
 export const rewriteImports = (file, source, copied) =>
-	source.replace(/(['"])(\.\.?\/[^'"\n]+)\1/g, (match, quote, specifier) => {
-		const target = path.posix.join(path.posix.dirname(file), specifier);
-		if (!copied.has(target)) return match;
-		const relative = path.posix.relative(path.posix.dirname(compatPath(file)), compatPath(target));
-		return quote + (relative.startsWith('.') ? relative : `./${relative}`) + quote;
-	});
+	source
+		.replace(/(['"])(\.\.?\/[^'"\n]+)\1/g, (match, quote, specifier) => {
+			const target = path.posix.join(path.posix.dirname(file), specifier);
+			if (!copied.has(target)) return match;
+			const relative = path.posix.relative(
+				path.posix.dirname(compatPath(file)),
+				compatPath(target)
+			);
+			return quote + (relative.startsWith('.') ? relative : `./${relative}`) + quote;
+		})
+		.replace(/(['"])([^'"\n]+)\1/g, (match, quote, specifier) => {
+			for (const [from, to] of Object.entries(RENAMED_IMPORTS)) {
+				if (specifier.startsWith(from)) return quote + to + specifier.slice(from.length) + quote;
+			}
+			return match;
+		});
 
 /**
  * @param {string} ref
