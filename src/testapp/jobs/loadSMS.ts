@@ -1,5 +1,3 @@
-
 export const loadSMS = () => {
-    console.log("loadSMS Job is running...")
+	console.log('loadSMS Job is running...');
 };
-

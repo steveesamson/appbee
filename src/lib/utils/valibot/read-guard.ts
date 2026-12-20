@@ -1,17 +1,18 @@
-import type { AppModel, FindOptions, GetContext, Params } from "$lib/types.js";
-import { cleanDataKey } from "$lib/utils/model-types/common.js";
+import type { AppModel, FindOptions, GetContext, Params } from '$lib/types.js';
+import { cleanDataKey } from '$lib/utils/model-types/common.js';
 
 /** Largest page a client may ask for through the default GET handler. */
 export const MAX_READ_LIMIT = 1000;
 /** Longest search string accepted through the default GET handler. */
 export const MAX_SEARCH_LENGTH = 200;
 
-const OPERATORS = new Set(["", ">", ">=", "<", "<=", "<>", "!=", "~"]);
+const OPERATORS = new Set(['', '>', '>=', '<', '<=', '<>', '!=', '~']);
 
-type ReadGuardResult = { error: string; options?: undefined } | { error?: undefined; options: FindOptions };
+type ReadGuardResult =
+	{ error: string; options?: undefined } | { error?: undefined; options: FindOptions };
 
 const isPlainObject = (value: unknown): boolean => {
-	if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+	if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
 	const proto = Object.getPrototypeOf(value);
 	return proto === Object.prototype || proto === null;
 };
@@ -27,8 +28,8 @@ const isSafeValue = (value: unknown): boolean => {
 };
 
 const toNonNegativeInt = (value: unknown): number | undefined | null => {
-	if (value === undefined || value === null || value === "") return undefined;
-	const n = typeof value === "number" ? value : Number(value);
+	if (value === undefined || value === null || value === '') return undefined;
+	const n = typeof value === 'number' ? value : Number(value);
 	return Number.isInteger(n) && n >= 0 ? n : null;
 };
 
@@ -39,18 +40,31 @@ const toNonNegativeInt = (value: unknown): number | undefined | null => {
  * integers, and limit is capped at MAX_READ_LIMIT (0 or none means the cap).
  */
 export const guardRead = (model: AppModel, context: GetContext): ReadGuardResult => {
-	const { query = {}, params = {}, includes, limit, offset, orderBy, orderDirection, search } = context;
+	const {
+		query = {},
+		params = {},
+		includes,
+		limit,
+		offset,
+		orderBy,
+		orderDirection,
+		search
+	} = context;
 	const entries = (model.schema as { entries?: Params } | undefined)?.entries;
 	const excludes = new Set(model.excludes ?? []);
 	const allowed = entries
-		? new Set([...Object.keys(entries), ...(model.uniqueKeys ?? []), ...(model.insertKey ? [model.insertKey] : [])])
+		? new Set([
+				...Object.keys(entries),
+				...(model.uniqueKeys ?? []),
+				...(model.insertKey ? [model.insertKey] : [])
+			])
 		: undefined;
 
 	const filters: Params = { ...query, ...params };
 	for (const [key, value] of Object.entries(filters)) {
 		if (value === undefined) continue;
 		const field = cleanDataKey(key);
-		const operator = key.trim().replace(field, "").trim();
+		const operator = key.trim().replace(field, '').trim();
 		if (!OPERATORS.has(operator)) {
 			return { error: `Unsupported operator on '${field}'.` };
 		}
@@ -62,26 +76,29 @@ export const guardRead = (model: AppModel, context: GetContext): ReadGuardResult
 		}
 	}
 
-	if (orderBy !== undefined && orderBy !== "") {
+	if (orderBy !== undefined && orderBy !== '') {
 		const ob = `${orderBy}`.trim();
-		if (typeof orderBy !== "string" || (allowed && !allowed.has(ob)) || excludes.has(ob)) {
+		if (typeof orderBy !== 'string' || (allowed && !allowed.has(ob)) || excludes.has(ob)) {
 			return { error: `Sorting on '${ob}' is not allowed.` };
 		}
 	}
-	if (orderDirection !== undefined && !["asc", "desc"].includes(`${orderDirection}`.toLowerCase())) {
+	if (
+		orderDirection !== undefined &&
+		!['asc', 'desc'].includes(`${orderDirection}`.toLowerCase())
+	) {
 		return { error: "orderDirection must be 'asc' or 'desc'." };
 	}
 
 	const lim = toNonNegativeInt(limit);
 	const off = toNonNegativeInt(offset);
 	if (lim === null || off === null) {
-		return { error: "limit and offset must be non-negative integers." };
+		return { error: 'limit and offset must be non-negative integers.' };
 	}
-	if (search !== undefined && (typeof search !== "string" || search.length > MAX_SEARCH_LENGTH)) {
+	if (search !== undefined && (typeof search !== 'string' || search.length > MAX_SEARCH_LENGTH)) {
 		return { error: `search must be a string of at most ${MAX_SEARCH_LENGTH} characters.` };
 	}
-	if (includes !== undefined && typeof includes !== "string" && includes !== 1) {
-		return { error: "includes must be a string." };
+	if (includes !== undefined && typeof includes !== 'string' && includes !== 1) {
+		return { error: 'includes must be a string.' };
 	}
 
 	return {
@@ -93,7 +110,7 @@ export const guardRead = (model: AppModel, context: GetContext): ReadGuardResult
 			orderDirection,
 			offset: off,
 			// Models read `limit: 0` as "no limit", so a client's 0 gets the cap like a missing limit.
-			limit: lim ? Math.min(lim, MAX_READ_LIMIT) : MAX_READ_LIMIT,
-		},
+			limit: lim ? Math.min(lim, MAX_READ_LIMIT) : MAX_READ_LIMIT
+		}
 	};
 };

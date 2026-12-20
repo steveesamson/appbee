@@ -1,9 +1,8 @@
-import type { Params, EventBusType, EventHandler, EventBusOptions } from "$lib/types.js";
-import { appState } from "$lib/tools/app-state.js";
-import { BusMessenger } from "./bus-messenger.js";
+import type { Params, EventBusType, EventHandler, EventBusOptions } from '$lib/types.js';
+import { appState } from '$lib/tools/app-state.js';
+import { BusMessenger } from './bus-messenger.js';
 
-
-import { log } from "$lib/tools/logger.js";
+import { log } from '$lib/tools/logger.js';
 
 /** One registration. Its object identity is what unsubscribing removes. */
 type Registration = { fn: EventHandler };
@@ -14,7 +13,7 @@ class DevBus implements EventBusType {
 	// two listeners can never overwrite each other (IDs taken from Date.now() used to collide
 	// within the same millisecond) and the same function may be registered twice.
 	private listeners = new Map<string, Registration[]>();
-	name = "DevBus";
+	name = 'DevBus';
 	constructor() {
 		if (!DevBus.instance) {
 			DevBus.instance = this;
@@ -42,7 +41,7 @@ class DevBus implements EventBusType {
 				// Remove first, so it can't fire twice even if fn emits the same event or throws.
 				this.remove(eventName, registration);
 				fn(data);
-			},
+			}
 		};
 		this.add(eventName, registration);
 	}
@@ -66,11 +65,13 @@ class DevBus implements EventBusType {
 	}
 
 	broadcast(load: Params, room?: string) {
-		const { env: { IO } } = appState();
+		const {
+			env: { IO }
+		} = appState();
 		if (room) {
-			IO?.to(room).emit("comets", load);
+			IO?.to(room).emit('comets', load);
 		} else {
-			IO?.emit("comets", load);
+			IO?.emit('comets', load);
 		}
 		// const { verb, room, data } = load;
 		// this.emit(`${verb}::${room}`, data);
@@ -78,19 +79,21 @@ class DevBus implements EventBusType {
 }
 
 class ProdBus implements EventBusType {
-
 	private bm: BusMessenger;
 	private subscriber: import('redis').RedisClientType;
 	private publisher: import('redis').RedisClientType;
 
-	name = "ProdBus";
+	name = 'ProdBus';
 
 	/**
 	 * @param redisClient a connected client, used to publish.
 	 * @param subscriber a separate connected client: a Redis connection in subscribe mode
 	 * can't run other commands. Create it with `connectDuplicate`.
 	 */
-	constructor(redisClient: import('redis').RedisClientType, subscriber: import('redis').RedisClientType) {
+	constructor(
+		redisClient: import('redis').RedisClientType,
+		subscriber: import('redis').RedisClientType
+	) {
 		this.bm = new BusMessenger(redisClient);
 		this.publisher = redisClient;
 		this.subscriber = subscriber;
@@ -104,10 +107,10 @@ class ProdBus implements EventBusType {
 		const listener = (message: string) => {
 			fn(this.bm.toObject(message));
 		};
-		this.subscriber.subscribe(eventName, listener).catch(this.report("subscribe", eventName));
+		this.subscriber.subscribe(eventName, listener).catch(this.report('subscribe', eventName));
 		// Remove only this listener; other listeners on the same channel keep working.
 		return () => {
-			this.subscriber.unsubscribe(eventName, listener).catch(this.report("unsubscribe", eventName));
+			this.subscriber.unsubscribe(eventName, listener).catch(this.report('unsubscribe', eventName));
 		};
 	}
 	once(eventName: string, fn: EventHandler) {
@@ -115,24 +118,27 @@ class ProdBus implements EventBusType {
 		const onceWrapper = (message: string) => {
 			if (fired) return;
 			fired = true;
-			this.subscriber.unsubscribe(eventName, onceWrapper).catch(this.report("unsubscribe", eventName));
+			this.subscriber
+				.unsubscribe(eventName, onceWrapper)
+				.catch(this.report('unsubscribe', eventName));
 			fn(this.bm.toObject(message));
 		};
-		this.subscriber.subscribe(eventName, onceWrapper).catch(this.report("subscribe", eventName));
+		this.subscriber.subscribe(eventName, onceWrapper).catch(this.report('subscribe', eventName));
 	}
 	emit(eventName: string, args: Params) {
-		this.publisher.publish(eventName, this.bm.toString(args)).catch(this.report("publish", eventName));
+		this.publisher
+			.publish(eventName, this.bm.toString(args))
+			.catch(this.report('publish', eventName));
 	}
 
 	broadcast(load: Params, room?: string) {
-		this.bm.emit("comets", load, room);
+		this.bm.emit('comets', load, room);
 	}
 }
 
 const prodbuses: Params<EventBusType> = {};
 
 const initEventBus = (busOptions?: EventBusOptions) => (): EventBusType => {
-
 	if (busOptions) {
 		const { profile, redisClient, subscriber } = busOptions;
 		const existingBus = prodbuses[profile];

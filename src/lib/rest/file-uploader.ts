@@ -1,20 +1,29 @@
-import path from "node:path";
-import os from "node:os";
-import { randomUUID } from "node:crypto";
-import extend from "lodash/extend.js";
-import fs from "fs-extra";
-import Busboy, { type FileInfo } from "busboy";
-import type { Request, Response, NextFunction, Params, MultiPartFile } from "$lib/types.js";
-import { errorMessage } from "../utils/handle-error.js";
-import { StatusCodes } from "http-status-codes";
-import type { Readable } from "node:stream";
-import { DEFAULT_BODY_LIMITS, type BodyLimits } from "./body-limits.js";
+import path from 'node:path';
+import os from 'node:os';
+import { randomUUID } from 'node:crypto';
+import extend from 'lodash/extend.js';
+import fs from 'fs-extra';
+import Busboy, { type FileInfo } from 'busboy';
+import type { Request, Response, NextFunction, Params, MultiPartFile } from '$lib/types.js';
+import { errorMessage } from '../utils/handle-error.js';
+import { StatusCodes } from 'http-status-codes';
+import type { Readable } from 'node:stream';
+import { DEFAULT_BODY_LIMITS, type BodyLimits } from './body-limits.js';
 
 /** A name a client may use for a stored file: a bare file name, no folders. */
 const isSafeFileName = (fileName: string): boolean =>
-	!!fileName && fileName === path.basename(fileName) && fileName !== "." && fileName !== ".." && !fileName.includes("\0");
+	!!fileName &&
+	fileName === path.basename(fileName) &&
+	fileName !== '.' &&
+	fileName !== '..' &&
+	!fileName.includes('\0');
 
-const useFileUploader = (req: Request, res: Response, next: NextFunction, limits: BodyLimits = DEFAULT_BODY_LIMITS) => {
+const useFileUploader = (
+	req: Request,
+	res: Response,
+	next: NextFunction,
+	limits: BodyLimits = DEFAULT_BODY_LIMITS
+) => {
 	const data: Params = {};
 	const files: MultiPartFile[] = [];
 	const writes: Promise<void>[] = [];
@@ -25,10 +34,10 @@ const useFileUploader = (req: Request, res: Response, next: NextFunction, limits
 	// Temp files that were never moved with renameTo are removed once the response is done.
 	const cleanUp = () => {
 		for (const tmp of tempPaths) {
-			fs.remove(tmp).catch(() => { });
+			fs.remove(tmp).catch(() => {});
 		}
 	};
-	res.once("close", cleanUp);
+	res.once('close', cleanUp);
 
 	const fail = (status: number, error: string) => {
 		if (failed) return;
@@ -46,33 +55,35 @@ const useFileUploader = (req: Request, res: Response, next: NextFunction, limits
 				fileSize: limits.fileSize,
 				files: limits.files,
 				fields: limits.fields,
-				fieldSize: limits.fieldSize,
-			},
+				fieldSize: limits.fieldSize
+			}
 		});
 	} catch (e) {
-		fail(StatusCodes.BAD_REQUEST, errorMessage(e) ?? "Invalid multipart request.");
+		fail(StatusCodes.BAD_REQUEST, errorMessage(e) ?? 'Invalid multipart request.');
 		return;
 	}
 
-	busboy.on("file", (fieldname: string, file: Readable, fileInfo: FileInfo) => {
-		const { filename = "", encoding, mimeType: mimetype } = fileInfo;
+	busboy.on('file', (fieldname: string, file: Readable, fileInfo: FileInfo) => {
+		const { filename = '', encoding, mimeType: mimetype } = fileInfo;
 		const ext = path.extname(path.basename(filename));
 		// A random name per upload: concurrent users sending the same file name must never
 		// overwrite or read each other's files.
 		const saveTo = path.join(os.tmpdir(), `appbee-${randomUUID()}${ext}`);
 		tempPaths.push(saveTo);
 
-		file.on("limit", () => {
+		file.on('limit', () => {
 			limitHit = true;
 			file.resume();
 		});
-		writes.push(new Promise<void>((resolve, reject) => {
-			const out = fs.createWriteStream(saveTo);
-			out.on("finish", () => resolve());
-			out.on("error", reject);
-			file.on("error", reject);
-			file.pipe(out);
-		}));
+		writes.push(
+			new Promise<void>((resolve, reject) => {
+				const out = fs.createWriteStream(saveTo);
+				out.on('finish', () => resolve());
+				out.on('error', reject);
+				file.on('error', reject);
+				file.pipe(out);
+			})
+		);
 
 		const nextFile: MultiPartFile = {
 			fieldname,
@@ -94,36 +105,48 @@ const useFileUploader = (req: Request, res: Response, next: NextFunction, limits
 				try {
 					// move, unlike rename, also works when the temp folder is on another disk.
 					await fs.move(saveTo, dest, { overwrite: true });
-					return { data: { text: "Document uploaded successfully.", src: dest } };
+					return { data: { text: 'Document uploaded successfully.', src: dest } };
 				} catch (e) {
-					return { error: errorMessage(e), data: { text: "Document uploaded successfully.", src: dest } };
+					return {
+						error: errorMessage(e),
+						data: { text: 'Document uploaded successfully.', src: dest }
+					};
 				}
-			},
+			}
 		};
 		files.push(nextFile);
 	});
-	busboy.on("field", (fieldname: string, val) => {
+	busboy.on('field', (fieldname: string, val) => {
 		data[fieldname] = val;
 	});
-	busboy.on("filesLimit", () => { limitHit = true; });
-	busboy.on("fieldsLimit", () => { limitHit = true; });
-	busboy.on("partsLimit", () => { limitHit = true; });
-	busboy.on("error", (e: unknown) => {
-		fail(StatusCodes.BAD_REQUEST, errorMessage(e) ?? "Invalid multipart request.");
+	busboy.on('filesLimit', () => {
+		limitHit = true;
 	});
-	busboy.on("close", () => {
+	busboy.on('fieldsLimit', () => {
+		limitHit = true;
+	});
+	busboy.on('partsLimit', () => {
+		limitHit = true;
+	});
+	busboy.on('error', (e: unknown) => {
+		fail(StatusCodes.BAD_REQUEST, errorMessage(e) ?? 'Invalid multipart request.');
+	});
+	busboy.on('close', () => {
 		// Hand over only once every file is fully on disk.
-		Promise.all(writes).then(() => {
-			if (failed) return;
-			if (limitHit) {
-				return fail(StatusCodes.REQUEST_TOO_LONG, "Upload exceeds the allowed size or count.");
+		Promise.all(writes).then(
+			() => {
+				if (failed) return;
+				if (limitHit) {
+					return fail(StatusCodes.REQUEST_TOO_LONG, 'Upload exceeds the allowed size or count.');
+				}
+				req.body = extend(req.body || {}, { data });
+				req.files = files;
+				next();
+			},
+			(e: unknown) => {
+				fail(StatusCodes.INTERNAL_SERVER_ERROR, errorMessage(e) ?? 'Upload failed.');
 			}
-			req.body = extend(req.body || {}, { data });
-			req.files = files;
-			next();
-		}, (e: unknown) => {
-			fail(StatusCodes.INTERNAL_SERVER_ERROR, errorMessage(e) ?? "Upload failed.");
-		});
+		);
 	});
 
 	req.pipe(busboy);

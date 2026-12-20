@@ -1,12 +1,12 @@
-import { defineSecret } from "$lib/utils/helpers.js";
+import { defineSecret } from '$lib/utils/helpers.js';
 
 type SecType = {
-    secret:string;
-    ANY:string;
-    PEP: string;
-}
+	secret: string;
+	ANY: string;
+	PEP: string;
+};
 export default defineSecret<SecType>({
-    secret: 'my53cr3t',
-    ANY: 'ANY',
-    PEP: 'PEP'
+	secret: 'my53cr3t',
+	ANY: 'ANY',
+	PEP: 'PEP'
 });

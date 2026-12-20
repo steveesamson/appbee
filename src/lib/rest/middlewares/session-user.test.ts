@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Request, Response } from "$lib/types.js";
+import type { Request, Response } from '$lib/types.js';
 import { restSessionUser, decodeToken } from './session-user.js';
 import { clearMocks, mockModules } from '@testapp/index.js';
 import { useToken } from '$lib/tools/security.js';
@@ -11,7 +11,7 @@ describe('session-user.js', () => {
 
 	afterAll(() => {
 		clearMocks();
-	})
+	});
 	describe('restSessionUser', () => {
 		it('should be defined', () => {
 			expect(restSessionUser).toBeDefined();
@@ -23,16 +23,15 @@ describe('session-user.js', () => {
 			const jwt = await sign({ a: 'a' });
 			const req = {
 				headers: {
-					'authorization': `Bearer ${jwt}`
+					authorization: `Bearer ${jwt}`
 				}
 			} as unknown as Request;
 			const next = vi.fn(() => {
 				expect(req.currentUser).toBe('verified');
 			});
 			await restSessionUser(req, {} as Response, next);
-
 		});
-	})
+	});
 
 	describe('decodeToken', () => {
 		it('should be defined', () => {
@@ -52,9 +51,8 @@ describe('session-user.js', () => {
 			// const next = vi.fn(() => {
 			// 	expect(req.currentUser).toBe('verified');
 			// });
-			await decodeToken(jwt!, req);//(req, {} as Response, next);
+			await decodeToken(jwt!, req); //(req, {} as Response, next);
 			expect(req.currentUser).toBe('verified');
-
 		});
 		it('should have undefined currentUser on request', async () => {
 			// const { sign } = await useToken();
@@ -73,8 +71,6 @@ describe('session-user.js', () => {
 			// });
 			// await realtimeSessionUser()(req, {} as Response, next);
 			expect(req.currentUser).toBeUndefined();
-
 		});
-	})
-
-})
+	});
+});

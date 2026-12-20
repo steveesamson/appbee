@@ -1,9 +1,9 @@
-import type { IOSocketRequest, Params, Request, Response, NextFunction } from "$lib/types.js";
-import { useToken } from "$lib/tools/security.js";
-import multiTenancy from "../multi-tenancy.js";
+import type { IOSocketRequest, Params, Request, Response, NextFunction } from '$lib/types.js';
+import { useToken } from '$lib/tools/security.js';
+import multiTenancy from '../multi-tenancy.js';
 
 export const decodeToken = async (token: string, req: Request | IOSocketRequest) => {
-	if(!token){
+	if (!token) {
 		return;
 	}
 	const { verify } = await useToken();
@@ -18,21 +18,20 @@ export const decodeToken = async (token: string, req: Request | IOSocketRequest)
 			req.context = { tenant: user.tenant ?? '' };
 		}
 	}
-}
+};
 const patchOnCurrentUser = async (req: Request) => {
-	const header = req.headers["authorization"];
+	const header = req.headers['authorization'];
 	if (header) {
-		if (header.startsWith("Bearer ")) {
+		if (header.startsWith('Bearer ')) {
 			const token = header.substring(7);
 			await decodeToken(token, req);
 		}
 	}
-}
+};
 export const restSessionUser = async (req: Request, res: Response, next: NextFunction) => {
 	await patchOnCurrentUser(req);
 	multiTenancy(req, res, next);
 };
-
 
 // export const realtimeSessionUser = () => async (req: Request, _: Response, next: NextFunction) => {
 // 	const isHandshake = req._query.sid === undefined;

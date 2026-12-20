@@ -1,7 +1,7 @@
-import type { Request, Response, RequestHandler } from "$lib/types.js";
-import { StatusCodes } from "http-status-codes";
+import type { Request, Response, RequestHandler } from '$lib/types.js';
+import { StatusCodes } from 'http-status-codes';
 
-import { log } from "$lib/tools/logger.js";
+import { log } from '$lib/tools/logger.js';
 
 /**
  * Runs a route's middleware chain (rest router, middlewares, policies, handlers) for a socket
@@ -19,23 +19,24 @@ const registerRealtimePolicies = (policies: RequestHandler[]) => {
 			failed = true;
 			routePolicies.length = 0;
 			log.error(err);
-			const status = (err as { status?: number })?.status
-				?? (err as { statusCode?: number })?.statusCode
-				?? StatusCodes.INTERNAL_SERVER_ERROR;
-			const message = status < 500 && err instanceof Error ? err.message : "Internal Server Error";
+			const status =
+				(err as { status?: number })?.status ??
+				(err as { statusCode?: number })?.statusCode ??
+				StatusCodes.INTERNAL_SERVER_ERROR;
+			const message = status < 500 && err instanceof Error ? err.message : 'Internal Server Error';
 			res.status(status).json({ error: message });
 		};
 
 		const next = (err?: unknown) => {
 			if (failed) return;
-			if (err !== undefined && err !== null && err !== "route") {
+			if (err !== undefined && err !== null && err !== 'route') {
 				return fail(err);
 			}
 			const nxt = routePolicies.shift();
 			if (!nxt) return;
 			try {
 				const out = nxt(req, res, next);
-				if (out && typeof (out as Promise<unknown>).then === "function") {
+				if (out && typeof (out as Promise<unknown>).then === 'function') {
 					(out as Promise<unknown>).then(undefined, fail);
 				}
 			} catch (e) {
@@ -44,6 +45,6 @@ const registerRealtimePolicies = (policies: RequestHandler[]) => {
 		};
 		next();
 	};
-}
+};
 
 export default registerRealtimePolicies;

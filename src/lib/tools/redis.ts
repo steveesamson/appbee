@@ -1,12 +1,16 @@
-import type { RedisStoreConfig, StoreConfig } from "$lib/types.js";
-import type { RedisClientOptions, RedisClientType } from "redis";
-import { errorMessage } from "../utils/handle-error.js";
-import { onShutdown } from "./shutdown.js";
+import type { RedisStoreConfig, StoreConfig } from '$lib/types.js';
+import type { RedisClientOptions, RedisClientType } from 'redis';
+import { errorMessage } from '../utils/handle-error.js';
+import { onShutdown } from './shutdown.js';
 
-import { log } from "$lib/tools/logger.js";
+import { log } from '$lib/tools/logger.js';
 
 /** Store and bus configs both describe a Redis server; the bus calls its URL `url`. */
-export type RedisConfig = Pick<StoreConfig, "host" | "port" | "user" | "password" | "connectionString" | "database"> & Pick<RedisStoreConfig, "url">;
+export type RedisConfig = Pick<
+	StoreConfig,
+	'host' | 'port' | 'user' | 'password' | 'connectionString' | 'database'
+> &
+	Pick<RedisStoreConfig, 'url'>;
 
 /**
  * Turns an appbee Redis config into node-redis v4 client options. node-redis takes the host
@@ -31,7 +35,7 @@ export const toRedisOptions = (config: RedisConfig): RedisClientOptions => {
 	if (password) {
 		options.password = password;
 	}
-	if (database !== undefined && database !== "") {
+	if (database !== undefined && database !== '') {
 		const index = Number(database);
 		if (Number.isInteger(index) && index >= 0) {
 			options.database = index;
@@ -47,7 +51,7 @@ export const toRedisOptions = (config: RedisConfig): RedisClientOptions => {
  * EventEmitter with no 'error' listener crashes the process.
  */
 const watchErrors = (client: RedisClientType, profile: string) => {
-	client.on("error", (e: unknown) => {
+	client.on('error', (e: unknown) => {
 		log.error(`Redis error >> ${profile} profile:`, errorMessage(e));
 	});
 	return client;
@@ -60,9 +64,12 @@ const closeClient = async (client: RedisClientType) => {
 	}
 };
 
-export const useRedis = async (config: RedisConfig, profile = "default"): Promise<RedisClientType> => {
+export const useRedis = async (
+	config: RedisConfig,
+	profile = 'default'
+): Promise<RedisClientType> => {
 	try {
-		const { createClient } = await import("redis");
+		const { createClient } = await import('redis');
 		const client = watchErrors(createClient(toRedisOptions(config)) as RedisClientType, profile);
 		await client.connect();
 		onShutdown(`redis ${profile}`, () => closeClient(client));
@@ -70,7 +77,7 @@ export const useRedis = async (config: RedisConfig, profile = "default"): Promis
 		return client;
 	} catch (e) {
 		const error = errorMessage(e);
-		log.error("Connecting to Redis - ", error);
+		log.error('Connecting to Redis - ', error);
 		throw new Error(error);
 	}
 };
@@ -80,7 +87,10 @@ export const useRedis = async (config: RedisConfig, profile = "default"): Promis
  * disconnected, and every command on one fails until it connects. Use this for subscribers,
  * which need a connection of their own.
  */
-export const connectDuplicate = async (client: RedisClientType, profile = "duplicate"): Promise<RedisClientType> => {
+export const connectDuplicate = async (
+	client: RedisClientType,
+	profile = 'duplicate'
+): Promise<RedisClientType> => {
 	const copy = watchErrors(client.duplicate() as RedisClientType, profile);
 	await copy.connect();
 	onShutdown(`redis ${profile}`, () => closeClient(copy));
@@ -89,4 +99,4 @@ export const connectDuplicate = async (client: RedisClientType, profile = "dupli
 
 export const closedOverRedis = (redis: RedisClientType) => (): RedisClientType => {
 	return redis;
-}
+};

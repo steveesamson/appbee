@@ -1,21 +1,25 @@
-import type { DataPager, DataPagerOptions } from "$lib/types.js";
-import logDebug from "./log-debug.js";
+import type { DataPager, DataPagerOptions } from '$lib/types.js';
+import logDebug from './log-debug.js';
 
-import { log as logger } from "$lib/tools/logger.js";
+import { log as logger } from '$lib/tools/logger.js';
 
-export const useDataPager: DataPager = <T,>({
+export const useDataPager: DataPager = <T>({
 	model,
 	params = {},
 	includes = 1,
 	onPage,
 	onError,
 	LIMIT = 200,
-	debug = false,
+	debug = false
 }: DataPagerOptions<T>) => {
 	let offset = 0;
 	const log = logDebug(debug);
 	const start = async () => {
-		const { data = [], error, recordCount = 0 } = await model.find({ query: params, offset, limit: LIMIT, includes });
+		const {
+			data = [],
+			error,
+			recordCount = 0
+		} = await model.find({ query: params, offset, limit: LIMIT, includes });
 		log({ model: model.instanceName, data, error, recordCount, next: offset + LIMIT });
 		if (error) {
 			// Report the failure instead of passing it off as an empty result; onPage([]) still
@@ -34,6 +38,6 @@ export const useDataPager: DataPager = <T,>({
 		onPage(data as T[], nxt);
 	};
 	return {
-		start,
+		start
 	};
 };

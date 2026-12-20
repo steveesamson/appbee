@@ -1,4 +1,4 @@
-import type { AppState, WorkerState } from "../types.js";
+import type { AppState, WorkerState } from '../types.js';
 
 const appstate: AppState = {} as AppState;
 

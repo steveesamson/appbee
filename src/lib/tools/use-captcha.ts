@@ -1,20 +1,21 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { StatusCodes } from "http-status-codes";
-import type { NextFunction, Params, Request, Response } from "$lib/types.js";
-import svgCaptcha from "svg-captcha";
-import { appState } from "./app-state.js";
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { StatusCodes } from 'http-status-codes';
+import type { NextFunction, Params, Request, Response } from '$lib/types.js';
+import svgCaptcha from 'svg-captcha';
+import { appState } from './app-state.js';
 
 /** How long a captcha stays valid, in seconds. */
 const CAPTCHA_TTL_SECONDS = 5 * 60;
 
 const digest = (key: string, answer: string) =>
-	createHmac("sha256", key).update(`${answer}`.trim().toLowerCase()).digest("hex");
+	createHmac('sha256', key).update(`${answer}`.trim().toLowerCase()).digest('hex');
 
 /**
  * Captchas use their own key, derived from the app secret, so a captcha token can never be
  * mistaken for (or help forge) a session token signed with the secret itself.
  */
-const captchaKey = (secret: string) => createHmac("sha256", secret).update("appbee:captcha").digest("hex");
+const captchaKey = (secret: string) =>
+	createHmac('sha256', secret).update('appbee:captcha').digest('hex');
 
 /** In-process record of spent captchas when there is no Redis bus: id -> expiry (ms). */
 const spent = new Map<string, number>();
@@ -27,8 +28,8 @@ const spendOnce = async (id: string, expiresAt: number): Promise<boolean> => {
 	const ttl = Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000));
 	const { useRedis } = appState();
 	if (useRedis) {
-		const reply = await useRedis().set(`appbee:captcha:${id}`, "1", { NX: true, EX: ttl });
-		return reply === "OK";
+		const reply = await useRedis().set(`appbee:captcha:${id}`, '1', { NX: true, EX: ttl });
+		return reply === 'OK';
 	}
 	const now = Date.now();
 	for (const [key, expiry] of spent) {
@@ -45,17 +46,21 @@ const spendOnce = async (id: string, expiresAt: number): Promise<boolean> => {
  * Check the client's answer with `use.verifyCaptcha()`.
  */
 export const useCaptcha = () => async (req: Request, res: Response) => {
-	const { env: { SECRET } } = appState();
+	const {
+		env: { SECRET }
+	} = appState();
 	if (!SECRET) {
-		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ error: "Captcha is not configured." });
+		return res
+			.status(StatusCodes.INTERNAL_SERVER_ERROR)
+			.json({ error: 'Captcha is not configured.' });
 	}
-	const { default: jwt } = await import("jsonwebtoken");
-	const captcha = svgCaptcha.create({ ignoreChars: "0o1il", noise: 3 });
+	const { default: jwt } = await import('jsonwebtoken');
+	const captcha = svgCaptcha.create({ ignoreChars: '0o1il', noise: 3 });
 	const key = captchaKey(SECRET);
 	const token = jwt.sign({ cap: digest(key, captcha.text) }, key, {
 		expiresIn: CAPTCHA_TTL_SECONDS,
-		algorithm: "HS256",
-		jwtid: randomUUID(),
+		algorithm: 'HS256',
+		jwtid: randomUUID()
 	});
 	res.status(StatusCodes.OK).json({ data: encodeURIComponent(captcha.data), token });
 };
@@ -65,30 +70,37 @@ export const useCaptcha = () => async (req: Request, res: Response) => {
  * can be checked once. With a Redis bus that holds across instances; without one, per process.
  * By default it reads `captcha` (the answer) and `captchaToken` from the request data.
  */
-export const useCaptchaVerifier = ({ answerField = "captcha", tokenField = "captchaToken" } = {}) =>
+export const useCaptchaVerifier =
+	({ answerField = 'captcha', tokenField = 'captchaToken' } = {}) =>
 	async (req: Request, res: Response, next?: NextFunction) => {
-		const { env: { SECRET } } = appState();
-		const source: Params = (req.context as { data?: Params })?.data ?? (req.context as Params) ?? {};
+		const {
+			env: { SECRET }
+		} = appState();
+		const source: Params =
+			(req.context as { data?: Params })?.data ?? (req.context as Params) ?? {};
 		const answer = source[answerField];
 		const token = source[tokenField];
-		const reject = () => res.status(StatusCodes.BAD_REQUEST).json({ error: "Invalid captcha." });
-		if (!SECRET || typeof answer !== "string" || typeof token !== "string") {
+		const reject = () => res.status(StatusCodes.BAD_REQUEST).json({ error: 'Invalid captcha.' });
+		if (!SECRET || typeof answer !== 'string' || typeof token !== 'string') {
 			return reject();
 		}
-		const { default: jwt } = await import("jsonwebtoken");
+		const { default: jwt } = await import('jsonwebtoken');
 		const key = captchaKey(SECRET);
 		let claims: Params;
 		try {
-			claims = jwt.verify(token, key, { algorithms: ["HS256"] }) as Params;
+			claims = jwt.verify(token, key, { algorithms: ['HS256'] }) as Params;
 		} catch {
 			return reject();
 		}
 		// Each captcha allows one attempt, right or wrong: a solved captcha can't be replayed,
 		// and a wrong guess can't be retried on the same image.
-		if (typeof claims?.jti !== "string" || !(await spendOnce(claims.jti, Number(claims.exp) * 1000))) {
+		if (
+			typeof claims?.jti !== 'string' ||
+			!(await spendOnce(claims.jti, Number(claims.exp) * 1000))
+		) {
 			return reject();
 		}
-		const expected = Buffer.from(`${claims?.cap ?? ""}`);
+		const expected = Buffer.from(`${claims?.cap ?? ''}`);
 		const actual = Buffer.from(digest(key, answer));
 		if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
 			return reject();

@@ -1,15 +1,29 @@
-import type { Params, FindOptions, DeleteOptions, AppModel, FindData, CreateOptions, CreateData, MongoUpdateOptions, MongoUpdateType, UpdateData, DeleteData, ResolveData, IncludeMap } from "$lib/types.js";
-import raa from "$lib/tools/resolve-asyn-await.js";
-import handleError from "$lib/utils/handle-error.js";
+import type {
+	Params,
+	FindOptions,
+	DeleteOptions,
+	AppModel,
+	FindData,
+	CreateOptions,
+	CreateData,
+	MongoUpdateOptions,
+	MongoUpdateType,
+	UpdateData,
+	DeleteData,
+	ResolveData,
+	IncludeMap
+} from '$lib/types.js';
+import raa from '$lib/tools/resolve-asyn-await.js';
+import handleError from '$lib/utils/handle-error.js';
 import {
 	prepWhere,
 	getMongoParams,
 	getMongoFinalizer,
 	normalizeIncludes,
-	validOptionsExtractor,
-} from "./mongo-common.js";
-import { getUniqueKeyChecker, hasConditions, modelError, NOT_FOUND } from "../common.js";
-import { StatusCodes } from "http-status-codes";
+	validOptionsExtractor
+} from './mongo-common.js';
+import { getUniqueKeyChecker, hasConditions, modelError, NOT_FOUND } from '../common.js';
+import { StatusCodes } from 'http-status-codes';
 
 const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 	const _modelName = base.instanceName?.toLowerCase();
@@ -46,13 +60,15 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 				orderDirection,
 				search,
 				relaxExclude,
-				query,
+				query
 			};
 
 			const { cursor } = prepWhere(this, expectedOptions);
 
 			const finalize = getMongoFinalizer(this);
-			return raa(finalize({ query: query as Params, relaxExclude, beeSkipCount, includeMap }, cursor)) as FindData<T>;
+			return raa(
+				finalize({ query: query as Params, relaxExclude, beeSkipCount, includeMap }, cursor)
+			) as FindData<T>;
 		},
 		async create<T = Params>(options: CreateOptions): Promise<CreateData<T>> {
 			const extractOptions = validOptionsExtractor(this);
@@ -61,11 +77,13 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			// const payload = data;
 			const isMultiple = data && Array.isArray(data);
 
-			const validOptions = isMultiple ? data.map((next: Params) => extractOptions(next)) : extractOptions(data);
+			const validOptions = isMultiple
+				? data.map((next: Params) => extractOptions(next))
+				: extractOptions(data);
 
 			const collection = this.db.collection(this.collection);
 
-			const insertOperation = isMultiple ? "insertMany" : "insertOne";
+			const insertOperation = isMultiple ? 'insertMany' : 'insertOne';
 
 			let res;
 			try {
@@ -75,24 +93,28 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 				return handleError(e);
 			}
 
-
 			const idKey = this.insertKey;
 			if (res.acknowledged) {
 				const query = isMultiple
-					? { beeSkipCount: true, query: { [idKey!]: Object.values(res.insertedIds) }, relaxExclude, includes }
+					? {
+							beeSkipCount: true,
+							query: { [idKey!]: Object.values(res.insertedIds) },
+							relaxExclude,
+							includes
+						}
 					: { beeSkipCount: true, query: { [idKey!]: res.insertedId }, relaxExclude, includes };
 				return this.find(query);
 			}
-			return modelError(StatusCodes.INTERNAL_SERVER_ERROR, "No record was inserted.");
+			return modelError(StatusCodes.INTERNAL_SERVER_ERROR, 'No record was inserted.');
 		},
 		async update<T = Params>(options: MongoUpdateOptions): Promise<UpdateData<T>> {
 			const { query, upsert, includes, data, ...rest } = options;
 
 			if (!hasConditions(query)) {
-				return modelError(StatusCodes.BAD_REQUEST, "You need a query object to update any model");
+				return modelError(StatusCodes.BAD_REQUEST, 'You need a query object to update any model');
 			}
 			if (!Object.keys(data ?? {}).length && !Object.keys(rest).length) {
-				return modelError(StatusCodes.BAD_REQUEST, "There is nothing to update: data is empty.");
+				return modelError(StatusCodes.BAD_REQUEST, 'There is nothing to update: data is empty.');
 			}
 			const extractOptions = validOptionsExtractor(this);
 			const hasKey = getUniqueKeyChecker(this);
@@ -113,7 +135,7 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			}
 			const collection = this.db.collection(this.collection);
 			const isSingle = hasKey(query);
-			const updateOperation = isSingle ? "updateOne" : "updateMany";
+			const updateOperation = isSingle ? 'updateOne' : 'updateMany';
 
 			let outcome;
 			let ids: unknown[];
@@ -124,11 +146,7 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 					.find(conditions, { projection: { _id: 1 }, ...(isSingle ? { limit: 1 } : {}) })
 					.toArray();
 				ids = matched.map((doc) => doc._id);
-				outcome = await collection[updateOperation](
-					conditions,
-					{ ...actions },
-					{ upsert },
-				);
+				outcome = await collection[updateOperation](conditions, { ...actions }, { upsert });
 			} catch (e) {
 				return handleError(e);
 			}
@@ -142,13 +160,18 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			if (!touched || !ids.length) {
 				return modelError(StatusCodes.NOT_FOUND, NOT_FOUND);
 			}
-			return this.find({ query: { id: isSingle && ids.length === 1 ? ids[0] : ids }, beeSkipCount: true, includes, limit: ids.length });
+			return this.find({
+				query: { id: isSingle && ids.length === 1 ? ids[0] : ids },
+				beeSkipCount: true,
+				includes,
+				limit: ids.length
+			});
 		},
 		async destroy<T = Params>(options: DeleteOptions): Promise<DeleteData<T>> {
 			const { query } = options;
 
 			if (!hasConditions(query)) {
-				return modelError(StatusCodes.BAD_REQUEST, "You need a query object to delete any model");
+				return modelError(StatusCodes.BAD_REQUEST, 'You need a query object to delete any model');
 			}
 			const hasKey = getUniqueKeyChecker(this);
 			const extractOptions = validOptionsExtractor(this);
@@ -167,7 +190,11 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 				if (!ids.length) {
 					return modelError(StatusCodes.NOT_FOUND, NOT_FOUND) as DeleteData<T>;
 				}
-				const found = await this.find({ query: { id: isSingle ? ids[0] : ids }, beeSkipCount: true, limit: ids.length });
+				const found = await this.find({
+					query: { id: isSingle ? ids[0] : ids },
+					beeSkipCount: true,
+					limit: ids.length
+				});
 				if (found.error) {
 					return found as DeleteData<T>;
 				}
@@ -176,7 +203,7 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			} catch (e) {
 				return handleError(e) as DeleteData<T>;
 			}
-		},
+		}
 	} as AppModel;
 
 	return derived;

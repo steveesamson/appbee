@@ -1,16 +1,16 @@
-import type { Params } from "$lib/types.js";
-import { appState } from "$lib/tools/app-state.js";
+import type { Params } from '$lib/types.js';
+import { appState } from '$lib/tools/app-state.js';
 
 type BroadcastPayloadOptions = {
 	data: Params[];
-	verb: "create" | "update" | "destroy";
+	verb: 'create' | 'update' | 'destroy';
 	room: string;
 };
 export const getBroadcastPayload = ({ data: dataIn, room, verb }: BroadcastPayloadOptions) => {
-	return dataIn.map(data => ({
+	return dataIn.map((data) => ({
 		verb,
 		data,
-		room,
+		room
 	}));
 };
 
@@ -18,7 +18,7 @@ export const getBroadcastPayload = ({ data: dataIn, room, verb }: BroadcastPaylo
 export const tenantRoom = (tenant: string) => `tenant:${tenant}`;
 
 /** Socket.IO room that every socket with a verified token joins. */
-export const AUTHENTICATED_ROOM = "authenticated";
+export const AUTHENTICATED_ROOM = 'authenticated';
 
 /**
  * Publishes model changes to connected sockets.

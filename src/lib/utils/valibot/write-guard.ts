@@ -1,5 +1,5 @@
-import type { Params } from "$lib/types.js";
-import { cleanDataKey } from "$lib/utils/model-types/common.js";
+import type { Params } from '$lib/types.js';
+import { cleanDataKey } from '$lib/utils/model-types/common.js';
 
 /**
  * Only plain objects (`{ $ne: "" }`) are refused: class instances a schema produced, such as
@@ -7,7 +7,7 @@ import { cleanDataKey } from "$lib/utils/model-types/common.js";
  * id impossible on MongoDB.
  */
 const isPlainObject = (value: unknown) => {
-	if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+	if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
 	const proto = Object.getPrototypeOf(value);
 	return proto === Object.prototype || proto === null;
 };
@@ -36,5 +36,7 @@ export const guardWriteFilter = (query: Params = {}): string | undefined => {
 			hasEquality = true;
 		}
 	}
-	return hasEquality ? undefined : "Updates and deletes need at least one equality condition (for example id=3).";
+	return hasEquality
+		? undefined
+		: 'Updates and deletes need at least one equality condition (for example id=3).';
 };

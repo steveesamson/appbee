@@ -5,8 +5,8 @@ import type { Request, Response } from '$lib/types.js';
 const next = vi.fn();
 
 describe('allow-all.js', () => {
-    it('calls next', () => {
-        allowAll({} as Request, {} as Response, next)
-        expect(next).toBeCalled();
-    })
-})
+	it('calls next', () => {
+		allowAll({} as Request, {} as Response, next);
+		expect(next).toBeCalled();
+	});
+});

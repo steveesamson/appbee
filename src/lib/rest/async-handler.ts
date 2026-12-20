@@ -1,5 +1,5 @@
-import type { RequestHandler as ExpressHandler } from "express";
-import type { NextFunction, Request, RequestHandler, Response } from "$lib/types.js";
+import type { RequestHandler as ExpressHandler } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from '$lib/types.js';
 
 /**
  * Wraps a route handler, policy or middleware so a rejected promise reaches Express's error
@@ -14,8 +14,10 @@ export const asyncHandler = (fn: RequestHandler): ExpressHandler =>
 		const next = rawNext as unknown as NextFunction;
 		try {
 			const out = fn(req, res, next);
-			if (out && typeof (out as Promise<unknown>).then === "function") {
-				(out as Promise<unknown>).then(undefined, (err: unknown) => next(err ?? new Error("Handler rejected")));
+			if (out && typeof (out as Promise<unknown>).then === 'function') {
+				(out as Promise<unknown>).then(undefined, (err: unknown) =>
+					next(err ?? new Error('Handler rejected'))
+				);
 			}
 		} catch (err) {
 			next(err);

@@ -1,17 +1,17 @@
-import { expect, it, describe, vi, beforeAll, afterAll } from "vitest";
-import { initEventBus } from "./event-bus.js";
-import { appState } from "$lib/tools/app-state.js"
-import type { AppState, Configuration, StoreConfigMap } from "../types.js";
-import { clearMocks, base, mockModules } from "@testapp/index.js";
-import { useRedis, connectDuplicate } from "./redis.js";
-import loader from "../utils/loader.js";
+import { expect, it, describe, vi, beforeAll, afterAll } from 'vitest';
+import { initEventBus } from './event-bus.js';
+import { appState } from '$lib/tools/app-state.js';
+import type { AppState, Configuration, StoreConfigMap } from '../types.js';
+import { clearMocks, base, mockModules } from '@testapp/index.js';
+import { useRedis, connectDuplicate } from './redis.js';
+import loader from '../utils/loader.js';
 
 let config: Configuration;
 let storeMap: StoreConfigMap;
 describe('event-bus.js', () => {
 	beforeAll(async () => {
 		mockModules();
-		const { loadConfig } = loader(base)
+		const { loadConfig } = loader(base);
 		config = await loadConfig();
 		storeMap = config.store;
 	});
@@ -43,7 +43,6 @@ describe('event-bus.js', () => {
 				bus.emit('add', { foo: 'bar' });
 				expect(cb).toHaveBeenCalledTimes(2);
 				expect(cb).toHaveBeenCalledWith({ foo: 'bar' });
-
 			});
 			it('should register event with once, emit and handle emit only once', () => {
 				const eventBus = initEventBus();
@@ -54,7 +53,6 @@ describe('event-bus.js', () => {
 				bus.emit('send', { foo: 'bar' });
 				expect(cb).toHaveBeenCalledTimes(1);
 				expect(cb).toHaveBeenCalledWith({ foo: 'bar' });
-
 			});
 			it('keeps every listener registered in the same millisecond', () => {
 				vi.useFakeTimers();
@@ -95,10 +93,12 @@ describe('event-bus.js', () => {
 				expect(cb).toHaveBeenCalledOnce();
 			});
 			it('keeps calling other listeners when one throws', () => {
-				vi.spyOn(console, 'error').mockImplementation(() => { });
+				vi.spyOn(console, 'error').mockImplementation(() => {});
 				const bus = initEventBus()();
 				const after = vi.fn();
-				bus.on('faulty', () => { throw new Error('listener bug'); });
+				bus.on('faulty', () => {
+					throw new Error('listener bug');
+				});
 				bus.on('faulty', after);
 				bus.emit('faulty', {});
 				expect(after).toHaveBeenCalledOnce();
@@ -127,14 +127,22 @@ describe('event-bus.js', () => {
 			});
 
 			it('should create a ProdBus', async () => {
-				const eventBus = initEventBus({ redisClient: redisClient!, subscriber: subscriber!, profile });
+				const eventBus = initEventBus({
+					redisClient: redisClient!,
+					subscriber: subscriber!,
+					profile
+				});
 				expect(eventBus).toBeDefined();
 				expect(eventBus).toBeTypeOf('function');
 				const bus = eventBus();
 				expect(bus.name).toBe('ProdBus');
 			});
 			it('should register event with on, emit and handle emit', () => {
-				const eventBus = initEventBus({ redisClient: redisClient!, subscriber: subscriber!, profile });
+				const eventBus = initEventBus({
+					redisClient: redisClient!,
+					subscriber: subscriber!,
+					profile
+				});
 				const bus = eventBus();
 				const cb = vi.fn();
 				const other = vi.fn();
@@ -151,7 +159,11 @@ describe('event-bus.js', () => {
 				expect(other).toHaveBeenCalledTimes(3);
 			});
 			it('should register event with once, emit and handle emit only once', () => {
-				const eventBus = initEventBus({ redisClient: redisClient!, subscriber: subscriber!, profile });
+				const eventBus = initEventBus({
+					redisClient: redisClient!,
+					subscriber: subscriber!,
+					profile
+				});
 				const bus = eventBus();
 				const cb = vi.fn();
 				bus.once('send', cb);
@@ -161,7 +173,11 @@ describe('event-bus.js', () => {
 				expect(cb).toHaveBeenCalledWith({ foo: 'bar' });
 			});
 			it('should send event on bus broadcast', () => {
-				const eventBus = initEventBus({ redisClient: redisClient!, subscriber: subscriber!, profile });
+				const eventBus = initEventBus({
+					redisClient: redisClient!,
+					subscriber: subscriber!,
+					profile
+				});
 				const bus = eventBus();
 				const broadcast = vi.spyOn(bus, 'broadcast');
 				bus.broadcast({ foo: 'bar' });
@@ -169,5 +185,5 @@ describe('event-bus.js', () => {
 				expect(broadcast).toHaveBeenCalledWith({ foo: 'bar' });
 			});
 		});
-	})
-})
+	});
+});

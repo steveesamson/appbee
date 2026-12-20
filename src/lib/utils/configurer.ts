@@ -1,23 +1,37 @@
-import { Socket } from "socket.io";
-import type { Application, Components, HTTP_METHODS, IORequest, IORoutes, IOSocketRequest, Modules, Params, Configuration, Source, DataSource, PolicyConfig, RequestHandler } from "$lib/types.js";
-import { Router } from "express";
-import { routes } from "$lib/rest/route.js";
-import realtimeRouter from "$lib/rest/realtime-router.js";
-import { configureSources } from "../tools/data-source.js";
-import loader, { isDev } from "./loader.js";
-import registerRealtimePolicies from "./register-realtime-policies.js";
-import dedupeArray from "./dedupe-array.js";
-import restRouter from "../rest/rest-router.js";
-import { asyncHandler } from "../rest/async-handler.js";
-import { configurePolicies } from "./configure-policies.js";
-import { useGlobals } from "./use-globals.js";
-import { appState } from "$lib/tools/app-state.js";
-import { decodeToken } from "$lib/rest/middlewares/session-user.js";
-import { AUTHENTICATED_ROOM, tenantRoom } from "./model-types/index.js";
+import { Socket } from 'socket.io';
+import type {
+	Application,
+	Components,
+	HTTP_METHODS,
+	IORequest,
+	IORoutes,
+	IOSocketRequest,
+	Modules,
+	Params,
+	Configuration,
+	Source,
+	DataSource,
+	PolicyConfig,
+	RequestHandler
+} from '$lib/types.js';
+import { Router } from 'express';
+import { routes } from '$lib/rest/route.js';
+import realtimeRouter from '$lib/rest/realtime-router.js';
+import { configureSources } from '../tools/data-source.js';
+import loader, { isDev } from './loader.js';
+import registerRealtimePolicies from './register-realtime-policies.js';
+import dedupeArray from './dedupe-array.js';
+import restRouter from '../rest/rest-router.js';
+import { asyncHandler } from '../rest/async-handler.js';
+import { configurePolicies } from './configure-policies.js';
+import { useGlobals } from './use-globals.js';
+import { appState } from '$lib/tools/app-state.js';
+import { decodeToken } from '$lib/rest/middlewares/session-user.js';
+import { AUTHENTICATED_ROOM, tenantRoom } from './model-types/index.js';
 
-import { log } from "$lib/tools/logger.js";
+import { log } from '$lib/tools/logger.js';
 
-const baseTrap: { base: string; } = { base: '' };
+const baseTrap: { base: string } = { base: '' };
 const ioRoutes: IORoutes = {
 	get: {},
 	post: {},
@@ -25,7 +39,7 @@ const ioRoutes: IORoutes = {
 	put: {},
 	patch: {},
 	head: {},
-	options: {},
+	options: {}
 };
 
 const components: Components = {
@@ -33,7 +47,7 @@ const components: Components = {
 	modules: {} as Modules,
 	models: {} as Models,
 	dataSources: {} as DataSource,
-	ioRoutes,
+	ioRoutes
 } as const;
 
 const clearComponents = (base: string) => {
@@ -43,7 +57,7 @@ const clearComponents = (base: string) => {
 	components.models = {} as Models;
 	components.dataSources = {};
 	components.ioRoutes = { ...ioRoutes };
-}
+};
 
 const useSource = (source: string): Source => {
 	const { dataSources } = components;
@@ -53,19 +67,22 @@ const useSource = (source: string): Source => {
 const useConfig = <T extends keyof Configuration>(config: T): Configuration[T] => {
 	const { configuration } = components;
 	return configuration[config];
-}
+};
 
 const usePlugin = <T extends keyof Plugins>(name: T): Plugins[T] => {
-	const { modules: { plugins } } = components;
+	const {
+		modules: { plugins }
+	} = components;
 	return plugins[name];
-}
+};
 
 const useJob = <T extends keyof Jobs>(name: T): Jobs[T] => {
-	const { modules: { jobs } } = components;
+	const {
+		modules: { jobs }
+	} = components;
 	return jobs[name];
-}
+};
 const configureRestRoutes = async (): Promise<Router> => {
-
 	const { middlewares = [], policies: policiesMap } = components.modules;
 	const { loadPolicy } = loader(baseTrap.base);
 	const globalPolicy = policiesMap.parent;
@@ -73,18 +90,25 @@ const configureRestRoutes = async (): Promise<Router> => {
 	const router = Router();
 	for (const route of Object.values(routes)) {
 		for (const [key, handler] of Object.entries(route)) {
-			if (key === "mountPoint") {
+			if (key === 'mountPoint') {
 				continue;
 			}
 			const [method, rpath] = key.split(/\s+/).map((s: string) => s.trim());
 			const nextPolicyParams = policiesMap[method as HTTP_METHODS] || {};
-			const nextGlobalPolicy = (nextPolicyParams.parent && nextPolicyParams.parent.length) ? nextPolicyParams.parent : globalPolicy;
+			const nextGlobalPolicy =
+				nextPolicyParams.parent && nextPolicyParams.parent.length
+					? nextPolicyParams.parent
+					: globalPolicy;
 			const nextPolicy = nextPolicyParams[key];
-			const policyNames: string[] = dedupeArray<string>((nextPolicy && nextPolicy.length) ? nextPolicy : nextGlobalPolicy);
-			const policies = [ 
+			const policyNames: string[] = dedupeArray<string>(
+				nextPolicy && nextPolicy.length ? nextPolicy : nextGlobalPolicy
+			);
+			const policies = [
 				restRouter(),
 				...middlewares,
-				...await loadPolicy(policyNames), ...handler];
+				...(await loadPolicy(policyNames)),
+				...handler
+			];
 			// Every handler is wrapped so async failures reach the error handler instead of
 			// hanging the request. Socket routes use the raw chain: their runner already
 			// handles rejected promises.
@@ -92,9 +116,10 @@ const configureRestRoutes = async (): Promise<Router> => {
 			const ioRoute = components.ioRoutes[method as HTTP_METHODS];
 
 			if (ioRoute) {
-				ioRoute[rpath] = registerRealtimePolicies([...policies] as RequestHandler[]) as RequestHandler;
+				ioRoute[rpath] = registerRealtimePolicies([
+					...policies
+				] as RequestHandler[]) as RequestHandler;
 			}
-
 		}
 	}
 	return router;
@@ -129,23 +154,25 @@ export const joinVerifiedRooms = async (socket: Socket, token: string) => {
 	if (remaining !== Infinity) {
 		const leave = () => rooms.forEach((room) => socket.leave(room));
 		// Tokens that outlive the longest timer get re-checked when that timer fires.
-		const timer = setTimeout(() => {
-			leave();
-			if (remaining > MAX_TIMER_MS && socket.connected) {
-				joinVerifiedRooms(socket, token).catch((e: unknown) => log.error(e));
-			}
-		}, Math.min(remaining, MAX_TIMER_MS));
+		const timer = setTimeout(
+			() => {
+				leave();
+				if (remaining > MAX_TIMER_MS && socket.connected) {
+					joinVerifiedRooms(socket, token).catch((e: unknown) => log.error(e));
+				}
+			},
+			Math.min(remaining, MAX_TIMER_MS)
+		);
 		timer.unref?.();
-		socket.once("disconnect", () => clearTimeout(timer));
+		socket.once('disconnect', () => clearTimeout(timer));
 	}
 };
 
 const configureRealtimeRoutes = (app: Application) => {
-
 	// app.io?.engine.use(realtimeSessionUser());
 
-	app.io?.sockets.on("connection", (socket: Socket) => {
-		socket.once("disconnect", () => {
+	app.io?.sockets.on('connection', (socket: Socket) => {
+		socket.once('disconnect', () => {
 			socket.disconnect();
 		});
 		const authToken = socket.handshake.auth.token;
@@ -154,7 +181,7 @@ const configureRealtimeRoutes = (app: Application) => {
 			joinVerifiedRooms(socket, authToken).catch((e: unknown) => log.error(e));
 		}
 
-		["get", "post", "delete", "put", "patch", "options"].forEach((method: string) => {
+		['get', 'post', 'delete', 'put', 'patch', 'options'].forEach((method: string) => {
 			socket.on(method, (req: IOSocketRequest, cb: (re: Params) => void) => {
 				// Only the path and payload come from the client. Anything else on the socket
 				// message (currentUser, context, source, headers...) would let a client forge
@@ -163,14 +190,16 @@ const configureRealtimeRoutes = (app: Application) => {
 					req: {
 						path: req?.path,
 						data: req?.data,
-						headers: (authToken ? {
-							'authorization': `Bearer ${authToken}`
-						} : {})
+						headers: authToken
+							? {
+									authorization: `Bearer ${authToken}`
+								}
+							: {}
 					},
 					cb,
 					method,
 					socket,
-					ioRoutes: components.ioRoutes,
+					ioRoutes: components.ioRoutes
 				};
 
 				realtimeRouter(request);
@@ -187,10 +216,10 @@ const configureRestServer = async (base: string, extension: Params = {}) => {
 
 	const configuration: Configuration = await loadConfig();
 
-	if (('bus' in extension) && isDev) {
+	if ('bus' in extension && isDev) {
 		configuration.bus = extension.bus!;
 	}
-	if (('policies' in extension) && isDev) {
+	if ('policies' in extension && isDev) {
 		configuration.policy = extension.policies! as PolicyConfig;
 	}
 	components.configuration = configuration;
@@ -208,8 +237,6 @@ const configureRestServer = async (base: string, extension: Params = {}) => {
 	components.modules.controllers = await loadControllers();
 
 	components.modules.plugins = await loadPlugins();
-
-
 };
 
 const configureWorker = async (base: string, extension: Params = {}) => {
@@ -217,7 +244,7 @@ const configureWorker = async (base: string, extension: Params = {}) => {
 	const { loadConfig, loadModels, loadPlugins, loadJobs } = loader(base);
 	//Load configs
 	const configuration: Configuration = await loadConfig();
-	if (('bus' in extension) && isDev) {
+	if ('bus' in extension && isDev) {
 		configuration.bus = extension.bus!;
 	}
 	components.configuration = configuration;
@@ -239,5 +266,5 @@ export {
 	useJob,
 	useSource,
 	useConfig,
-	components,
+	components
 };

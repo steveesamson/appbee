@@ -1,30 +1,56 @@
-import isArray from "lodash/isArray.js";
-import raa from "$lib/tools/resolve-asyn-await.js";
-import handleError from "$lib/utils/handle-error.js";
-import type { FindOptions, DeleteOptions, FindData, SqlUpdateOptions, AppModel, CreateData, CreateOptions, UpdateData, DeleteData, ResolveData, IncludeMap, Params } from "$lib/types.js";
+import isArray from 'lodash/isArray.js';
+import raa from '$lib/tools/resolve-asyn-await.js';
+import handleError from '$lib/utils/handle-error.js';
+import type {
+	FindOptions,
+	DeleteOptions,
+	FindData,
+	SqlUpdateOptions,
+	AppModel,
+	CreateData,
+	CreateOptions,
+	UpdateData,
+	DeleteData,
+	ResolveData,
+	IncludeMap,
+	Params
+} from '$lib/types.js';
 
-import { cleanDataKey, getUniqueKeyChecker, hasConditions, modelError, NOT_FOUND } from "../common.js";
-import type { Knex } from "knex";
-import { StatusCodes } from "http-status-codes";
+import {
+	cleanDataKey,
+	getUniqueKeyChecker,
+	hasConditions,
+	modelError,
+	NOT_FOUND
+} from '../common.js';
+import type { Knex } from 'knex';
+import { StatusCodes } from 'http-status-codes';
 import {
 	collectionInstance,
 	getSQLFinalizer,
 	normalizeIncludes,
 	prepWhere,
-	validOptionsExtractor,
-} from "./sql-common.js";
-
+	validOptionsExtractor
+} from './sql-common.js';
 
 /** Reads a key from an insert result: knex 3 returns `[{ id: 1 }]` for `returning`, MySQL `[1]`. */
 const keyOf = (idKey: string) => (entry: unknown) =>
-	entry !== null && typeof entry === "object" ? (entry as Params)[idKey] : entry;
+	entry !== null && typeof entry === 'object' ? (entry as Params)[idKey] : entry;
 
 /** The plain `field: value` conditions of a filter, with operators and lists left out. */
 const equalityFields = (query: Params): Params =>
-	Object.fromEntries(Object.entries(query).filter(([key, value]) => cleanDataKey(key) === key.trim() && !isArray(value) && value !== undefined));
+	Object.fromEntries(
+		Object.entries(query).filter(
+			([key, value]) => cleanDataKey(key) === key.trim() && !isArray(value) && value !== undefined
+		)
+	);
 
 /** The keys of the rows `query` matches: one at most when it filters on a unique key, as on MongoDB. */
-const matchingKeys = async (model: AppModel, query: Params, single: boolean): Promise<unknown[]> => {
+const matchingKeys = async (
+	model: AppModel,
+	query: Params,
+	single: boolean
+): Promise<unknown[]> => {
 	const idKey = model.insertKey!;
 	const { db: matcher } = collectionInstance(model)({ query });
 	if (single) {
@@ -37,7 +63,7 @@ const matchingKeys = async (model: AppModel, query: Params, single: boolean): Pr
 export const sqlModel = function (base: Partial<AppModel>): AppModel {
 	const _modelName = base.instanceName?.toLowerCase();
 
-	const canReturnDrivers = ["oracledb", "mssql", "pg"];
+	const canReturnDrivers = ['oracledb', 'mssql', 'pg'];
 
 	const derived: AppModel = {
 		...base,
@@ -46,7 +72,7 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 		},
 		/** Override to add joins or filters to every find: receives the knex query builder. */
 		// eslint-disable-next-line @typescript-eslint/no-unused-vars
-		pipeline(q: Knex.QueryBuilder): void { },
+		pipeline(q: Knex.QueryBuilder): void {},
 		async find<T = Params>(options: FindOptions<T>): Promise<FindData<T>> {
 			const {
 				includes: includeString = 1,
@@ -70,17 +96,24 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 				orderDirection,
 				search,
 				relaxExclude,
-				query,
+				query
 			};
 			const finalize = getSQLFinalizer(this as AppModel);
 			const db = prepWhere(this as AppModel, expectedOptions);
-			return raa(finalize({ query: (query ?? {}) as Params, search, includeMap, relaxExclude, beeSkipCount }, db)) as FindData<T>;
+			return raa(
+				finalize(
+					{ query: (query ?? {}) as Params, search, includeMap, relaxExclude, beeSkipCount },
+					db
+				)
+			) as FindData<T>;
 		},
 		async create<T = Params>(options: CreateOptions): Promise<CreateData<T>> {
 			const { relaxExclude, includes, data } = options;
 			const getValidOptions = validOptionsExtractor(this as AppModel);
 			const isMultiple = data && isArray(data);
-			const rows: Params[] = (isMultiple ? data : [data]).map((next: Params) => getValidOptions(next));
+			const rows: Params[] = (isMultiple ? data : [data]).map((next: Params) =>
+				getValidOptions(next)
+			);
 			const idKey = this.insertKey!;
 			const model = this as AppModel;
 			const table = (builder: Knex | Knex.Transaction = model.db) => {
@@ -124,25 +157,28 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 					query: { [idKey]: isMultiple ? ids : ids[0] },
 					relaxExclude,
 					includes,
-					limit: ids.length,
+					limit: ids.length
 				});
 			}
-			return modelError(StatusCodes.INTERNAL_SERVER_ERROR, "No record was inserted.");
+			return modelError(StatusCodes.INTERNAL_SERVER_ERROR, 'No record was inserted.');
 		},
 		async update<T = Params>(options: SqlUpdateOptions): Promise<UpdateData<T>> {
 			const { query, data, includes, upsert } = options;
 			const getValidOptions = validOptionsExtractor(this as AppModel);
 
 			if (!hasConditions(query)) {
-				return modelError(StatusCodes.BAD_REQUEST, "You need a query object to update any model");
+				return modelError(StatusCodes.BAD_REQUEST, 'You need a query object to update any model');
 			}
-			const operators = Object.keys(options).filter((key) => key.startsWith("$"));
+			const operators = Object.keys(options).filter((key) => key.startsWith('$'));
 			if (operators.length) {
-				return modelError(StatusCodes.BAD_REQUEST, `SQL models do not support update operators (${operators.join(", ")}): put the new values in data.`);
+				return modelError(
+					StatusCodes.BAD_REQUEST,
+					`SQL models do not support update operators (${operators.join(', ')}): put the new values in data.`
+				);
 			}
 			const _data = getValidOptions(data);
 			if (!Object.keys(_data).length) {
-				return modelError(StatusCodes.BAD_REQUEST, "There is nothing to update: data is empty.");
+				return modelError(StatusCodes.BAD_REQUEST, 'There is nothing to update: data is empty.');
 			}
 			const idKey = this.insertKey!;
 			const single = getUniqueKeyChecker(this as AppModel)(query);
@@ -156,7 +192,10 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 				if (!ids.length) {
 					if (upsert) {
 						// As on MongoDB: the new row is the filter's equality fields plus data.
-						return this.create!({ data: { ...equalityFields(getValidOptions(query)), ..._data }, includes });
+						return this.create!({
+							data: { ...equalityFields(getValidOptions(query)), ..._data },
+							includes
+						});
 					}
 					return modelError(StatusCodes.NOT_FOUND, NOT_FOUND);
 				}
@@ -170,13 +209,18 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 			}
 
 			// A filter on a unique key updates one record and answers with that record.
-			return this.find!({ query: { [idKey]: single ? ids[0] : ids }, beeSkipCount: true, includes, limit: ids.length });
+			return this.find!({
+				query: { [idKey]: single ? ids[0] : ids },
+				beeSkipCount: true,
+				includes,
+				limit: ids.length
+			});
 		},
 		async destroy<T = Params>(options: DeleteOptions): Promise<DeleteData<T>> {
 			const { query } = options;
 
 			if (!hasConditions(query)) {
-				return modelError(StatusCodes.BAD_REQUEST, "You need a query object to delete any model");
+				return modelError(StatusCodes.BAD_REQUEST, 'You need a query object to delete any model');
 			}
 			const idKey = this.insertKey!;
 			const single = getUniqueKeyChecker(this as AppModel)(query);
@@ -187,7 +231,11 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 				if (!ids.length) {
 					return modelError(StatusCodes.NOT_FOUND, NOT_FOUND);
 				}
-				const found = await this.find!({ query: { [idKey]: single ? ids[0] : ids }, beeSkipCount: true, limit: ids.length });
+				const found = await this.find!({
+					query: { [idKey]: single ? ids[0] : ids },
+					beeSkipCount: true,
+					limit: ids.length
+				});
 				if (found.error) {
 					return found as DeleteData<T>;
 				}
@@ -200,9 +248,7 @@ export const sqlModel = function (base: Partial<AppModel>): AppModel {
 			} catch (e) {
 				return handleError(e) as DeleteData<T>;
 			}
-		},
+		}
 	} as AppModel;
 	return derived;
 };
-
-

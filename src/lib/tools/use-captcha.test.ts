@@ -1,15 +1,21 @@
 import { expect, describe, it, vi, beforeAll } from 'vitest';
 import jwt from 'jsonwebtoken';
-import svgCaptcha from "svg-captcha";
-import type { Params, Request, Response } from "$lib/types.js";
-import { appState } from "./app-state.js";
-import { useCaptcha, useCaptchaVerifier } from "./use-captcha.js";
+import svgCaptcha from 'svg-captcha';
+import type { Params, Request, Response } from '$lib/types.js';
+import { appState } from './app-state.js';
+import { useCaptcha, useCaptchaVerifier } from './use-captcha.js';
 
 const capture = () => {
 	const out: { status?: number; body?: Params } = {};
 	const res = {
-		status(s: number) { out.status = s; return res; },
-		json(b: Params) { out.body = b; return res; },
+		status(s: number) {
+			out.status = s;
+			return res;
+		},
+		json(b: Params) {
+			out.body = b;
+			return res;
+		}
 	} as unknown as Response;
 	return { res, out };
 };
@@ -41,14 +47,24 @@ describe('use-captcha.js', () => {
 		const token = out.body!.token;
 
 		const ok = vi.fn();
-		await useCaptchaVerifier()({ context: { data: { captcha: 'abc9', captchaToken: token } } } as unknown as Request, capture().res, ok);
+		await useCaptchaVerifier()(
+			{ context: { data: { captcha: 'abc9', captchaToken: token } } } as unknown as Request,
+			capture().res,
+			ok
+		);
 		expect(ok).toHaveBeenCalled();
 
 		const fresh = capture();
 		await useCaptcha()({ context: {} } as unknown as Request, fresh.res);
 		const bad = capture();
 		const notOk = vi.fn();
-		await useCaptchaVerifier()({ context: { data: { captcha: 'zzzz', captchaToken: fresh.out.body!.token } } } as unknown as Request, bad.res, notOk);
+		await useCaptchaVerifier()(
+			{
+				context: { data: { captcha: 'zzzz', captchaToken: fresh.out.body!.token } }
+			} as unknown as Request,
+			bad.res,
+			notOk
+		);
 		expect(notOk).not.toHaveBeenCalled();
 		expect(bad.out.status).toBe(400);
 	});
@@ -56,7 +72,11 @@ describe('use-captcha.js', () => {
 	it('should reject a forged token', async () => {
 		const bad = capture();
 		const next = vi.fn();
-		await useCaptchaVerifier()({ context: { data: { captcha: 'abc9', captchaToken: 'not.a.token' } } } as unknown as Request, bad.res, next);
+		await useCaptchaVerifier()(
+			{ context: { data: { captcha: 'abc9', captchaToken: 'not.a.token' } } } as unknown as Request,
+			bad.res,
+			next
+		);
 		expect(next).not.toHaveBeenCalled();
 		expect(bad.out.status).toBe(400);
 	});
@@ -69,7 +89,11 @@ describe('use-captcha.js', () => {
 	const check = async (answer: string, token: string) => {
 		const next = vi.fn();
 		const { res, out } = capture();
-		await useCaptchaVerifier()({ context: { data: { captcha: answer, captchaToken: token } } } as unknown as Request, res, next);
+		await useCaptchaVerifier()(
+			{ context: { data: { captcha: answer, captchaToken: token } } } as unknown as Request,
+			res,
+			next
+		);
 		return { passed: next.mock.calls.length > 0, status: out.status };
 	};
 
@@ -98,7 +122,11 @@ describe('use-captcha.js', () => {
 			const token = await issue();
 			expect((await check('abc9', token)).passed).toBe(true);
 			expect((await check('abc9', token)).passed).toBe(false);
-			expect(set).toHaveBeenCalledWith(expect.stringMatching(/^appbee:captcha:/), '1', expect.objectContaining({ NX: true }));
+			expect(set).toHaveBeenCalledWith(
+				expect.stringMatching(/^appbee:captcha:/),
+				'1',
+				expect.objectContaining({ NX: true })
+			);
 		} finally {
 			appState({ useRedis: undefined } as never);
 		}

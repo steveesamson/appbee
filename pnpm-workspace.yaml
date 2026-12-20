@@ -3,4 +3,4 @@ allowBuilds:
   msgpackr-extract: true
   sqlite3: true
 overrides:
-  "@types/express": ^4.17.25
+  '@types/express': ^4.17.25

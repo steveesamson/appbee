@@ -6,7 +6,7 @@ import type { Model, Source } from '../types.js';
 const useSource = (): Source => fixture<Source>({ db: {}, storeType: 'mysql' });
 const user = fixture<Model>({
 	schema: {
-		id: "int",
+		id: 'int',
 		upline: 'int',
 		backlog: 'int',
 		username: 'string',
@@ -21,24 +21,22 @@ const user = fixture<Model>({
 		bank: 'int',
 		account_name: 'string',
 		account_no: 'string',
-		created_time: 'string',
+		created_time: 'string'
 	},
 	// store: 'people',
 	searchPath: ['username', 'account_name'],
 	insertKey: 'id',
-	uniqueKeys: ['id'],
-
+	uniqueKeys: ['id']
 });
 
 describe('store-models.js', () => {
-
 	beforeAll(() => {
 		mockModules();
-	})
+	});
 
 	afterAll(() => {
 		clearMocks();
-	})
+	});
 	describe('setup', () => {
 		it('should define baseModel', () => {
 			expect(baseModel).toBeDefined();
@@ -49,37 +47,36 @@ describe('store-models.js', () => {
 			expect(makeModel).toBeDefined();
 			expect(makeModel).toBeTypeOf('function');
 		});
-
-	})
+	});
 	describe('baseModel functionality', () => {
 		it('should return default model as baseModel', () => {
 			const model: Model = baseModel('users');
 			expect(model).toBeDefined();
-			expect(model.storeType).toBe("");
-			expect(model.collection).toBe("users");
-			expect(model.instanceName).toBe("Users");
+			expect(model.storeType).toBe('');
+			expect(model.collection).toBe('users');
+			expect(model.instanceName).toBe('Users');
 		});
 
 		it('should return a default model with custom collection', () => {
 			const model: Model = baseModel('users', '', 'people');
 			expect(model).toBeDefined();
-			expect(model.storeType).toBe("");
-			expect(model.collection).toBe("people");
-			expect(model.instanceName).toBe("Users");
+			expect(model.storeType).toBe('');
+			expect(model.collection).toBe('people');
+			expect(model.instanceName).toBe('Users');
 		});
-	})
+	});
 
 	describe('makeModel functionality', () => {
 		it('should return model with ReqAware and no db', async () => {
 			const { loadConfig } = loader(base);
 			const { store } = await loadConfig();
 			const models: Models = {} as Models;
-			makeModel("users", user, { store, models, useSource })
+			makeModel('users', user, { store, models, useSource });
 			expect(models.Users).toBeDefined();
 			expect(models.Users).toBeTypeOf('function');
 			const Users = models.Users({});
-			expect(Users.collection).toBe("users");
-			expect(Users.instanceName).toBe("Users");
+			expect(Users.collection).toBe('users');
+			expect(Users.instanceName).toBe('Users');
 			expect(Users.db).toBeUndefined();
 		});
 		it('should return model with ReqAware db', async () => {
@@ -87,12 +84,12 @@ describe('store-models.js', () => {
 			const { store } = await loadConfig();
 			const models: Models = {} as Models;
 
-			makeModel("users", user, { store, models, useSource })
+			makeModel('users', user, { store, models, useSource });
 			expect(models.Users).toBeDefined();
 			expect(models.Users).toBeTypeOf('function');
 			const Users = models.Users({ source: { storeType: 'mysql', db: {} } });
-			expect(Users.collection).toBe("users");
-			expect(Users.instanceName).toBe("Users");
+			expect(Users.collection).toBe('users');
+			expect(Users.instanceName).toBe('Users');
 			expect(Users.aware()).toBeDefined();
 		});
 
@@ -100,12 +97,12 @@ describe('store-models.js', () => {
 			const { loadConfig } = loader(base);
 			const { store } = await loadConfig();
 			const models: Models = {} as Models;
-			makeModel("users", { ...user, store: 'people' }, { store, models, useSource })
+			makeModel('users', { ...user, store: 'people' }, { store, models, useSource });
 			expect(models.Users).toBeDefined();
 			expect(models.Users).toBeTypeOf('function');
 			const Users = models.Users({ source: { storeType: 'mysql', db: {} } });
-			expect(Users.collection).toBe("users");
-			expect(Users.instanceName).toBe("Users");
+			expect(Users.collection).toBe('users');
+			expect(Users.instanceName).toBe('Users');
 		});
 
 		it('should throw error when invalid model.store is set', async () => {
@@ -113,17 +110,23 @@ describe('store-models.js', () => {
 			const { store } = await loadConfig();
 			const models: Models = {} as Models;
 
-			expect(() => makeModel("users", { ...user, store: 'pee' }, { store, models, useSource })).toThrowError(/Module/);
+			expect(() =>
+				makeModel('users', { ...user, store: 'pee' }, { store, models, useSource })
+			).toThrowError(/Module/);
 		});
 		it('should throw error when invalid model.store is set', async () => {
 			const { loadConfig } = loader(base);
 			const { store } = await loadConfig();
 			const models: Models = {} as Models;
 
-			makeModel("users", { ...user, store: 'people' }, { store, models, useSource: () => undefined as unknown as Source });
+			makeModel(
+				'users',
+				{ ...user, store: 'people' },
+				{ store, models, useSource: () => undefined as unknown as Source }
+			);
 			expect(models.Users).toBeDefined();
 			expect(models.Users).toBeTypeOf('function');
 			expect(() => models.Users({})).toThrowError(/Null/);
 		});
-	})
+	});
 });

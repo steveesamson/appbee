@@ -1,15 +1,21 @@
-import { resolve, basename } from "path";
-import { ofExtension, listDir, fileExists } from "./files.js";
-import type { RouteMap, Configuration, ConfigKeys, ModelFactory, RequestHandler } from "../types.js";
-import { denyAll, allowAll } from "$lib/rest/policies/index.js";
-import { routes } from "$lib/rest/route.js";
-import importModel from "./model-importer.js";
-import { log } from "$lib/tools/logger.js";
+import { resolve, basename } from 'path';
+import { ofExtension, listDir, fileExists } from './files.js';
+import type {
+	RouteMap,
+	Configuration,
+	ConfigKeys,
+	ModelFactory,
+	RequestHandler
+} from '../types.js';
+import { denyAll, allowAll } from '$lib/rest/policies/index.js';
+import { routes } from '$lib/rest/route.js';
+import importModel from './model-importer.js';
+import { log } from '$lib/tools/logger.js';
 
-export const isDev = process.env.NODE_ENV === 'development' || process.env.TEST === "true";
-let ext = ".js";
+export const isDev = process.env.NODE_ENV === 'development' || process.env.TEST === 'true';
+let ext = '.js';
 if (isDev) {
-	ext = ".ts";
+	ext = '.ts';
 }
 
 const fetchTypeFiles = ofExtension(ext);
@@ -18,7 +24,7 @@ const loader = (base: string) => {
 	log.debug(`loader: ${base} (isDev=${isDev}, loading ${ext} files)`);
 
 	const loadConfig = async (): Promise<Configuration> => {
-		const configPath = resolve(base, "config"),
+		const configPath = resolve(base, 'config'),
 			configs: Configuration = {} as Configuration,
 			list = fetchTypeFiles(configPath);
 
@@ -53,28 +59,28 @@ const loader = (base: string) => {
 	const loadPolicy = async (policies: string[]): Promise<RequestHandler[]> => {
 		const policiesMap: RequestHandler[] = [];
 		// const middlewares = Router();
-		if (policies.includes("allowAll")) {
+		if (policies.includes('allowAll')) {
 			// middlewares.use(allowAll);
 			policiesMap.push(allowAll as RequestHandler);
 		}
-		if (policies.includes("denyAll")) {
+		if (policies.includes('denyAll')) {
 			policiesMap.push(denyAll);
 		}
 
-		const filteredPolicies = policies.filter((p: string) => !["allowAll", "denyAll"].includes(p));
+		const filteredPolicies = policies.filter((p: string) => !['allowAll', 'denyAll'].includes(p));
 		for (const l of filteredPolicies) {
-			const policyPath = resolve(base, "policies", l) + ext;
+			const policyPath = resolve(base, 'policies', l) + ext;
 			if (fileExists(policyPath)) {
 				const policy = await import(policyPath);
 				policiesMap.push(policy.default);
 			} else {
-				throw new Error("Policy definition for: " + l + " is undefined");
+				throw new Error('Policy definition for: ' + l + ' is undefined');
 			}
 		}
 		return policiesMap;
 	};
 	const loadJobs = async (): Promise<Jobs> => {
-		const jbase = resolve(base, "jobs");
+		const jbase = resolve(base, 'jobs');
 		const jobs = {} as Jobs;
 		if (fileExists(jbase)) {
 			const list = fetchTypeFiles(jbase);
@@ -86,7 +92,7 @@ const loader = (base: string) => {
 		return jobs;
 	};
 	const loadPlugins = async (): Promise<Plugins> => {
-		const pgbase = resolve(base, "plugins");
+		const pgbase = resolve(base, 'plugins');
 		const plugins = {} as Plugins;
 		if (fileExists(pgbase)) {
 			const list = fetchTypeFiles(pgbase);
@@ -98,9 +104,8 @@ const loader = (base: string) => {
 		return plugins;
 	};
 
-
 	const loadControllers = async (): Promise<RouteMap> => {
-		const mdbase = resolve(base, "modules");
+		const mdbase = resolve(base, 'modules');
 		const list = listDir(mdbase),
 			len = list.length;
 
@@ -111,13 +116,12 @@ const loader = (base: string) => {
 	};
 
 	const loadModels = ({ store, useSource }: ModelFactory): Promise<Models> => {
-		const mdbase = resolve(base, "modules");
+		const mdbase = resolve(base, 'modules');
 		const list = listDir(mdbase);
 		const models: Models = {} as Models;
 
 		return new Promise((resolveOk, reject) => {
 			const createNextModel = async (modelName: string) => {
-
 				const modelFile = resolve(mdbase, modelName, `model${ext}`);
 				await importModel(modelName, modelFile, models, { store, useSource }, reject);
 
@@ -143,7 +147,7 @@ const loader = (base: string) => {
 		loadPlugins,
 		loadModels,
 		loadJobs
-	}
+	};
 };
 
 export default loader;

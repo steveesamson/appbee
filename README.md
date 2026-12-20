@@ -24,15 +24,15 @@ npm install appbee
 
 Install the drivers for the stores you use:
 
-| Store      | Package                        |
-| ---------- | ------------------------------ |
-| MongoDB    | `mongodb`                      |
-| PostgreSQL | `pg`                           |
-| MySQL      | `mysql2`                       |
-| SQLite     | `sqlite3`                      |
-| SQL Server | `tedious`                      |
-| Oracle     | `oracledb`                     |
-| Redis bus  | `redis`                        |
+| Store      | Package    |
+| ---------- | ---------- |
+| MongoDB    | `mongodb`  |
+| PostgreSQL | `pg`       |
+| MySQL      | `mysql2`   |
+| SQLite     | `sqlite3`  |
+| SQL Server | `tedious`  |
+| Oracle     | `oracledb` |
+| Redis bus  | `redis`    |
 
 ## Application layout
 
@@ -55,7 +55,7 @@ my-app/
 
 ```ts
 // index.ts
-import { serve } from "appbee";
+import { serve } from 'appbee';
 
 await serve(import.meta.dirname);
 ```
@@ -64,23 +64,23 @@ await serve(import.meta.dirname);
 
 ```ts
 // modules/users/model.ts
-import { defineModel, v } from "appbee";
+import { defineModel, v } from 'appbee';
 
 const schema = v.object({
 	id: v.number(),
 	email: v.pipe(v.string(), v.email()),
 	name: v.string(),
-	password: v.string(),
+	password: v.string()
 });
 
 export default defineModel<typeof schema>({
 	schema,
-	store: "core",            // a key of config/store.ts
-	insertKey: "id",
-	uniqueKeys: ["id", "email"],
-	searchPath: ["name", "email"],
-	excludes: ["password"],   // never returned to clients
-	transients: ["confirm"],  // accepted but never stored or used in filters
+	store: 'core', // a key of config/store.ts
+	insertKey: 'id',
+	uniqueKeys: ['id', 'email'],
+	searchPath: ['name', 'email'],
+	excludes: ['password'], // never returned to clients
+	transients: ['confirm'] // accepted but never stored or used in filters
 });
 ```
 
@@ -89,9 +89,9 @@ Use a model from a handler through `appState().model.Users(req)`:
 ```ts
 const Users = appState().model.Users(req);
 
-await Users.find({ query: { "age >=": 18 }, search: "ann", limit: 20, orderBy: "name" });
-await Users.create({ data: { email: "a@x.com", name: "Ann" } });
-await Users.update({ query: { email: "a@x.com" }, data: { name: "Anne" } });
+await Users.find({ query: { 'age >=': 18 }, search: 'ann', limit: 20, orderBy: 'name' });
+await Users.create({ data: { email: 'a@x.com', name: 'Ann' } });
+await Users.update({ query: { email: 'a@x.com' }, data: { name: 'Anne' } });
 await Users.destroy({ query: { id: 7 } });
 ```
 
@@ -115,16 +115,16 @@ returns a list.
 
 ```ts
 // modules/users/controller.ts
-import { Route, StatusCodes } from "appbee";
+import { Route, StatusCodes } from 'appbee';
 
-const { get, post, put, destroy } = Route("Users", "/users");
+const { get, post, put, destroy } = Route('Users', '/users');
 
-get("/:id?");              // default handler: guarded, paged find
-post("/");                 // default handler: validated create
-put("/:id");               // default handler: update by key
-destroy("/:id");           // default handler: delete by key, returns the deleted record
+get('/:id?'); // default handler: guarded, paged find
+post('/'); // default handler: validated create
+put('/:id'); // default handler: update by key
+destroy('/:id'); // default handler: delete by key, returns the deleted record
 
-get("/stats", async (req, res) => {
+get('/stats', async (req, res) => {
 	res.status(StatusCodes.OK).json({ data: { ok: true } });
 });
 ```

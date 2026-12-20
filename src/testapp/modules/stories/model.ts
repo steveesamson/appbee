@@ -1,14 +1,14 @@
-import { defineModel } from "$lib/utils/helpers.js";
+import { defineModel } from '$lib/utils/helpers.js';
 import { v } from '$lib/common/valibot.js';
 
 const schema = v.object({
-    id: v.number(),
-    title: v.string(),
-    text: v.string(),
+	id: v.number(),
+	title: v.string(),
+	text: v.string()
 });
 
 export default defineModel<typeof schema>({
-    schema,
-    store: 'article',
-    collection: '_accounts_store'
+	schema,
+	store: 'article',
+	collection: '_accounts_store'
 });
