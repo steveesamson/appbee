@@ -10,3 +10,10 @@ overrides:
   # this repository's lockfile, not what apps that install appbee resolve.
   # @tailwindcss/typography (docs site) pins postcss-selector-parser 6.0.10.
   '@tailwindcss/typography>postcss-selector-parser': ^6.1.5
+  # sqlite3 (integration tests) pulls in tar 7 directly and through node-gyp 12.
+  # node-gyp 12 can't use tar 8, so node-gyp moves to 13 as well. Installs use
+  # sqlite3's prebuilt binary (prebuild-install, which uses tar-fs). Building
+  # sqlite3 6.0.1 from source with node-gyp 13 fails on macOS only: its bundled
+  # VERSION file shadows C++'s <version> header on a case-insensitive disk.
+  tar: ^8.0.2
+  node-gyp: ^13.2.0
