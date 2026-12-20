@@ -1,25 +1,20 @@
-import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from '$lib/types.js';
 import multiTenancy from './multi-tenancy.js';
 import { appState } from '../tools/app-state.js';
 import { mockResponse, fixture } from '@testapp/index.js';
-// import { useSource } from "$lib/utils/configurer.js";
+
+vi.mock('$lib/utils/configurer.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/utils/configurer.js')>();
+	return {
+		...actual,
+		useSource: vi.fn((store: string) => {
+			return store === 'core' ? 'core-source' : 'tenant-source';
+		})
+	};
+});
 
 describe('multi-tenancy.js', async () => {
-	beforeAll(() => {
-		vi.mock('$lib/utils/configurer.js', async (importOriginal) => {
-			const actual = await importOriginal<typeof import('$lib/utils/configurer.js')>();
-			return {
-				...actual,
-				useSource: vi.fn((store: string) => {
-					return store === 'core' ? 'core-source' : 'tenant-source';
-				})
-			};
-		});
-
-		// appState({ utils: { useSource } });
-	});
-
 	afterAll(() => {
 		vi.clearAllMocks();
 	});

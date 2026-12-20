@@ -66,6 +66,52 @@ describe('bull-queue.js', () => {
 			);
 		});
 	});
+	describe('closing and events', () => {
+		it('closes the worker, queue and event stream, and forgets them', async () => {
+			const { Queue, QueueEvents } = await import('bullmq');
+			const client = fakeClient();
+			const { useQueue, useWorker } = initQueue(client);
+			const queue = useQueue('closing');
+			const worker = useWorker('closing');
+			worker.processJob(vi.fn());
+			const { Worker } = (await import('bullmq')) as unknown as {
+				Worker: { last: { close: ReturnType<typeof vi.fn> } };
+			};
+			type Closable = { close: () => Promise<void> };
+			await (worker as unknown as Closable).close();
+			await (queue as unknown as Closable).close();
+			expect(Worker.last.close).toHaveBeenCalledOnce();
+			expect(vi.mocked(Queue.prototype.close)).toHaveBeenCalled();
+			expect(vi.mocked(QueueEvents.prototype.close)).toHaveBeenCalledTimes(2);
+			// A closed queue is not handed out again.
+			expect(useQueue('closing')).not.toBe(queue);
+			expect(useWorker('closing')).not.toBe(worker);
+		});
+
+		it('logs worker errors instead of letting them crash the process', async () => {
+			const { setLogger } = await import('$lib/tools/logger.js');
+			const error = vi.fn();
+			setLogger({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error });
+			try {
+				initQueue(fakeClient()).useWorker('errors').processJob(vi.fn());
+				const { Worker } = (await import('bullmq')) as unknown as {
+					Worker: { last: { handlers: Record<string, (e: Error) => void> } };
+				};
+				Worker.last.handlers.error(new Error('connection lost'));
+				expect(error).toHaveBeenCalledWith({ queue: 'errors', error: 'connection lost' });
+			} finally {
+				setLogger(console);
+			}
+		});
+
+		it('passes job event listeners to the event stream', async () => {
+			const { QueueEvents } = await import('bullmq');
+			const handler = vi.fn();
+			initQueue(fakeClient()).useQueue('events').on('completed', handler);
+			expect(vi.mocked(QueueEvents.prototype.on)).toHaveBeenCalledWith('completed', handler);
+		});
+	});
+
 	describe('connections', () => {
 		it('gives the queue and its event stream their own copy of the app client', async () => {
 			const { Queue, QueueEvents } = await import('bullmq');
