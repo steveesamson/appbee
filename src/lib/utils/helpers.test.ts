@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { v } from '#lib/common/valibot.js';
+import { v } from '$lib/common/valibot.js';
 import {
 	defineApp,
 	defineBus,

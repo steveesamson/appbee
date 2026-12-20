@@ -1,7 +1,7 @@
 import type { ErrorRequestHandler } from 'express';
 import { StatusCodes } from 'http-status-codes';
 
-import { log } from '#lib/tools/logger.js';
+import { log } from '$lib/tools/logger.js';
 
 type HttpError = {
 	status?: number;

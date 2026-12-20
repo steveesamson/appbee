@@ -31,10 +31,6 @@
 		"test:integration": "docker compose -f integration/docker-compose.yml up -d --wait && vitest run --config vitest.integration.config.ts",
 		"test:integration:down": "docker compose -f integration/docker-compose.yml down"
 	},
-	"imports": {
-		"#lib/*": "./src/lib/*",
-		"#testapp/*": "./src/testapp/*"
-	},
 	"files": [
 		"dist",
 		"!dist/**/*.test.*",

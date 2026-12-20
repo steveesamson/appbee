@@ -1,9 +1,9 @@
-import type { RedisStoreConfig, StoreConfig } from '#lib/types.js';
+import type { RedisStoreConfig, StoreConfig } from '$lib/types.js';
 import type { RedisClientOptions, RedisClientType } from 'redis';
 import { errorMessage } from '../utils/handle-error.js';
 import { onShutdown } from './shutdown.js';
 
-import { log } from '#lib/tools/logger.js';
+import { log } from '$lib/tools/logger.js';
 
 /** Store and bus configs both describe a Redis server; the bus calls its URL `url`. */
 export type RedisConfig = Pick<

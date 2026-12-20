@@ -10,8 +10,8 @@ import {
 	prepWhere,
 	validOptionsExtractor
 } from './sql-common.js';
-import type { AppModel, FindOptions, Params } from '#lib/types.js';
-import { Db, data, fixture } from '#testapp/index.js';
+import type { AppModel, FindOptions, Params } from '$lib/types.js';
+import { Db, data, fixture } from '@testapp/index.js';
 // import { extractOptions } from "../mongodb/mongo-common.js";
 
 describe('sql-common.js', () => {

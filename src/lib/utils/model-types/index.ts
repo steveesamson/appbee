@@ -1,5 +1,5 @@
-import type { Params } from '#lib/types.js';
-import { appState } from '#lib/tools/app-state.js';
+import type { Params } from '$lib/types.js';
+import { appState } from '$lib/tools/app-state.js';
 
 type BroadcastPayloadOptions = {
 	data: Params[];

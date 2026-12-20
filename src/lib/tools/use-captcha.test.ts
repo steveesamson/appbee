@@ -1,7 +1,7 @@
 import { expect, describe, it, vi, beforeAll } from 'vitest';
 import jwt from 'jsonwebtoken';
 import svgCaptcha from 'svg-captcha';
-import type { Params, Request, Response } from '#lib/types.js';
+import type { Params, Request, Response } from '$lib/types.js';
 import { appState } from './app-state.js';
 import { useCaptcha, useCaptchaVerifier } from './use-captcha.js';
 

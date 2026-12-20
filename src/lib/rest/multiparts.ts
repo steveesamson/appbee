@@ -2,7 +2,7 @@
  * Created by steve Samson <stevee.samson@gmail.com> on 2/16/14.
  */
 
-import type { Response, NextFunction, Request } from '#lib/types.js';
+import type { Response, NextFunction, Request } from '$lib/types.js';
 import useChunkDecoder from './chunk-decoder.js';
 import useFileUploader from './file-uploader.js';
 import { DEFAULT_BODY_LIMITS, type BodyLimits } from './body-limits.js';

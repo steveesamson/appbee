@@ -1,5 +1,5 @@
 import type { RequestHandler as ExpressHandler } from 'express';
-import type { NextFunction, Request, RequestHandler, Response } from '#lib/types.js';
+import type { NextFunction, Request, RequestHandler, Response } from '$lib/types.js';
 
 /**
  * Wraps a route handler, policy or middleware so a rejected promise reaches Express's error

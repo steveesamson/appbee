@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import type { AppModel, Model } from '#lib/index.js';
+import type { AppModel, Model } from '$lib/index.js';
 import { mongoDBModel } from './mongo-model.js';
 import { commonModel } from '../common.js';
-import { Mango, mongoData as data, fixture } from '#testapp/index.js';
+import { Mango, mongoData as data, fixture } from '@testapp/index.js';
 
 let model: AppModel;
 describe('mongo-model.js', () => {

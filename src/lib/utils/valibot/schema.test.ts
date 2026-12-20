@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Request, Response } from '#lib/types.js';
-import { v } from '#lib/common/valibot.js';
+import type { Request, Response } from '$lib/types.js';
+import { v } from '$lib/common/valibot.js';
 import { useSchema } from './schema.js';
 
 const base = v.object({

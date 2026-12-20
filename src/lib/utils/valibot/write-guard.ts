@@ -1,5 +1,5 @@
-import type { Params } from '#lib/types.js';
-import { cleanDataKey } from '#lib/utils/model-types/common.js';
+import type { Params } from '$lib/types.js';
+import { cleanDataKey } from '$lib/utils/model-types/common.js';
 
 /**
  * Only plain objects (`{ $ne: "" }`) are refused: class instances a schema produced, such as

@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import union from 'lodash/union.js';
-import type { AppModel, Params } from '#lib/types.js';
-import { commonModel } from '#lib/utils/model-types/common.js';
-import { sqlModel } from '#lib/utils/model-types/sqldb/sql-model.js';
-import { mongoDBModel } from '#lib/utils/model-types/mongodb/mongo-model.js';
-import { handleDelete, handleGet, handleUpdate } from '#lib/rest/restful.js';
-import { v } from '#lib/common/valibot.js';
-import type { Request, Response } from '#lib/types.js';
+import type { AppModel, Params } from '$lib/types.js';
+import { commonModel } from '$lib/utils/model-types/common.js';
+import { sqlModel } from '$lib/utils/model-types/sqldb/sql-model.js';
+import { mongoDBModel } from '$lib/utils/model-types/mongodb/mongo-model.js';
+import { handleDelete, handleGet, handleUpdate } from '$lib/rest/restful.js';
+import { v } from '$lib/common/valibot.js';
+import type { Request, Response } from '$lib/types.js';
 import { openStore, storeNames, type TestStore } from './stores.js';
 
 /**

@@ -1,9 +1,9 @@
-import type { Params, BeeQueueType, JobEvent, JobEventHandler } from '#lib/types.js';
+import type { Params, BeeQueueType, JobEvent, JobEventHandler } from '$lib/types.js';
 import { Job, Queue, Worker, QueueEvents } from 'bullmq';
 import type { RedisClientType } from 'redis';
 import { onShutdown } from './shutdown.js';
 
-import { log } from '#lib/tools/logger.js';
+import { log } from '$lib/tools/logger.js';
 
 /**
  * Queues run on node-redis, the client appbee uses everywhere else, through bullmq's node-redis

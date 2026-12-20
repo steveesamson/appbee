@@ -1,5 +1,5 @@
 import { expect, it, describe, beforeAll, afterAll, vi } from 'vitest';
-import { clearMocks, mockModules } from '#testapp/index.js';
+import { clearMocks, mockModules } from '@testapp/index.js';
 import type { RedisClientType } from 'redis';
 import { initQueue } from './bull-queue.js';
 
@@ -89,7 +89,7 @@ describe('bull-queue.js', () => {
 		});
 
 		it('logs worker errors instead of letting them crash the process', async () => {
-			const { setLogger } = await import('#lib/tools/logger.js');
+			const { setLogger } = await import('$lib/tools/logger.js');
 			const error = vi.fn();
 			setLogger({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error });
 			try {

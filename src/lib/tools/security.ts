@@ -1,9 +1,9 @@
 import { scrypt, randomBytes, timingSafeEqual } from 'crypto';
 import { promisify } from 'util';
-import type { Token, Encrypt, Params } from '#lib/types.js';
-import { appState } from '#lib/tools/app-state.js';
+import type { Token, Encrypt, Params } from '$lib/types.js';
+import { appState } from '$lib/tools/app-state.js';
 
-import { log } from '#lib/tools/logger.js';
+import { log } from '$lib/tools/logger.js';
 
 const scryptAsync = promisify(scrypt);
 

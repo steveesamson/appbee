@@ -8,14 +8,14 @@ import type {
 	DbFinalizer,
 	FindData,
 	MongoPipeline
-} from '#lib/types.js';
+} from '$lib/types.js';
 import {
 	cleanDataKey,
 	DEFAULT_LIMIT,
 	getUniqueKeyChecker,
 	removeModelExcludes
 } from '../common.js';
-// import { createConverter } from "#lib/utils/converter.js";
+// import { createConverter } from "$lib/utils/converter.js";
 // import { ObjectId } from "mongodb";
 
 export const toProjection = (list: string[] = []) => {

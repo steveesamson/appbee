@@ -3,15 +3,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { Server } from 'socket.io';
 import { io as connect, type Socket } from 'socket.io-client';
 import type { Job } from 'bullmq';
-import type { Request, Response } from '#lib/types.js';
-import { connectDuplicate, useRedis } from '#lib/tools/redis.js';
-import { initEventBus } from '#lib/tools/event-bus.js';
-import { initQueue } from '#lib/tools/bull-queue.js';
-import { createSource } from '#lib/tools/data-source.js';
-import { appState } from '#lib/tools/app-state.js';
-import { useCaptcha, useCaptchaVerifier } from '#lib/tools/use-captcha.js';
-import { pendingShutdowns, runShutdown } from '#lib/tools/shutdown.js';
-import { setLogLevel } from '#lib/tools/logger.js';
+import type { Request, Response } from '$lib/types.js';
+import { connectDuplicate, useRedis } from '$lib/tools/redis.js';
+import { initEventBus } from '$lib/tools/event-bus.js';
+import { initQueue } from '$lib/tools/bull-queue.js';
+import { createSource } from '$lib/tools/data-source.js';
+import { appState } from '$lib/tools/app-state.js';
+import { useCaptcha, useCaptchaVerifier } from '$lib/tools/use-captcha.js';
+import { pendingShutdowns, runShutdown } from '$lib/tools/shutdown.js';
+import { setLogLevel } from '$lib/tools/logger.js';
 import { redisEnabled } from './stores.js';
 
 /**

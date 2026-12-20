@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { v, x } from '#lib/common/valibot.js';
+import { v, x } from '$lib/common/valibot.js';
 
 describe('mongodb.js', () => {
 	describe('definition', () => {

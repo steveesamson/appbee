@@ -1,4 +1,4 @@
-import { defineApp } from '#lib/utils/helpers.js';
+import { defineApp } from '$lib/utils/helpers.js';
 
 export default defineApp({
 	appName: 'TestApp',

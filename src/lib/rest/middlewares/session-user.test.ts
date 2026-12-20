@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Request, Response } from '#lib/types.js';
+import type { Request, Response } from '$lib/types.js';
 import { restSessionUser, decodeToken } from './session-user.js';
-import { clearMocks, mockModules } from '#testapp/index.js';
-import { useToken } from '#lib/tools/security.js';
+import { clearMocks, mockModules } from '@testapp/index.js';
+import { useToken } from '$lib/tools/security.js';
 
 describe('session-user.js', () => {
 	beforeAll(() => {

@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { sqlModel } from './sql-model.js';
-import type { AppModel, Model } from '#lib/index.js';
+import type { AppModel, Model } from '$lib/index.js';
 import { commonModel } from '../common.js';
-import { Db, data, fixture } from '#testapp/index.js';
+import { Db, data, fixture } from '@testapp/index.js';
 
 let model: AppModel;
 describe('sql-model.js', () => {

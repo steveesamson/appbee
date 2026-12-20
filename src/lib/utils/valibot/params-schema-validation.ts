@@ -1,7 +1,7 @@
-import type { Request, Response, NextFunction, RequestHandler, Context } from '#lib/types.js';
-import { v } from '#lib/common/valibot.js';
-import { useUnwrap } from '#lib/utils/unwrapper.js';
-import type { ModelSchema } from '#lib/utils/valibot/schema.js';
+import type { Request, Response, NextFunction, RequestHandler, Context } from '$lib/types.js';
+import { v } from '$lib/common/valibot.js';
+import { useUnwrap } from '$lib/utils/unwrapper.js';
+import type { ModelSchema } from '$lib/utils/valibot/schema.js';
 import { StatusCodes } from 'http-status-codes';
 
 export const validateParams = <T extends ModelSchema>(schema: T): RequestHandler => {

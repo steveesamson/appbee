@@ -13,10 +13,10 @@ import type {
 	DataSource,
 	PolicyConfig,
 	RequestHandler
-} from '#lib/types.js';
+} from '$lib/types.js';
 import { Router } from 'express';
-import { routes } from '#lib/rest/route.js';
-import realtimeRouter from '#lib/rest/realtime-router.js';
+import { routes } from '$lib/rest/route.js';
+import realtimeRouter from '$lib/rest/realtime-router.js';
 import { configureSources } from '../tools/data-source.js';
 import loader, { isDev } from './loader.js';
 import registerRealtimePolicies from './register-realtime-policies.js';
@@ -25,11 +25,11 @@ import restRouter from '../rest/rest-router.js';
 import { asyncHandler } from '../rest/async-handler.js';
 import { configurePolicies } from './configure-policies.js';
 import { useGlobals } from './use-globals.js';
-import { appState } from '#lib/tools/app-state.js';
-import { decodeToken } from '#lib/rest/middlewares/session-user.js';
+import { appState } from '$lib/tools/app-state.js';
+import { decodeToken } from '$lib/rest/middlewares/session-user.js';
 import { AUTHENTICATED_ROOM, tenantRoom } from './model-types/index.js';
 
-import { log } from '#lib/tools/logger.js';
+import { log } from '$lib/tools/logger.js';
 
 const baseTrap: { base: string } = { base: '' };
 const ioRoutes: IORoutes = {

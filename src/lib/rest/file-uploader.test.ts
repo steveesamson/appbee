@@ -6,7 +6,7 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import useFileUploader from './file-uploader.js';
 import { DEFAULT_BODY_LIMITS } from './body-limits.js';
-import type { MultiPartFile, NextFunction, Request, Response } from '#lib/types.js';
+import type { MultiPartFile, NextFunction, Request, Response } from '$lib/types.js';
 
 const BOUNDARY = '----appbeeTestBoundary';
 

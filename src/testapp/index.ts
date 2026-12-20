@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { expect, vi } from 'vitest';
-import { appState } from '#lib/tools/app-state.js';
-import type { Params, Response } from '#lib/types.js';
+import { appState } from '$lib/tools/app-state.js';
+import type { Params, Response } from '$lib/types.js';
 import { ObjectId } from 'mongodb';
 import type { Job } from 'bullmq';
 

@@ -1,5 +1,5 @@
-import type { IOSocketRequest, Params, Request, Response, NextFunction } from '#lib/types.js';
-import { useToken } from '#lib/tools/security.js';
+import type { IOSocketRequest, Params, Request, Response, NextFunction } from '$lib/types.js';
+import { useToken } from '$lib/tools/security.js';
 import multiTenancy from '../multi-tenancy.js';
 
 export const decodeToken = async (token: string, req: Request | IOSocketRequest) => {

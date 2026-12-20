@@ -47,9 +47,13 @@ const config = {
 	},
 	// SvelteKit stamps each build with the time by default, which renames the docs' entry
 	// files on every build. The package version keeps docs/ unchanged until the site changes.
-	version: { name: pkg.version }
-	// #lib and #testapp are subpath imports in package.json; svelte-package turns them into
-	// relative paths in dist/.
+	version: { name: pkg.version },
+	// SvelteKit 3 dropped the built-in $lib; the alias keeps it. svelte-package turns both into
+	// relative paths in dist/. (alias is deprecated, so svelte-kit sync warns about it.)
+	alias: {
+		$lib: 'src/lib',
+		'@testapp': 'src/testapp'
+	}
 };
 
 export default config;

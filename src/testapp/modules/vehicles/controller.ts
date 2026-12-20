@@ -1,5 +1,5 @@
-import { Route } from '#lib/rest/route.js';
-import { type Request, type Response } from '#lib/types.js';
+import { Route } from '$lib/rest/route.js';
+import { type Request, type Response } from '$lib/types.js';
 import { StatusCodes } from 'http-status-codes';
 
 const { get, post, put, destroy, patch } = Route('Vehicles', '/vehicles');

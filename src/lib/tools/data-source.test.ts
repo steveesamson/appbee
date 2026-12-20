@@ -1,5 +1,5 @@
 import { expect, it, describe, beforeAll, afterAll, vi } from 'vitest';
-import { clearMocks, mockModules, base, fixture } from '#testapp/index.js';
+import { clearMocks, mockModules, base, fixture } from '@testapp/index.js';
 import type { Configuration } from '../types.js';
 import loader from '../utils/loader.js';
 import { configureSources, createSource, toKnexConnection } from './data-source.js';

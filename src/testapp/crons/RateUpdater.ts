@@ -1,4 +1,4 @@
-import { defineCron } from '#lib/utils/helpers.js';
+import { defineCron } from '$lib/utils/helpers.js';
 
 export default defineCron({
 	key: 'jsdkadjad',

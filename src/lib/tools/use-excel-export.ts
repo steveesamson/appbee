@@ -1,6 +1,6 @@
 import { StatusCodes } from 'http-status-codes';
 import { appState } from './app-state.js';
-import type { Params, PostContext, Request, Response } from '#lib/types.js';
+import type { Params, PostContext, Request, Response } from '$lib/types.js';
 
 /** Keeps a download name to safe characters: no quotes, separators or line breaks. */
 const safeFileName = (name: unknown) =>

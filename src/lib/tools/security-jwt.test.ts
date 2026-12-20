@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { useToken, useEncrypt } from './security.js';
 import { appState } from './app-state.js';
-import { decodeToken } from '#lib/rest/middlewares/session-user.js';
-import type { Request } from '#lib/types.js';
+import { decodeToken } from '$lib/rest/middlewares/session-user.js';
+import type { Request } from '$lib/types.js';
 
 // security.test.ts mocks jsonwebtoken; these tests sign and verify real tokens.
 const SECRET = 'a-test-secret-that-is-long-enough-123';

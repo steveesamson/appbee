@@ -1,5 +1,5 @@
-import type { PostContext, PutContext } from '#lib/types.js';
-import { Route } from '#lib/rest/route.js';
+import type { PostContext, PutContext } from '$lib/types.js';
+import { Route } from '$lib/rest/route.js';
 import { StatusCodes } from 'http-status-codes';
 const { get, post, put, destroy, patch } = Route('Accounts', '/accounts');
 

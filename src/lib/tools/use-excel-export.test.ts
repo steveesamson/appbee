@@ -1,8 +1,8 @@
 import { expect, describe, it, beforeAll, vi } from 'vitest';
-import type { Request, Response } from '#lib/types.js';
-import { appState } from '#lib/tools/app-state.js';
+import type { Request, Response } from '$lib/types.js';
+import { appState } from '$lib/tools/app-state.js';
 import { useExcelExport } from './use-excel-export.js';
-import { fixture } from '#testapp/index.js';
+import { fixture } from '@testapp/index.js';
 
 describe('use-excell-export.js', () => {
 	beforeAll(() => {

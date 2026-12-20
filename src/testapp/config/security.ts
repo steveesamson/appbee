@@ -1,4 +1,4 @@
-import { defineSecret } from '#lib/utils/helpers.js';
+import { defineSecret } from '$lib/utils/helpers.js';
 
 type SecType = {
 	secret: string;

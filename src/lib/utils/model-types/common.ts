@@ -14,12 +14,12 @@ import type {
 	FindOptions,
 	CreateOptions,
 	UpdateOptions
-} from '#lib/types.js';
+} from '$lib/types.js';
 import capitalize from 'lodash/capitalize.js';
 import { getBroadcastPayload, broadcast } from './index.js';
-import { v } from '#lib/common/valibot.js';
+import { v } from '$lib/common/valibot.js';
 
-import { log } from '#lib/tools/logger.js';
+import { log } from '$lib/tools/logger.js';
 
 export const commonModel = (modelName: string, preferredCollection?: string): Model => {
 	const instance = capitalize(modelName),

@@ -1,13 +1,13 @@
 import clone from 'lodash/cloneDeep.js';
 import union from 'lodash/union.js';
-import type { DBAware, ModelFactory, AppModel } from '#lib/types.js';
+import type { DBAware, ModelFactory, AppModel } from '$lib/types.js';
 import { commonModel } from './model-types/common.js';
 import { sqlModel } from './model-types/sqldb/sql-model.js';
 import { mongoDBModel } from './model-types/mongodb/mongo-model.js';
 import capitalize from './capitalize.js';
 import stringToModelKeyType from './string-to-model-key-type.js';
 
-import { log } from '#lib/tools/logger.js';
+import { log } from '$lib/tools/logger.js';
 
 export const baseModel = function (
 	modelKey: string,

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { handleGet, handleCreate, handleUpdate, handleDelete } from './restful.js';
 import type { AppModel, DBAware, PreCreate, Request } from '../types.js';
 
-import { fixture, mockResponse } from '#testapp/index.js';
+import { fixture, mockResponse } from '@testapp/index.js';
 
 const publishCreate = vi.fn();
 const publishUpdate = vi.fn();

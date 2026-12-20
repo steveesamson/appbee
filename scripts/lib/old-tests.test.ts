@@ -67,21 +67,4 @@ describe('old tests', () => {
 			)
 		).toBe("import KitForm from './kit-form.svelte';");
 	});
-
-	it('renames import prefixes that changed since the old release', () => {
-		const source = [
-			"import { appState } from '$lib/tools/app-state.js';",
-			"vi.mock('$lib/utils/configurer.js');",
-			'import { fixture } from "@testapp/index.js";',
-			"import $libLike from 'my-$lib/x.js';"
-		].join('\n');
-		expect(rewriteImports('src/lib/a.test.ts', source, new Set())).toBe(
-			[
-				"import { appState } from '#lib/tools/app-state.js';",
-				"vi.mock('#lib/utils/configurer.js');",
-				'import { fixture } from "#testapp/index.js";',
-				"import $libLike from 'my-$lib/x.js';"
-			].join('\n')
-		);
-	});
 });
