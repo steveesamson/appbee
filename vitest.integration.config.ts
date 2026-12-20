@@ -1,10 +1,10 @@
 import { defineConfig } from 'vitest/config';
 import { sveltekit } from '@sveltejs/kit/vite';
 
-// Integration tests run against the databases in integration/docker-compose.yml:
+// Integration tests run against the databases and Redis in integration/docker-compose.yml:
 //   npm run test:integration       (starts the containers, runs the tests)
 //   npm run test:integration:down  (stops and removes them)
-// Limit the stores with APPBEE_IT_STORES, e.g. APPBEE_IT_STORES=sqlite,pg.
+// Limit the stores with APPBEE_IT_STORES, e.g. APPBEE_IT_STORES=sqlite,pg or APPBEE_IT_STORES=redis.
 export default defineConfig({
 	plugins: [sveltekit()],
 	test: {

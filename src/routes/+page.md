@@ -305,6 +305,11 @@ export default defineBus({
 }); // or { url: 'redis://user:password@host:6379' }
 ```
 
+Install `redis` 5.1 or later. The bus, job queues, captchas and the Socket.IO adapter share this one
+client; each queue, worker and event stream opens its own connection from it. If Redis can't be
+reached at start-up (a wrong password, an unknown host), `serve` and `work` retry for about 6
+seconds, then fail with the cause. Once connected, they reconnect after a Redis restart.
+
 ### config/view.ts
 
 ```ts
@@ -695,14 +700,16 @@ appbee's logs to your own logger. `log` is appbee's logger, for your code too.
 ```sh
 pnpm install
 pnpm test                    # unit tests
-pnpm run test:integration    # model tests against SQLite, PostgreSQL, MySQL and MongoDB (needs Docker)
+pnpm run test:integration    # SQLite, PostgreSQL, MySQL, MongoDB and Redis (needs Docker)
 pnpm run test:integration:down
 pnpm run lint                # Prettier, ESLint and the docs page check; lint:fix fixes what it can
 pnpm run build               # builds dist/ with svelte-package
 ```
 
-Limit the integration stores with `APPBEE_IT_STORES`, for example
-`APPBEE_IT_STORES=sqlite,pg pnpm run test:integration`. SQLite runs in memory and needs no Docker.
+The model tests run against every database; the Redis tests cover the bus, queues, captchas, the
+Socket.IO adapter and the Redis store. Limit them with `APPBEE_IT_STORES`, for example
+`APPBEE_IT_STORES=sqlite,pg pnpm run test:integration` or `APPBEE_IT_STORES=redis`. SQLite runs in
+memory and needs no Docker.
 
 ## License
 

@@ -1,4 +1,4 @@
-# Databases for the integration tests (npm run test:integration). Data lives in tmpfs, so
+# Databases and Redis for the integration tests (npm run test:integration). Data lives in tmpfs, so
 # every `up` starts empty. Ports are offset from the defaults to avoid local servers.
 name: appbee-integration
 
