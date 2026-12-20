@@ -125,6 +125,70 @@ describe('data-source.js', () => {
 		});
 	});
 
+	describe('createSource settings', () => {
+		const lastKnexConfig = async () => {
+			const { default: knex } = await import('knex');
+			return vi.mocked(knex).mock.calls.at(-1)?.[0] as Record<string, unknown>;
+		};
+		const lastMongoUrl = async () => {
+			const { MongoClient } = await import('mongodb');
+			return vi.mocked(MongoClient).mock.calls.at(-1)?.[0];
+		};
+
+		it('opens SQLite in memory without a database, with NULL as the default', async () => {
+			await createSource({ type: 'sqlite3' });
+			expect(await lastKnexConfig()).toMatchObject({
+				client: 'sqlite3',
+				connection: { filename: ':memory:' },
+				useNullAsDefault: true
+			});
+		});
+
+		it('leaves useNullAsDefault to knex for other SQL clients', async () => {
+			await createSource({ type: 'pg', host: 'db', database: 'shop' });
+			const config = await lastKnexConfig();
+			expect(config).toMatchObject({ client: 'pg', connection: { host: 'db', database: 'shop' } });
+			expect(config).not.toHaveProperty('useNullAsDefault');
+		});
+
+		it('closes the SQL pool on shutdown', async () => {
+			const { default: knex } = await import('knex');
+			const destroy = vi.fn();
+			vi.mocked(knex).mockImplementationOnce(() => Object.assign(vi.fn(), { destroy }) as never);
+			const { runShutdown } = await import('./shutdown.js');
+			await createSource({ type: 'mysql2', database: 'shop' });
+			await runShutdown();
+			expect(destroy).toHaveBeenCalledOnce();
+		});
+
+		it('builds the MongoDB URL with encoded credentials', async () => {
+			await createSource({
+				type: 'mongodb',
+				host: 'mongo',
+				port: 27017,
+				user: 'app@shop',
+				password: 'p@ss/word',
+				database: 'shop'
+			});
+			expect(await lastMongoUrl()).toBe('mongodb://app%40shop:p%40ss%2Fword@mongo:27017');
+		});
+
+		it('builds the MongoDB URL for a user without a password', async () => {
+			await createSource({ type: 'mongodb', host: 'mongo', port: 27017, user: 'app' });
+			expect(await lastMongoUrl()).toBe('mongodb://app:@mongo:27017');
+		});
+
+		it('builds the MongoDB URL without credentials', async () => {
+			await createSource({ type: 'mongodb', host: 'mongo', port: 27017 });
+			expect(await lastMongoUrl()).toBe('mongodb://mongo:27017');
+		});
+
+		it('prefers a MongoDB connection string', async () => {
+			await createSource({ type: 'mongodb', host: 'ignored', connectionString: 'mongodb+srv://x' });
+			expect(await lastMongoUrl()).toBe('mongodb+srv://x');
+		});
+	});
+
 	describe('createSource & configureSources Error', () => {
 		beforeAll(async () => {
 			const { MongoClient } = await import('mongodb');
