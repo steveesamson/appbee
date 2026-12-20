@@ -1,4 +1,4 @@
-# Databases for the integration tests (npm run test:integration). Data lives in tmpfs, so
+# Databases and Redis for the integration tests (npm run test:integration). Data lives in tmpfs, so
 # every `up` starts empty. Ports are offset from the defaults to avoid local servers.
 name: appbee-integration
 
@@ -29,6 +29,16 @@ services:
       test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-uappbee', '-pappbee']
       interval: 2s
       retries: 60
+
+  # A password, so the tests also check that credentials reach every client.
+  redis:
+    image: redis:8-alpine
+    command: ['redis-server', '--requirepass', 'appbee', '--save', '', '--appendonly', 'no']
+    ports: ['56379:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', '-a', 'appbee', '--no-auth-warning', 'ping']
+      interval: 2s
+      retries: 30
 
   mongo:
     image: mongo:8

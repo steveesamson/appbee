@@ -2,13 +2,12 @@ allowBuilds:
   esbuild: true
   msgpackr-extract: true
   sqlite3: true
+minimumReleaseAgeExclude:
+  - bullmq@6.9.0
 overrides:
   '@types/express': ^4.17.25
   # Security fixes for transitive dependencies (Dependabot). These change only
   # this repository's lockfile, not what apps that install appbee resolve.
-  # bullmq 5 pins semver 7.8.5 (ReDoS in range parsing); it only compares the
-  # Redis server version with fixed ranges.
-  'bullmq>semver': ^7.8.6
   # @sveltejs/kit 2 (docs site) pins cookie 0.6.
   '@sveltejs/kit>cookie': ^0.7.2
   # @tailwindcss/typography (docs site) pins postcss-selector-parser 6.0.10.

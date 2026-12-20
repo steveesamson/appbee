@@ -96,7 +96,7 @@ export const createRestServer = async (
 		}
 		const subscriber = await connectDuplicate(redisClient, `${profile}-subscriber`);
 		const useBus = initEventBus({ redisClient, subscriber, profile });
-		const { useQueue, useWorker } = initQueue(bus!);
+		const { useQueue, useWorker } = initQueue(redisClient);
 		appState({
 			useQueue,
 			useWorker,

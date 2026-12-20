@@ -1,61 +1,32 @@
-import type {
-	Params,
-	BeeQueueType,
-	RedisStoreConfig,
-	JobEvent,
-	JobEventHandler
-} from '$lib/types.js';
-import { Job, Queue, Worker, QueueEvents, type ConnectionOptions } from 'bullmq';
+import type { Params, BeeQueueType, JobEvent, JobEventHandler } from '$lib/types.js';
+import { Job, Queue, Worker, QueueEvents } from 'bullmq';
+import type { RedisClientType } from 'redis';
 import { onShutdown } from './shutdown.js';
 
 import { log } from '$lib/tools/logger.js';
 
-type RedisConnection = {
-	connection: ConnectionOptions;
-};
-
 /**
- * Turns the bus config into BullMQ (ioredis) connection options. ioredis has no `url` or
- * `user` option, so a URL is split into its parts and `user` becomes `username`; otherwise
- * both were dropped and queues connected to localhost without credentials.
+ * Queues run on node-redis, the client appbee uses everywhere else, through bullmq's node-redis
+ * support, so ioredis is not needed. Each queue, worker and event stream gets its own copy of the
+ * app's client: bullmq connects it, takes extra blocking connections from it, and closes it when
+ * the queue closes, which must not close the client the bus and the rest of the app share.
  */
-export const toBullConnection = (config: RedisStoreConfig): ConnectionOptions => {
-	const { url, host, port, user, password } = config;
-	if (url) {
-		const parsed = new URL(url);
-		const db = Number(parsed.pathname.replace(/^\//, ''));
-		return {
-			host: parsed.hostname,
-			port: parsed.port ? Number(parsed.port) : 6379,
-			...(parsed.username ? { username: decodeURIComponent(parsed.username) } : {}),
-			...(parsed.password ? { password: decodeURIComponent(parsed.password) } : {}),
-			...(Number.isInteger(db) && parsed.pathname.length > 1 ? { db } : {}),
-			...(parsed.protocol === 'rediss:' ? { tls: {} } : {})
-		};
-	}
-	return {
-		...(host ? { host } : {}),
-		...(port ? { port } : {}),
-		...(user ? { username: user } : {}),
-		...(password ? { password } : {})
-	};
-};
+const ownConnection = (client: RedisClientType) => ({ connection: client.duplicate() });
 
 class BullQueue implements BeeQueueType {
 	queue: Queue | undefined = undefined;
 	worker: Worker | undefined = undefined;
 	queueEvents: QueueEvents | undefined = undefined;
-	options: RedisConnection | undefined = undefined;
-	// options: QueueOptions | undefined = undefined;
+	client: RedisClientType;
 	queueName: string;
 	kind: 'worker' | 'queue';
 	isWorker: boolean = false;
 
-	constructor(queueName: string, connection: RedisStoreConfig, isWorker: boolean = false) {
+	constructor(queueName: string, client: RedisClientType, isWorker: boolean = false) {
 		// let options: BeeQConfig = { redis, getEvents: false, removeOnSuccess: true, isWorker: false, autoConnect: true };
 		this.kind = isWorker ? 'worker' : 'queue';
 		this.isWorker = isWorker;
-		this.options = { connection: toBullConnection(connection) };
+		this.client = client;
 		this.queueName = queueName;
 		// if (isWorker) {
 		// 	// options = { ...options, isWorker: true };
@@ -65,10 +36,10 @@ class BullQueue implements BeeQueueType {
 		// this.queue = new BeeQueue(queueName, options);
 
 		if (!isWorker) {
-			this.queue = new Queue(queueName, this.options);
+			this.queue = new Queue(queueName, ownConnection(client));
 			log.debug(`Created ${this.kind} for ${queueName}.`);
 		}
-		this.queueEvents = new QueueEvents(this.queueName, this.options);
+		this.queueEvents = new QueueEvents(this.queueName, ownConnection(client));
 		onShutdown(`${this.kind} ${queueName}`, () => this.close());
 	}
 
@@ -98,7 +69,7 @@ class BullQueue implements BeeQueueType {
 		if (!this.isWorker) {
 			throw new Error('You cannot process jobs on a non-worker, create a worker via "useWorker"');
 		}
-		this.worker = new Worker(this.queueName, processor, this.options);
+		this.worker = new Worker(this.queueName, processor, ownConnection(this.client));
 		this.worker.on('error', (err: Error) => {
 			log.error({ queue: this.queueName, error: err.message });
 		});
@@ -113,29 +84,29 @@ class BullQueue implements BeeQueueType {
 const map: Params = {};
 
 const _useWorker =
-	(redis: RedisStoreConfig) =>
+	(client: RedisClientType) =>
 	(queueName: string): BeeQueueType => {
 		const mapName = `${queueName}-worker`;
 		if (map[mapName]) return map[mapName];
-		const worker = new BullQueue(queueName, redis, true);
+		const worker = new BullQueue(queueName, client, true);
 		map[mapName] = worker;
 		return worker;
 	};
 
 const _useQueue =
-	(redis: RedisStoreConfig) =>
+	(client: RedisClientType) =>
 	(queueName: string): BeeQueueType => {
 		const mapName = `${queueName}-queue`;
 		if (map[mapName]) return map[mapName];
-		const queue = new BullQueue(queueName, redis);
+		const queue = new BullQueue(queueName, client);
 		map[mapName] = queue;
 		return queue;
 	};
 
-const initQueue = (redis: RedisStoreConfig) => {
+const initQueue = (client: RedisClientType) => {
 	return {
-		useQueue: _useQueue(redis),
-		useWorker: _useWorker(redis)
+		useQueue: _useQueue(client),
+		useWorker: _useWorker(client)
 	};
 };
 

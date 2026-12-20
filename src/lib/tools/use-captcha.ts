@@ -28,7 +28,10 @@ const spendOnce = async (id: string, expiresAt: number): Promise<boolean> => {
 	const ttl = Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000));
 	const { useRedis } = appState();
 	if (useRedis) {
-		const reply = await useRedis().set(`appbee:captcha:${id}`, '1', { NX: true, EX: ttl });
+		const reply = await useRedis().set(`appbee:captcha:${id}`, '1', {
+			condition: 'NX',
+			expiration: { type: 'EX', value: ttl }
+		});
 		return reply === 'OK';
 	}
 	const now = Date.now();

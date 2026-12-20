@@ -52,6 +52,11 @@ const rows = [
 ];
 const names = (data: unknown) => (data as Params[]).map((row) => row.name);
 
+// APPBEE_IT_STORES=redis selects no model store; vitest fails a file without any suite.
+describe.skipIf(storeNames.length > 0)('models', () => {
+	it.skip('no model store selected in APPBEE_IT_STORES', () => {});
+});
+
 describe.each(storeNames)('%s model', (storeName) => {
 	let store: TestStore;
 	let model: AppModel;

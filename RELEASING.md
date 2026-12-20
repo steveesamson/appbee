@@ -71,7 +71,7 @@ If the check reports a change you have decided is not breaking in practice, reco
 
 ## Checks on every push
 
-The CI workflow ([`ci.yml`](.github/workflows/ci.yml)) runs on pull requests and pushes to `main`: lint, the type check, the unit tests and the package build in one job, and the integration tests against SQLite, PostgreSQL, MySQL and MongoDB in another.
+The CI workflow ([`ci.yml`](.github/workflows/ci.yml)) runs on pull requests and pushes to `main`: lint, the type check, the unit tests and the package build in one job, and the integration tests against SQLite, PostgreSQL, MySQL, MongoDB and Redis in another.
 
 ## The docs page
 
