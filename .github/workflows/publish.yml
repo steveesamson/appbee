@@ -1,14 +1,18 @@
 name: Publish to npm
 
-# Step 2 of a release. Runs when a version change lands on main, normally by
-# merging the "Release vX.Y.Z" pull request that prepare-release.yml opens.
-# Can also be started by hand from the Actions tab, e.g. to retry.
+# Step 2 of a release. Publishes only when a "Release vX.Y.Z" pull request
+# opened by prepare-release.yml (branch release/vX.Y.Z) is merged into main.
+# Other changes to main, including a version bumped by hand, never publish.
 #
-# If package.json has a version npm does not have yet, it checks the bump is
-# allowed (the same check as prepare-release.yml, so a version bumped by hand
-# is held to the same rule), runs the checks, publishes, then tags vX.Y.Z and
-# creates the GitHub Release. Re-running after a partial failure skips the
-# steps that already happened.
+# It runs on pushes to main that change package.json (npm trusted publishing
+# expects a run on main) and first looks up the pull request the pushed commit
+# came from. It can also be started by hand from the Actions tab to retry a
+# failed release: it then looks up the latest commit on main that changed
+# package.json, so fixes merged after the release pull request are included.
+#
+# It checks the bump is allowed (the same check as prepare-release.yml), runs the
+# checks, publishes, then tags vX.Y.Z and creates the GitHub Release. Re-running
+# after a partial failure skips the steps that already happened.
 #
 # Publishes with npm trusted publishing (OIDC), set up on npmjs.com under the
 # package's Settings → Trusted publishing (repo steveesamson/appbee, workflow
@@ -19,20 +23,53 @@ on:
     paths: [package.json]
   workflow_dispatch:
 
-permissions:
-  contents: write # tag and GitHub Release
-  id-token: write # npm trusted publishing (OIDC) + provenance
-
 concurrency:
   group: npm-publish
   cancel-in-progress: false
 
 jobs:
-  publish:
+  release-pr:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      branch: ${{ steps.find.outputs.branch }}
+    steps:
+      - name: Find the release pull request this commit came from
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA="$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            # The commit that last set package.json, normally the release merge.
+            SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$GITHUB_SHA&path=package.json&per_page=1" --jq '.[0].sha')"
+          fi
+          BRANCH="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
+            --jq "[.[] | select(.merged_at != null and .base.ref == \"main\" and .head.repo.full_name == \"$GITHUB_REPOSITORY\" and (.head.ref | startswith(\"release/v\")))][0].head.ref // empty")"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          if [ -n "$BRANCH" ]; then
+            echo "::notice::$SHA is the merge of $BRANCH; publishing."
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "::error::The last change to package.json on main ($SHA) is not the merge of a release/vX.Y.Z pull request. Releases are published only by merging the pull request that Prepare release opens."
+            exit 1
+          else
+            echo "::notice::Not a release pull request merge; nothing to publish."
+          fi
+
+  publish:
+    needs: release-pr
+    if: needs.release-pr.outputs.branch != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # tag and GitHub Release
+      id-token: write # npm trusted publishing (OIDC) + provenance
     env:
       # appbee's tests load the test app's .ts files only with TEST=true.
       TEST: 'true'
+      RELEASE_BRANCH: ${{ needs.release-pr.outputs.branch }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,6 +96,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="$(node -p "require('./package.json').version")"
+          if [ "release/v$VERSION" != "$RELEASE_BRANCH" ]; then
+            echo "::error::package.json is at $VERSION but the release pull request was $RELEASE_BRANCH."
+            exit 1
+          fi
           PUBLISHED="$(npm view appbee version)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "published=$PUBLISHED" >> "$GITHUB_OUTPUT"

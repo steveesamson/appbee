@@ -9,7 +9,7 @@ Releases are made by two GitHub Actions workflows. You never edit the version by
    4. formats `README.md`, regenerates the docs page from it and rebuilds the docs site in `docs/` (with `BASE_PATH=/appbee`), so the site shows the new version;
    5. runs `check`, `lint` and `test`;
    6. opens a **Release vX.Y.Z** pull request. Its description has the compatibility report.
-2. **Publish** ([`publish.yml`](.github/workflows/publish.yml)). Merging the release pull request starts it. It checks the bump again, runs the checks, publishes to npm with provenance, then tags `vX.Y.Z` and creates the GitHub Release with generated notes. GitHub Pages serves `docs/` from `main`, so the docs site updates at the same time.
+2. **Publish** ([`publish.yml`](.github/workflows/publish.yml)). Merging the release pull request starts it. Only that merge publishes: the workflow looks up the pull request each change to `package.json` on `main` came from, and does nothing unless it is a `release/vX.Y.Z` pull request from this repository with `package.json` at that version. A version bumped by hand, or a dependency update, never publishes. It checks the bump again, runs the checks, publishes to npm with provenance, then tags `vX.Y.Z` and creates the GitHub Release with generated notes. GitHub Pages serves `docs/` from `main`, so the docs site updates at the same time.
 
 ## Which bump is allowed
 
@@ -86,5 +86,5 @@ The CI workflow ([`ci.yml`](.github/workflows/ci.yml)) runs on pull requests and
 ## If something fails
 
 - **Prepare release failed:** nothing was published. Fix the cause and run it again. If it got as far as pushing a `release/vX.Y.Z` branch, delete that branch (or its pull request) first.
-- **Publish failed before publishing:** fix the cause on `main`, then run _Publish to npm_ by hand from the Actions tab.
-- **Published, but the GitHub Release is missing:** run _Publish to npm_ by hand. It skips publishing a version npm already has and creates the missing tag and Release at the current `main` commit.
+- **Publish failed before publishing:** if it was a passing problem (the npm registry, a flaky test), re-run the failed run. Otherwise fix the cause on `main` without changing `package.json`, then run _Publish to npm_ by hand from the Actions tab. A manual run publishes only if the last change to `package.json` on `main` is the release pull request's merge, and it publishes `main` as it is then, fixes included.
+- **Published, but the GitHub Release is missing:** run _Publish to npm_ by hand. It skips publishing a version npm already has and creates the missing tag and Release at the current `main` commit (with the same check on the last change to `package.json`).
