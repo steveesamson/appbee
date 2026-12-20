@@ -1,0 +1,14 @@
+{
+	"2.0.1": {
+		"tests": [
+			{
+				"name": "redis.js error handling listens for client errors so they cannot crash the process",
+				"reason": "The test pins createClient's exact options. They now also carry a reconnectStrategy, so a Redis that can't be reached at startup fails instead of hanging; the error listener it checks is still added."
+			},
+			{
+				"name": "use-captcha.js should record spent captchas in Redis when there is a bus",
+				"reason": "The test pins node-redis 4's SET options ({ NX, EX }). appbee now needs node-redis 5.1+ and uses its { condition, expiration } form; the captcha is still recorded once with a 5-minute expiry (checked against a real Redis in integration/redis.test.ts). appbee stays on v2: nobody uses it yet."
+			}
+		]
+	}
+}

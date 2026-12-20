@@ -89,8 +89,8 @@ const createSource = async (config: StoreConfig): Promise<Source> => {
 
 	if (type === 'redis') {
 		try {
+			// node-redis clients have their own close(), like the other sources.
 			const db: DB = await useRedis({ host, port, user, password, connectionString, database });
-			db.close = db.quit.bind(db);
 			return { db, storeType: type };
 		} catch (e) {
 			log.error(`Connecting to Redis:${database}`);

@@ -191,7 +191,10 @@ describe('use-captcha.js', () => {
 			expect(set).toHaveBeenCalledWith(
 				expect.stringMatching(/^appbee:captcha:/),
 				'1',
-				expect.objectContaining({ NX: true })
+				expect.objectContaining({
+					condition: 'NX',
+					expiration: { type: 'EX', value: expect.any(Number) }
+				})
 			);
 		} finally {
 			appState({ useRedis: undefined } as never);

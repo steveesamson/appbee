@@ -37,15 +37,15 @@ npm install appbee
 
 Install the drivers for the stores you use:
 
-| Store      | Package    |
-| ---------- | ---------- |
-| MongoDB    | `mongodb`  |
-| PostgreSQL | `pg`       |
-| MySQL      | `mysql2`   |
-| SQLite     | `sqlite3`  |
-| SQL Server | `tedious`  |
-| Oracle     | `oracledb` |
-| Redis bus  | `redis`    |
+| Store      | Package                |
+| ---------- | ---------------------- |
+| MongoDB    | `mongodb`              |
+| PostgreSQL | `pg`                   |
+| MySQL      | `mysql2`               |
+| SQLite     | `sqlite3`              |
+| SQL Server | `tedious`              |
+| Oracle     | `oracledb`             |
+| Redis bus  | `redis` (5.1 or later) |
 
 ## Upgrading from 1.x
 
@@ -107,8 +107,9 @@ group below against your app.
 **Dependencies**
 
 - Node.js 20.19 or later.
-- `mongodb` (7.8 or later) and `redis` are optional peer dependencies: install them when you use
-  MongoDB or `config/bus.ts`.
+- `mongodb` (7.8 or later) and `redis` (5.1 or later, since 2.1.0) are optional peer dependencies:
+  install them when you use MongoDB or `config/bus.ts`. Queues use bullmq 6, which talks to Redis
+  through `ioredis`; appbee installs that itself.
 
 **New in 2.0.0**: the `define*` helpers for config files, `definePreCreate`, `close(app)` and
 `closeWorker()` for a clean shutdown, SQL `upsert`, and `log`, `setLogger` and `APPBEE_LOG_LEVEL`

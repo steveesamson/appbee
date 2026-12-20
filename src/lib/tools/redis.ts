@@ -13,7 +13,7 @@ export type RedisConfig = Pick<
 	Pick<RedisStoreConfig, 'url'>;
 
 /**
- * Turns an appbee Redis config into node-redis v4 client options. node-redis takes the host
+ * Turns an appbee Redis config into node-redis (5 or 6) client options. node-redis takes the host
  * and port under `socket` and the database as a number; options under other names are ignored
  * silently, which used to send every client to localhost:6379.
  */
@@ -57,11 +57,31 @@ const watchErrors = (client: RedisClientType, profile: string) => {
 	return client;
 };
 
-/** Quits a client that is still open; one closed elsewhere is left alone. */
+/** Closes a client that is still open (after its pending commands); one closed elsewhere is left alone. */
 const closeClient = async (client: RedisClientType) => {
 	if (client.isOpen) {
-		await client.quit();
+		await client.close();
 	}
+};
+
+/** Reconnect attempts before a client has connected once: about 6 seconds in all. */
+const STARTUP_RETRIES = 5;
+
+/**
+ * node-redis reconnects forever by default, even when the first connection fails (a wrong
+ * password, an unknown host), so starting the app used to hang. Until a client has connected
+ * once it now retries a few times, for a server that is still starting, then fails with the
+ * cause. After that it keeps reconnecting, so a Redis restart doesn't take the app down.
+ * Duplicates share the strategy, and connect after the client they copy.
+ */
+const reconnectStrategy = (state: { connected: boolean }) => (retries: number, cause: Error) => {
+	if (state.connected) {
+		return Math.min(2 ** retries * 50, 3000);
+	}
+	if (retries < STARTUP_RETRIES) {
+		return 200 * 2 ** retries;
+	}
+	return new Error(`Could not connect to Redis: ${cause?.message ?? cause}`);
 };
 
 export const useRedis = async (
@@ -70,7 +90,13 @@ export const useRedis = async (
 ): Promise<RedisClientType> => {
 	try {
 		const { createClient } = await import('redis');
-		const client = watchErrors(createClient(toRedisOptions(config)) as RedisClientType, profile);
+		const options = toRedisOptions(config);
+		const state = { connected: false };
+		options.socket = { ...options.socket, reconnectStrategy: reconnectStrategy(state) };
+		const client = watchErrors(createClient(options) as RedisClientType, profile);
+		client.on('ready', () => {
+			state.connected = true;
+		});
 		await client.connect();
 		onShutdown(`redis ${profile}`, () => closeClient(client));
 		log.info(`Redis connected >> ${profile} profile`);

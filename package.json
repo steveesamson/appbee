@@ -80,7 +80,7 @@
 		"prettier": "^3.10.3",
 		"prettier-plugin-svelte": "^3.5.2",
 		"publint": "^0.3.25",
-		"redis": "^4.7.1",
+		"redis": "^6.4.0",
 		"shiki": "^0.14.7",
 		"socket.io-client": "^4.8.4",
 		"sqlite3": "^6.0.1",
@@ -108,7 +108,7 @@
 	"dependencies": {
 		"@socket.io/redis-adapter": "^8.3.0",
 		"@socket.io/redis-emitter": "^5.1.0",
-		"bullmq": "^5.81.6",
+		"bullmq": "^6.9.0",
 		"busboy": "^1.6.0",
 		"compression": "^1.8.2",
 		"cors": "^2.8.6",
@@ -117,6 +117,7 @@
 		"fs-extra": "^11.4.1",
 		"helmet": "^8.3.1",
 		"http-status-codes": "^2.3.0",
+		"ioredis": "^5.11.1",
 		"jsonwebtoken": "^9.0.3",
 		"knex": "^3.3.0",
 		"lodash": "^4.18.1",
@@ -129,7 +130,7 @@
 	},
 	"peerDependencies": {
 		"mongodb": "^7.8.0",
-		"redis": "^4.7.1"
+		"redis": "^5.1.0 || ^6.0.0"
 	},
 	"peerDependenciesMeta": {
 		"mongodb": {

@@ -130,7 +130,7 @@ export const mockModules = () => {
         return { createClient };
     })*/
 	vi.mock('redis', () => {
-		// Behaves like node-redis v4 where it matters: a client (including a duplicate()) must
+		// Behaves like node-redis 5/6 where it matters: a client (including a duplicate()) must
 		// connect() before any command, and clients made from one another share pub/sub.
 		const createClient = vi.fn().mockImplementation(() => {
 			const handlers = {} as Record<string, ((m: string, c: string) => void)[]>;
@@ -147,10 +147,10 @@ export const mockModules = () => {
 						isOpen = true;
 						return client;
 					},
-					async quit() {
+					async close() {
 						isOpen = false;
 					},
-					async disconnect() {
+					destroy() {
 						isOpen = false;
 					},
 					duplicate() {
