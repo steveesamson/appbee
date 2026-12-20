@@ -145,9 +145,10 @@ export const createRestServer = async (
 	];
 	app.use(middleware);
 
+	// An undefined transports would replace Socket.IO's default list and crash its constructor.
 	const ioServerOptions = {
 		cors: corsOptions,
-		transports
+		...(transports?.length ? { transports } : {})
 	};
 	const httpServer = createHTTPServer(app);
 	const io = new Server(httpServer, ioServerOptions);
