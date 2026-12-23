@@ -6,24 +6,25 @@ Releases are made by two GitHub Actions workflows. You never edit the version by
    1. checks that `package.json` is at the version npm has;
    2. checks the bump is allowed (see below), and stops if it is too small;
    3. bumps `package.json`;
-   4. formats `README.md`, regenerates the docs page from it and rebuilds the docs site in `docs/` (with `BASE_PATH=/appbee`), so the site shows the new version;
-   5. runs `check`, `lint` and `test`;
-   6. opens a **Release vX.Y.Z** pull request. Its description has the compatibility report.
+   4. adds `src/doc-versions/vX.Y.Z/` for the new version (see [Docs versions](#docs-versions));
+   5. formats `README.md`, regenerates the new version's docs page from it and rebuilds the docs site in `docs/` (with `BASE_PATH=/appbee`), so the site shows the new version;
+   6. runs `check`, `lint` and `test`;
+   7. opens a **Release vX.Y.Z** pull request. Its description has the compatibility report.
 2. **Publish** ([`publish.yml`](.github/workflows/publish.yml)). Merging the release pull request starts it. Only that merge publishes: the workflow looks up the pull request each change to `package.json` on `main` came from, and does nothing unless it is a `release/vX.Y.Z` pull request from this repository with `package.json` at that version. A version bumped by hand, or a dependency update, never publishes. It checks the bump again, runs the checks, publishes to npm with provenance, then tags `vX.Y.Z` and creates the GitHub Release with generated notes. GitHub Pages serves `docs/` from `main`, so the docs site updates at the same time.
 
 ## Which bump is allowed
 
 `scripts/release-check.mjs` works out the smallest bump the changes since the last release allow. You can always choose a bigger one, never a smaller one. It looks at:
 
-| Check                                                                                 | Smallest bump                   |
-| ------------------------------------------------------------------------------------- | ------------------------------- |
-| Only documentation (`*.md`, `docs/`, `src/routes/`, `static/`) and formatting changed | patch (nothing else is checked) |
-| An export of the last release was removed                                             | major                           |
-| An export's type changed so that existing code may not compile (see below)            | major                           |
-| A commit since the last release is marked breaking                                    | major                           |
-| A test from the last release fails against the new code                               | major                           |
-| New exports were added                                                                | minor                           |
-| None of the above                                                                     | patch                           |
+| Check                                                                                                      | Smallest bump                   |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Only documentation (`*.md`, `docs/`, `src/routes/`, `src/doc-versions/`, `static/`) and formatting changed | patch (nothing else is checked) |
+| An export of the last release was removed                                                                  | major                           |
+| An export's type changed so that existing code may not compile (see below)                                 | major                           |
+| A commit since the last release is marked breaking                                                         | major                           |
+| A test from the last release fails against the new code                                                    | major                           |
+| New exports were added                                                                                     | minor                           |
+| None of the above                                                                                          | patch                           |
 
 You can run it locally, which downloads the last release from npm to compare:
 
@@ -73,9 +74,20 @@ If the check reports a change you have decided is not breaking in practice, reco
 
 The CI workflow ([`ci.yml`](.github/workflows/ci.yml)) runs on pull requests and pushes to `main`: lint, the type check, the unit tests and the package build in one job, and the integration tests against SQLite, PostgreSQL, MySQL, MongoDB and Redis in another.
 
-## The docs page
+## Docs versions
 
-`src/routes/+page.md` is generated from `README.md` (`pnpm docs:sync`, also run by `pnpm build`). Edit `README.md` only. `pnpm lint` fails if the page is out of date.
+The docs site keeps the docs of every release. Each lives in its own folder, `src/doc-versions/vX.Y.Z/docs.md`. The site shows the newest at `/` and each one at `/vX.Y.Z`, and the version select in the header switches between them. A released version's folder is never edited.
+
+The newest folder's page is generated from `README.md` (`pnpm docs:sync`, also run by `pnpm build`). Edit `README.md` only. `pnpm lint` fails if the page is out of date.
+
+`docs:sync` writes only a folder newer than the last release (`package.json`'s version between releases): a draft for the coming release. After a release, the first change to `README.md` needs a new draft, started from the newest folder:
+
+```bash
+node scripts/docs-version.mjs 2.1.1
+pnpm docs:sync
+```
+
+Until then `docs:sync` and `pnpm lint` stop with a message saying so. Pick any number above the last release: _Prepare release_ renames the draft to the version it releases (`node scripts/docs-version.mjs "$VERSION" --released "$BASE_VERSION"`). With no draft it copies the newest folder, so every release has docs of its own even when they did not change. The script refuses a version older than the newest folder and more than one draft.
 
 ## One-time setup
 

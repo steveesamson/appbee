@@ -1,26 +1,42 @@
-// Writes the docs page from README.md, formatted with the repo's Prettier config.
-//   node scripts/docs-sync.mjs          write src/routes/+page.md
-//   node scripts/docs-sync.mjs --check  exit 1 if it is out of date
+// Writes the newest docs version's page from README.md, formatted with the repo's Prettier config.
+//   node scripts/docs-sync.mjs                     write src/doc-versions/v<newest>/docs.md
+//   node scripts/docs-sync.mjs --check             exit 1 if it is out of date
+//   node scripts/docs-sync.mjs --released <x.y.z>  the last release, when package.json is already
+//                                                  bumped (prepare-release.yml)
+//
+// A released version's page is never rewritten: README.md changes after a release go into a
+// draft folder for the coming release, started with scripts/docs-version.mjs.
 import { readFile, writeFile } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
 import * as prettier from 'prettier';
-import { DOCS_PAGE_PATH, README_PATH, toDocsPage } from './lib/docs-page.mjs';
+import pkg from '../package.json' with { type: 'json' };
+import { README_PATH, toDocsPage } from './lib/docs-page.mjs';
+import { docsPagePath, docsSyncTarget, listDocVersions } from './lib/doc-versions.mjs';
 
-const check = process.argv.includes('--check');
+const { values } = parseArgs({
+	options: { check: { type: 'boolean' }, released: { type: 'string' } }
+});
+const released = values.released?.replace(/^v/, '') ?? pkg.version;
+const { version, draft } = docsSyncTarget(listDocVersions(), released);
+const path = docsPagePath(version);
 
 const readme = await readFile(README_PATH, 'utf8');
-const options = (await prettier.resolveConfig(DOCS_PAGE_PATH)) ?? {};
-const page = await prettier.format(toDocsPage(readme), { ...options, filepath: DOCS_PAGE_PATH });
-const current = await readFile(DOCS_PAGE_PATH, 'utf8').catch(() => '');
+const options = (await prettier.resolveConfig(path)) ?? {};
+const page = await prettier.format(toDocsPage(readme), { ...options, filepath: path });
+const current = await readFile(path, 'utf8').catch(() => '');
 
-if (check) {
-	if (current !== page) {
-		console.error(`${DOCS_PAGE_PATH} is out of date with ${README_PATH}. Run: pnpm docs:sync`);
-		process.exit(1);
-	}
-	console.log(`${DOCS_PAGE_PATH} matches ${README_PATH}.`);
-} else if (current !== page) {
-	await writeFile(DOCS_PAGE_PATH, page);
-	console.log(`Wrote ${DOCS_PAGE_PATH} from ${README_PATH}.`);
+if (current === page) {
+	console.log(`${path} matches ${README_PATH}.`);
+} else if (!draft) {
+	console.error(
+		`${README_PATH} has changed since v${version} was released, and released docs are kept as they are.` +
+			` Start the docs for the coming release: node scripts/docs-version.mjs <x.y.z>, then pnpm docs:sync`
+	);
+	process.exit(1);
+} else if (values.check) {
+	console.error(`${path} is out of date with ${README_PATH}. Run: pnpm docs:sync`);
+	process.exit(1);
 } else {
-	console.log(`${DOCS_PAGE_PATH} is already up to date.`);
+	await writeFile(path, page);
+	console.log(`Wrote ${path} from ${README_PATH}.`);
 }

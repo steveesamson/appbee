@@ -720,6 +720,9 @@ pnpm run lint                # Prettier, ESLint and the docs page check; lint:fi
 pnpm run build               # builds dist/ with svelte-package
 ```
 
+The docs site keeps a folder per release in `src/doc-versions/`; the newest is generated from this
+README. See [RELEASING.md](https://github.com/steveesamson/appbee/blob/main/RELEASING.md#docs-versions) for starting the docs of a new version.
+
 The model tests run against every database; the Redis tests cover the bus, queues, captchas, the
 Socket.IO adapter and the Redis store. Limit them with `APPBEE_IT_STORES`, for example
 `APPBEE_IT_STORES=sqlite,pg pnpm run test:integration` or `APPBEE_IT_STORES=redis`. SQLite runs in

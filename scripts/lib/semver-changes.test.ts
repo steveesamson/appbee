@@ -30,6 +30,7 @@ describe('classifyChanges', () => {
 		expect(isDocFile('README.md')).toBe(true);
 		expect(isDocFile('docs/index.html')).toBe(true);
 		expect(isDocFile('src/routes/+page.md')).toBe(true);
+		expect(isDocFile('src/doc-versions/index.ts')).toBe(true);
 		expect(isDocFile('src/lib/store.svelte.ts')).toBe(false);
 	});
 
