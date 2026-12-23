@@ -46,11 +46,12 @@ type BaseContext = {
 	pin?: string;
 	__client_time?: string;
 	params: Params;
-	//  includes?: string | string[] | 1;
 	includes?: string;
 };
 
-export type GetContext<T = any> = BaseContext & {
+export type GetContext<T = any> = Omit<BaseContext, 'includes'> & {
+	/** Fields to return, comma-separated, or 1 for every field. */
+	includes?: string | 1;
 	query: Partial<T>;
 	offset?: number;
 	limit?: number;
