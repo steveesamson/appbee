@@ -111,7 +111,7 @@ describe('read-guard.js', () => {
 
 		it('accepts includes as a string or 1, nothing else', () => {
 			expect(read({ includes: 'name,age' }).options!.includes).toBe('name,age');
-			expect(read({ includes: 1 as unknown as string }).options!.includes).toBe(1);
+			expect(read({ includes: 1 }).options!.includes).toBe(1);
 			expect(read({ includes: ['name'] as unknown as string }).error).toBe(
 				'includes must be a string.'
 			);
