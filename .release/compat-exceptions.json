@@ -35,6 +35,76 @@
 				"export": "GetContext",
 				"check": "output",
 				"reason": "includes can now be 1 (every field) as well as a string, which the read guard, the read schema and find() already accepted at runtime. Code that treats req.context.includes as a string on GET (e.g. .split) needs a typeof check. appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "Route",
+				"check": "value",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "definePreCreate",
+				"check": "value",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "Request",
+				"check": "output",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "Components",
+				"check": "input",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "Context",
+				"check": "output",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "IORequest",
+				"check": "input",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "IORoutes",
+				"check": "input",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "Modules",
+				"check": "input",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "PreCreate",
+				"check": "input",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "RouteConfig",
+				"check": "input",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "RouteMap",
+				"check": "input",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "RouteMethods",
+				"check": "output",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "Use",
+				"check": "input",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
+			},
+			{
+				"export": "RequestHandler",
+				"check": "input",
+				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
 			}
 		]
 	}
