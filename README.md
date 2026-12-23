@@ -36,6 +36,20 @@ Install the drivers for the stores you use:
 | Oracle     | `oracledb`             |
 | Redis bus  | `redis` (5.1 or later) |
 
+## Upgrading from 2.0
+
+2.1.0 moves Redis to node-redis 5 and BullMQ 6. Apps without `config/bus.ts` only need the last
+point.
+
+- Install `redis` 5.1 or later; node-redis 4 no longer works. `config/bus.ts` takes the same fields
+  as before.
+- Job queues and workers run on the app's `redis` client (each opens its own connection from it),
+  so `ioredis` is no longer installed with appbee.
+- If Redis can't be reached at start-up (a wrong password, an unknown host), `serve` and `work`
+  retry for about 6 seconds and then fail with the cause, instead of waiting forever.
+- On GET, `req.context.includes` can be `1` (every field) as well as a string. Code that treats it
+  as a string, such as `includes.split(',')`, needs a `typeof` check first.
+
 ## Upgrading from 1.x
 
 2.0.0 changes what clients receive and tightens defaults that used to leave apps open. Check each
