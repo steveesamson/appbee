@@ -1,13 +1,28 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import union from 'lodash/union.js';
 import type { AppModel, Params } from '$lib/types.js';
 import { commonModel } from '$lib/utils/model-types/common.js';
 import { sqlModel } from '$lib/utils/model-types/sqldb/sql-model.js';
 import { mongoDBModel } from '$lib/utils/model-types/mongodb/mongo-model.js';
 import { handleDelete, handleGet, handleUpdate } from '$lib/rest/restful.js';
-import { v } from '$lib/common/valibot.js';
+import { v, x } from '$lib/common/valibot.js';
 import type { Request, Response } from '$lib/types.js';
 import { openStore, storeNames, type TestStore } from './stores.js';
+
+/**
+ * The schemas `Route` finds for the route tests below. Route params arrive as strings: on MongoDB
+ * the schema turns `/:id` into an ObjectId, and on SQL the string key keeps matching.
+ */
+const routeSchemas = {
+	sql: v.object({ id: v.optional(v.number()), name: v.string(), email: v.string() }),
+	mongo: v.object({ id: v.optional(x.objectId()), name: v.string(), email: v.string() })
+};
+const routeStore: { kind?: TestStore['kind'] } = {};
+vi.mock('$lib/utils/model-importer.js', () => ({
+	getSchema: () => routeSchemas[routeStore.kind!]
+}));
+const { components } = await import('$lib/utils/configurer.js');
+const { Route, routes } = await import('$lib/rest/route.js');
 
 /**
  * The same cases against every store: the SQL and MongoDB models promise the same interface
@@ -351,6 +366,63 @@ describe.each(storeNames)('%s model', (storeName) => {
 			const deleted = await call(handleDelete(getModel), { params: { id: first.id } });
 			expect(deleted).toMatchObject({ status: 200, body: { data: { name: 'Alpha Widget' } } });
 			expect((await call(handleDelete(getModel), { params: { id: first.id } })).status).toBe(404);
+			expect((await model.find({ query: {} })).recordCount).toBe(2);
+		});
+	});
+
+	describe('default write routes by key', () => {
+		type Step = (req: Request, res: Response, next: () => void) => unknown;
+		const mount = `/widgets-${storeName}` as const;
+		let routeModel: AppModel;
+
+		beforeAll(() => {
+			routeStore.kind = store.kind;
+			routeModel = buildModel(store, { schema: routeSchemas[store.kind] });
+			components.models = { Widget: () => routeModel } as unknown as Models;
+			Route('Widget', mount).put('/:id').patch('/:id').destroy('/:id');
+		});
+
+		/** Runs the functions `Route` registered for `key` in order, as Express would. */
+		const run = async (key: string, context: Params) => {
+			const out: { status?: number; body?: Params } = {};
+			const res = {
+				status(code: number) {
+					out.status = code;
+					return res;
+				},
+				json(body: Params) {
+					out.body = body;
+					return res;
+				}
+			} as unknown as Response;
+			const req = { context, aware: () => ({ context }) } as unknown as Request;
+			const route = Object.values(routes).find((next) => next.mountPoint === mount)!;
+			const fns = route[`${key.split(' ')[0]} ${mount}/:id`] as unknown as Step[];
+			// Some functions call next() without waiting for it: run each in turn instead.
+			for (const fn of fns) {
+				let called = false;
+				await fn(req, res, () => {
+					called = true;
+				});
+				if (!called) break;
+			}
+			return out;
+		};
+		/** The first record's key as a path carries it: always a string. */
+		const firstKey = async () => `${(await seed())[0].id}`;
+
+		it.each(['put', 'patch'])('%s /:id updates the record', async (method) => {
+			const id = await firstKey();
+			const out = await run(method, { params: { id }, query: {}, data: { name: 'Renamed' } });
+			expect(out).toMatchObject({ status: 200, body: { data: { name: 'Renamed' } } });
+			expect(`${out.body!.data.id}`).toBe(id);
+		});
+		it('delete /:id removes the record, then answers 404', async () => {
+			const id = await firstKey();
+			const deleted = await run('delete', { params: { id }, query: {} });
+			expect(deleted).toMatchObject({ status: 200, body: { data: { name: 'Alpha Widget' } } });
+			expect(`${deleted.body!.data.id}`).toBe(id);
+			expect((await run('delete', { params: { id }, query: {} })).status).toBe(404);
 			expect((await model.find({ query: {} })).recordCount).toBe(2);
 		});
 	});

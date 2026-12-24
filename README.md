@@ -409,8 +409,8 @@ returns a list.
   receives the knex query builder. See [Pipelines](#pipelines).
 
 On MongoDB, declare the key, and any field that holds an ObjectId, with `x.objectId()`. Request
-values are strings, and the schema turns them into ObjectIds; with `v.string()`, `GET /notes/:id`
-matches nothing. Your own model calls (in handlers that skip validation, jobs, plugins) get values
+values are strings, and the schema turns them into ObjectIds, in route parameters too: with
+`v.string()`, `GET`, `PUT`, `PATCH` and `DELETE /notes/:id` match nothing. Your own model calls (in handlers that skip validation, jobs, plugins) get values
 as you pass them, so convert ids there with `new ObjectId(id)` from `mongodb`:
 
 ```ts

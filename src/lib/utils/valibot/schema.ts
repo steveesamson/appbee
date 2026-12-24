@@ -1,4 +1,10 @@
-import { type GetContext, type NextFunction, type Request, type Response } from '$lib/types.js';
+import {
+	type GetContext,
+	type NextFunction,
+	type Params,
+	type Request,
+	type Response
+} from '$lib/types.js';
 import { v } from '$lib/common/valibot.js';
 import { hasConditions } from '$lib/utils/model-types/common.js';
 
@@ -77,6 +83,30 @@ export type ModelSchemas<T extends BeeBase> = {
 	>;
 	deleteSchema: Conditioned<ConditionEntries<T>>;
 	sanitizeRead: (req: Request, res: Response, next: NextFunction) => void;
+	/**
+	 * Runs route parameters through the model's field schemas before update and delete validate
+	 * them, as `sanitizeRead` does for reads: a MongoDB `/notes/:id` then filters on an ObjectId.
+	 */
+	sanitizeParams: (req: Request, res: Response, next?: NextFunction) => void;
+};
+
+/**
+ * Replaces each value whose key the model declares with what that field's schema makes of it
+ * (a hex string becomes an ObjectId, "30" a number when the schema converts it). Undeclared keys
+ * and values the schema rejects are kept, for the guards after it to accept or refuse.
+ */
+const parseDeclared = (entries: v.ObjectEntries, values?: Params) => {
+	if (!values || typeof values !== 'object') {
+		return;
+	}
+	for (const [key, schema] of Object.entries(entries)) {
+		if (values[key] !== undefined) {
+			const { output, success } = v.safeParse(schema, values[key]);
+			if (success) {
+				values[key] = output;
+			}
+		}
+	}
 };
 
 export const useSchema = <T extends BeeBase>(baseSchema: T): ModelSchemas<T> => {
@@ -102,22 +132,14 @@ export const useSchema = <T extends BeeBase>(baseSchema: T): ModelSchemas<T> => 
 	});
 	const sanitizeRead = (req: Request, res: Response, next: NextFunction) => {
 		const { query, params, ...rest } = req.context as GetContext;
-		for (const [key, schema] of Object.entries(baseSchema.entries)) {
-			if (query[key] !== undefined) {
-				const { output, success } = v.safeParse(schema, query[key]);
-				if (success) {
-					query[key] = output;
-				}
-			}
-			if (params[key] !== undefined) {
-				const { output, success } = v.safeParse(schema, params[key]);
-				if (success) {
-					params[key] = output;
-				}
-			}
-		}
+		parseDeclared(baseSchema.entries, query);
+		parseDeclared(baseSchema.entries, params);
 		req.context = { query, params, ...rest };
 		next();
+	};
+	const sanitizeParams = (req: Request, _res: Response, next?: NextFunction) => {
+		parseDeclared(baseSchema.entries, (req.context as { params?: Params } | undefined)?.params);
+		next?.();
 	};
 
 	const updateSchema = v.pipe(
@@ -139,7 +161,7 @@ export const useSchema = <T extends BeeBase>(baseSchema: T): ModelSchemas<T> => 
 		)
 	);
 
-	return { readSchema, createSchema, updateSchema, deleteSchema, sanitizeRead };
+	return { readSchema, createSchema, updateSchema, deleteSchema, sanitizeRead, sanitizeParams };
 };
 
 export type Infer<T extends ModelSchema> = v.InferOutput<T>;

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from '$lib/types.js';
 import { v } from '$lib/common/valibot.js';
+import { ObjectId } from 'mongodb';
+import { x } from '$lib/common/valibot.js';
 import { useSchema } from './schema.js';
 
 const base = v.object({
@@ -54,6 +56,43 @@ describe('schema.js useSchema', () => {
 			} as unknown as Request;
 			sanitizeRead(req, {} as Response, vi.fn());
 			expect(req.context).toEqual({ query: { age: 'old' }, params: { name: 7 } });
+		});
+	});
+
+	describe('sanitizeParams', () => {
+		const notes = v.object({ id: x.objectId(), title: v.string() });
+		const { sanitizeParams } = useSchema(notes);
+		const hex = '6650c1f2a1b2c3d4e5f60718';
+
+		it('converts route parameters with the field schemas, so a MongoDB id becomes an ObjectId', () => {
+			const req = {
+				context: { params: { id: hex }, query: { title: 'kept as is' }, data: { title: 'T' } }
+			} as unknown as Request;
+			const next = vi.fn();
+			sanitizeParams(req, {} as Response, next);
+			const { params, query, data } = req.context as unknown as Record<
+				string,
+				Record<string, unknown>
+			>;
+			expect(params.id).toBeInstanceOf(ObjectId);
+			expect(`${params.id}`).toBe(hex);
+			expect(query).toEqual({ title: 'kept as is' });
+			expect(data).toEqual({ title: 'T' });
+			expect(next).toHaveBeenCalledOnce();
+		});
+
+		it('keeps undeclared parameters and values the schema rejects', () => {
+			const req = { context: { params: { id: 'not-an-id', slug: 'news' } } } as unknown as Request;
+			sanitizeParams(req, {} as Response, vi.fn());
+			expect(req.context).toEqual({ params: { id: 'not-an-id', slug: 'news' } });
+		});
+
+		it('lets a request without route parameters through', () => {
+			const req = { context: { query: { id: hex } } } as unknown as Request;
+			const next = vi.fn();
+			sanitizeParams(req, {} as Response, next);
+			expect(req.context).toEqual({ query: { id: hex } });
+			expect(next).toHaveBeenCalledOnce();
 		});
 	});
 });
