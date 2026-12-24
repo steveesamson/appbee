@@ -67,11 +67,11 @@ describe('store-models.js', () => {
 	});
 
 	describe('makeModel functionality', () => {
-		it('should return model with ReqAware and no db', async () => {
+		it('should return model with ReqAware and no db in a multi-tenant app', async () => {
 			const { loadConfig } = loader(base);
 			const { store } = await loadConfig();
 			const models: Models = {} as Models;
-			makeModel('users', user, { store, models, useSource });
+			makeModel('users', user, { store, models, useSource, multiTenant: true });
 			expect(models.Users).toBeDefined();
 			expect(models.Users).toBeTypeOf('function');
 			const Users = models.Users({});
@@ -127,6 +127,51 @@ describe('store-models.js', () => {
 			expect(models.Users).toBeDefined();
 			expect(models.Users).toBeTypeOf('function');
 			expect(() => models.Users({})).toThrowError(/Null/);
+		});
+	});
+
+	describe('connections', () => {
+		const sources: Record<string, Source> = {
+			core: fixture<Source>({ db: { name: 'core' }, storeType: 'mysql' }),
+			people: fixture<Source>({ db: { name: 'people' }, storeType: 'mysql' }),
+			acme: fixture<Source>({ db: { name: 'acme' }, storeType: 'mysql' })
+		};
+		const byName = (name: string) => sources[name];
+		const build = async (multiTenant: boolean) => {
+			const { loadConfig } = loader(base);
+			const { store } = await loadConfig();
+			const models: Models = {} as Models;
+			makeModel('users', user, { store, models, useSource: byName, multiTenant });
+			makeModel(
+				'plans',
+				{ ...user, store: 'people' },
+				{ store, models, useSource: byName, multiTenant }
+			);
+			return models as unknown as Record<string, (req?: object) => { db: unknown }>;
+		};
+
+		it('falls back to core when a single-tenant model gets no connection', async () => {
+			const models = await build(false);
+			expect(models.Users({}).db).toBe(sources.core.db);
+			expect(models.Users().db).toBe(sources.core.db);
+		});
+
+		it('gives a multi-tenant model no default connection', async () => {
+			const models = await build(true);
+			expect(models.Users({}).db).toBeUndefined();
+		});
+
+		it("uses the request's connection when it has one", async () => {
+			const models = await build(false);
+			expect(models.Users({ source: sources.acme }).db).toBe(sources.acme.db);
+		});
+
+		it("doesn't let a model with its own store change the request's connection", async () => {
+			const models = await build(true);
+			const req = { source: sources.acme };
+			expect(models.Plans(req).db).toBe(sources.people.db);
+			expect(req.source).toBe(sources.acme);
+			expect(models.Users(req).db).toBe(sources.acme.db);
 		});
 	});
 });

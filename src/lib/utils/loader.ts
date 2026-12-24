@@ -115,7 +115,7 @@ const loader = (base: string) => {
 		return routes;
 	};
 
-	const loadModels = ({ store, useSource }: ModelFactory): Promise<Models> => {
+	const loadModels = ({ store, useSource, multiTenant }: ModelFactory): Promise<Models> => {
 		const mdbase = resolve(base, 'modules');
 		const list = listDir(mdbase);
 		const models: Models = {} as Models;
@@ -123,7 +123,7 @@ const loader = (base: string) => {
 		return new Promise((resolveOk, reject) => {
 			const createNextModel = async (modelName: string) => {
 				const modelFile = resolve(mdbase, modelName, `model${ext}`);
-				await importModel(modelName, modelFile, models, { store, useSource }, reject);
+				await importModel(modelName, modelFile, models, { store, useSource, multiTenant }, reject);
 
 				if (list.length) {
 					await createNextModel(list.shift()!);
