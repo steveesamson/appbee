@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { useToken, useEncrypt } from './security.js';
-import { appState } from './app-state.js';
+import { appState, workerState } from './app-state.js';
 import { decodeToken } from '$lib/rest/middlewares/session-user.js';
 import type { Request } from '$lib/types.js';
 
@@ -59,6 +59,36 @@ describe('tokens, with the real jsonwebtoken', () => {
 		const { sign, verify } = await useToken();
 		expect(await sign({ a: 1 })).toBeUndefined();
 		expect(await verify(token)).toBeUndefined();
+	});
+});
+
+describe('tokens in the worker', () => {
+	// The worker keeps its settings in workerState(); appState() is the server's and stays empty.
+	let saved: unknown;
+	beforeEach(() => {
+		const state = appState() as { env?: unknown };
+		saved = state.env;
+		delete state.env;
+		workerState({ env: { SECRET, security: { tokenExpiresIn: 60 } } } as never);
+	});
+	afterEach(() => {
+		appState({ env: saved } as never);
+		workerState({ env: {} } as never);
+	});
+
+	it("signs and verifies with the worker's secret and lifetime", async () => {
+		const { sign, verify } = await useToken();
+		const token = (await sign({ id: 3 }))!;
+		expect(token).toBeTypeOf('string');
+		const claims = (await verify(token)) as Record<string, number>;
+		expect(claims.id).toBe(3);
+		expect(claims.exp - claims.iat).toBe(60);
+	});
+
+	it('has no tokens when the worker has no secret', async () => {
+		workerState({ env: {} } as never);
+		const { sign } = await useToken();
+		expect(await sign({ id: 3 })).toBeUndefined();
 	});
 });
 
