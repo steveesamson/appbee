@@ -1237,6 +1237,96 @@ Over the socket, the same: `socket.emit('put', { path: '/users/7', data: { data:
 A default create can't take a captcha: functions passed to `post` replace the default create, so
 check the captcha in your own handler, as in `/signup` above.
 
+## Excel downloads
+
+`use.excelExport()` is a handler that sends content the client built, such as the table on screen,
+back as an Excel download, named by the server:
+
+```ts
+// modules/reports/controller.ts
+import { Route, use } from 'appbee';
+
+const { post } = Route('Reports', '/reports');
+
+post('/export', use.excelExport());
+```
+
+Post the content as `data.content`, as an HTML table or tab-separated text, both of which Excel
+opens, and an optional `data.storeName` for the file name:
+
+```ts
+// in the browser
+const table = document.querySelector('table#users')!.outerHTML;
+const res = await fetch('/reports/export', {
+	method: 'POST',
+	headers: { 'content-type': 'application/json' },
+	body: JSON.stringify({ data: { storeName: 'Users report', content: table } })
+});
+if (res.ok) {
+	const link = document.createElement('a');
+	link.href = URL.createObjectURL(await res.blob());
+	link.download = 'users.xls';
+	link.click();
+	URL.revokeObjectURL(link.href);
+}
+```
+
+- The answer is the content unchanged, as `application/vnd.ms-excel`, with the file name
+  `<appName>_<storeName>.xls`: `Shop_Users_report.xls` for `appName: 'Shop'`. Characters other
+  than letters, digits, `.`, `_` and `-` become `_`. Without `storeName` the file is `Shop.xls`.
+- A missing or empty `content` answers 400 `{ error: 'content must be a non-empty string.' }`.
+- The browser always saves the answer as a file; it never shows it as a page.
+
+## Deleting uploaded files
+
+`use.unlink()` is a handler that deletes files from the upload folder, `view.staticDir` plus
+`application.uploadDir` (`public/uploads` for `staticDir: 'public'` and `uploadDir: 'uploads'`).
+It deletes whatever names it is sent, so guard it with a policy:
+
+```ts
+// modules/uploads/controller.ts
+import { Route, use } from 'appbee';
+
+const { post } = Route('Uploads', '/uploads');
+
+post('/remove', use.unlink());
+```
+
+```ts
+// config/policy.ts
+import { definePolicy } from 'appbee';
+
+export default definePolicy({
+	'*': true,
+	post: {
+		'/uploads/remove': ['isSignedIn', 'isAdmin'] // see Policies
+	}
+});
+```
+
+Send the names in `files`, as a comma-separated string or an array, in `data` like a record, at the
+top level of the body, or in the query string:
+
+```
+POST /uploads/remove     { "data": { "files": "7.png, avatars/7.png" } }
+  200 { text: 'Files successfully deleted' }
+POST /uploads/remove     { "files": ["7.png", "8.png"] }
+  200 { text: 'Files successfully deleted' }
+DELETE /uploads/remove?files=7.png,8.png
+  200 { text: 'Files successfully deleted' }
+DELETE /uploads/remove?files=../config/security.ts
+  400 { error: 'Invalid file path' }
+POST /uploads/remove     {}
+  400 { error: 'There are no files' }
+```
+
+- Names are paths inside the upload folder; `avatars/7.png` reaches a subfolder. A name that leads
+  outside the folder refuses the whole request, and nothing is deleted.
+- A name that doesn't exist is skipped and logged; the answer is still 200.
+- It works on `post`, `put`, `patch` and `destroy`, including on a module with a model, whose
+  schema doesn't need to declare `files`: `destroy('/remove', use.unlink())` takes
+  `DELETE /uploads/remove?files=7.png`.
+
 ## Plugins
 
 Every named export of every file in `plugins/` becomes a plugin, shared by the server and the
