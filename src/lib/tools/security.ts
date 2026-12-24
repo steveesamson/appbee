@@ -1,7 +1,7 @@
 import { scrypt, randomBytes, timingSafeEqual } from 'crypto';
 import { promisify } from 'util';
 import type { Token, Encrypt, Params } from '$lib/types.js';
-import { appState } from '$lib/tools/app-state.js';
+import { appState, workerState } from '$lib/tools/app-state.js';
 
 import { log } from '$lib/tools/logger.js';
 
@@ -11,8 +11,22 @@ const scryptAsync = promisify(scrypt);
 const DEFAULT_TOKEN_TTL = '1d';
 const ALGORITHM = 'HS256';
 
+type SecurityEnv = { SECRET?: string; security?: Params };
+
+/**
+ * The security settings of this process: the server keeps them in appState(), the worker in
+ * workerState(). Tokens read only appState() before, so in the worker they had no secret and
+ * sign and verify always answered undefined.
+ */
+const securityEnv = (): SecurityEnv => {
+	const { env: serverEnv } = appState();
+	if (serverEnv) return serverEnv as SecurityEnv;
+	const { env: workerEnv } = workerState();
+	return (workerEnv ?? {}) as SecurityEnv;
+};
+
 const readSecret = (): string | undefined => {
-	const { env: { SECRET } = {} as { SECRET?: string } } = appState();
+	const { SECRET } = securityEnv();
 	if (!SECRET) {
 		log.error('security: no secret configured (config/security.ts `secret`); tokens are disabled.');
 	}
@@ -52,9 +66,7 @@ const useToken = async (): Promise<Token> => {
 				try {
 					// `security.tokenExpiresIn` may be a number of seconds, a string like "2h", or
 					// false for tokens that never expire. A payload with its own `exp` keeps it.
-					const {
-						env: { security = {} }
-					} = appState();
+					const { security = {} } = securityEnv();
 					const ttl =
 						security.tokenExpiresIn === undefined ? DEFAULT_TOKEN_TTL : security.tokenExpiresIn;
 					const options: Params = { algorithm: ALGORITHM };

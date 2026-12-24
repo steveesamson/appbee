@@ -179,14 +179,17 @@ import nightlyReport from './crons/nightly-report.js';
 
 await work(import.meta.dirname, () => {
 	const { useWorker, useJob } = workerState();
+	const { add } = utils.useCronMaster;
 
 	// Run jobs from the "sms" queue with the sendSms function in jobs/.
-	useWorker('sms').processJob(async (job) => {
-		await useJob('sendSms')(job.data);
+	const smsWorker = useWorker('sms');
+	const sendSms = useJob('sendSms');
+	smsWorker.processJob(async (job) => {
+		await sendSms(job.data);
 	});
 
 	// Schedules are added here; appbee does not load crons/ on its own.
-	utils.useCronMaster.add(nightlyReport);
+	add(nightlyReport);
 });
 
 process.on('SIGTERM', async () => {
@@ -194,6 +197,10 @@ process.on('SIGTERM', async () => {
 	process.exit(0);
 });
 ```
+
+Each process has its own state. On the server, `appState()` holds the models, plugins, queues,
+bus and settings. In the worker, take them from `workerState()`: `appState()` belongs to the server
+and is empty there. Jobs, crons and anything else the worker runs use `workerState()`.
 
 ## Configuration
 
@@ -264,7 +271,8 @@ export default defineSecret({
 });
 ```
 
-Any other keys you add are available as `appState().env.security`.
+Any other keys you add are available as `appState().env.security` on the server and
+`workerState().env.security` in the worker.
 
 ### config/policy.ts
 
@@ -368,7 +376,7 @@ and the worker alike. It's typed for appbee's files: `application`, `store`, `se
 import { log, utils } from 'appbee';
 import { mailer } from '../lib/mailer.js'; // your own mail client
 
-export const sendWelcome = async ({ email }: { email: string }) => {
+export const sendWelcome = async ({ email }: { email: string }): Promise<void> => {
 	const smtp = utils.useConfig('smtp');
 	if (!smtp) {
 		log.warn('config/smtp.ts is missing: no welcome e-mail sent.');
@@ -377,6 +385,12 @@ export const sendWelcome = async ({ email }: { email: string }) => {
 	const { appName } = utils.useConfig('application');
 	await mailer.send({ from: smtp.sender, to: email, subject: `Welcome to ${appName}` });
 };
+
+declare global {
+	interface Jobs {
+		sendWelcome: (input: { email: string }) => Promise<void>;
+	}
+}
 ```
 
 ```ts
@@ -433,10 +447,11 @@ export default defineModel<typeof schema>({
 });
 ```
 
-Use a model from a handler through `appState().model.Users(req)`:
+Use a model from a handler through the `model` that `appState()` holds:
 
 ```ts
-const Users = appState().model.Users(req);
+const { model } = appState();
+const Users = model.Users(req);
 
 await Users.find({ query: { 'age >=': 18 }, search: 'ann', limit: 20, orderBy: 'name' });
 await Users.create({ data: { email: 'a@x.com', name: 'Ann' } });
@@ -452,7 +467,8 @@ returns a list.
   "not in". An array value means "in".
 - **find** returns 1000 records unless `limit` says otherwise (`limit: 0` for all), sorted by the
   key. `search` matches any word on any `searchPath`, ignoring case. `includes: "name,email"`
-  selects columns (the key is always included).
+  selects columns (the key is always included). `relaxExclude: true` returns the `excludes` fields
+  as well, for that call only, such as a password hash to check at sign-in; requests can't set it.
 - **update** returns the updated records, or 404 when nothing matches. With `upsert: true` a
   filter that matches nothing inserts a new record. MongoDB models also take `$set`, `$inc`,
   `$unset`, `$setOnInsert` and `$currentDate`; SQL models take values in `data` only.
@@ -516,7 +532,13 @@ export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys:
 // plugins/greeting.ts
 import type { User } from '../modules/users/model.js';
 
-export const greeting = (user: Pick<User, 'name'>) => `Hello, ${user.name}`;
+export const greeting = (user: Pick<User, 'name'>): string => `Hello, ${user.name}`;
+
+declare global {
+	interface Plugins {
+		greeting: (user: Pick<User, 'name'>) => string;
+	}
+}
 ```
 
 ### Pipelines
@@ -617,7 +639,8 @@ only. When it hides a record a write touched, the write still happens but its re
 record out:
 
 ```ts
-const Posts = appState().model.Posts(req);
+const { model } = appState();
+const Posts = model.Posts(req);
 
 await Posts.create({ data: { title: 'Draft', author_id: 1, deleted: true } });
 // The post is inserted, but the result has no data: POST /posts answers 500.
@@ -667,7 +690,7 @@ updated. To mark posts deleted, write a handler of its own that answers with the
 ## Connections
 
 appbee opens one connection for each entry in `config/store.ts` when it starts, and
-`utils.useSource(name)` returns it as `{ db, storeType }`. During a request appbee picks the
+`utils.useSource(name)` returns it, to give to a model as `{ source }`. During a request appbee picks the
 connection itself (`core`, or the tenant's), which is why `appState().model.Posts(req)` just works.
 Outside a request, in the worker, a cron or a plugin, a single-tenant app's models use `core`:
 
@@ -675,12 +698,18 @@ Outside a request, in the worker, a cron or a plugin, a single-tenant app's mode
 // jobs/archive.ts
 import { workerState } from 'appbee';
 
-export const countPosts = async () => {
+export const countPosts = async (): Promise<number | undefined> => {
 	const { model } = workerState();
 	const Posts = model.Posts({}); // core; the same as { source: utils.useSource('core') }
 	const { recordCount } = await Posts.find({ query: {}, limit: 1 });
 	return recordCount;
 };
+
+declare global {
+	interface Jobs {
+		countPosts: () => Promise<number | undefined>;
+	}
+}
 ```
 
 - Pass `{ source: utils.useSource(name) }` to use another connection.
@@ -720,24 +749,23 @@ const old = model.Posts({ source: utils.useSource('archive') });
 const { data: oldPosts } = await old.find({ query: { year: 2019 } });
 ```
 
-`db` is the driver's own handle, for queries a model doesn't cover. `storeType` says which it is:
-the store's `type`, such as `'pg'`, `'sqlite3'` or `'mongodb'`.
+Query a connection through a model's `find`, `create`, `update` and `destroy`, which apply its
+schema, `excludes`, pipeline and broadcasts. To count records, read `recordCount`:
 
 ```ts
-// SQL: db is the knex instance
-const core = utils.useSource('core');
-const { n } = await core.db('posts').count({ n: '*' }).first();
-const rows = await core.db.raw('select title from posts where created_at > ?', [since]);
+// Events has store: 'events' in its model, so it needs no source
+const { model } = workerState();
+const Events = model.Events({});
+const { recordCount: logins } = await Events.find({ query: { kind: 'login' }, limit: 1 });
 ```
 
-```ts
-// MongoDB: db is the database (a mongodb Db)
-const events = utils.useSource('events');
-const logins = await events.db.collection('events').countDocuments({ kind: 'login' });
-```
+A model is built for its store's kind, `core`'s when it has no `store`, so a `source` must be a
+connection of the same kind: a MongoDB connection given to a SQL model throws
+`context.db is not a function`.
 
-Queries through `db` skip the model: no schema, no `excludes`, no pipeline and no broadcasts. In a
-multi-tenant app, `useSource(tenant)` is the tenant's connection (see Multi-tenancy).
+For what the filters can't say, such as joins, extra columns or grouping, give the model a
+`pipeline` (see Pipelines). In a multi-tenant app, `useSource(tenant)` is the tenant's connection
+(see Multi-tenancy).
 
 ## Routes
 
@@ -825,7 +853,8 @@ get('/me', async (req, res) => {
 	if (!req.currentUser) {
 		return res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Please sign in.' });
 	}
-	const Users = appState().model.Users(req);
+	const { model } = appState();
+	const Users = model.Users(req);
 	const { data, error, status } = await Users.find({ query: { id: req.currentUser.id } });
 	if (error) {
 		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
@@ -986,9 +1015,9 @@ const { createSchema } = useSchema(schema);
 //   400 { error: 'data.title: Invalid length: Expected >=3 but received 2' }
 post('/drafts', use.schema(createSchema), async (req, res) => {
 	const { data } = req.context as PostContext<{ title: string }>;
-	const result = await appState()
-		.model.Posts(req)
-		.create({ data: { ...data, status: 'draft' } });
+	const { model } = appState();
+	const Posts = model.Posts(req);
+	const result = await Posts.create({ data: { ...data, status: 'draft' } });
 	if (result.error) return res.status(result.status ?? 500).json({ error: result.error });
 	res.status(StatusCodes.CREATED).json({ data: result.data });
 });
@@ -1003,13 +1032,20 @@ import { schema } from '../modules/posts/model.js';
 
 const { createSchema } = useSchema(schema);
 
-export const importPosts = async (rows: unknown[]) => {
-	const Posts = workerState().model.Posts({});
+export const importPosts = async (rows: unknown[]): Promise<void> => {
+	const { model } = workerState();
+	const Posts = model.Posts({});
 	for (const row of rows) {
 		const parsed = v.safeParse(createSchema, { data: row });
 		if (parsed.success) await Posts.create({ data: parsed.output.data });
 	}
 };
+
+declare global {
+	interface Jobs {
+		importPosts: (rows: unknown[]) => Promise<void>;
+	}
+}
 ```
 
 `sanitizeRead` and `sanitizeParams` are the middlewares that turn query and route values into the
@@ -1135,7 +1171,8 @@ import { Route, StatusCodes, appState } from 'appbee';
 const { post } = Route('Posts', '/posts');
 
 post('/:id/publish', async (req, res) => {
-	const Posts = appState().model.Posts(req);
+	const { model } = appState();
+	const Posts = model.Posts(req);
 	const { data, error, status } = await Posts.update({
 		query: { id: Number(req.context.params.id) },
 		data: { published: true }
@@ -1156,7 +1193,8 @@ import { Route, StatusCodes, appState } from 'appbee';
 const { post } = Route('Notes', '/notes');
 
 post('/:id/archive', async (req, res) => {
-	const Notes = appState().model.Notes(req);
+	const { model } = appState();
+	const Notes = model.Notes(req);
 	const { data, error, status } = await Notes.update({
 		// post handlers skip the schema, so the id is still a string here
 		query: { id: new ObjectId(`${req.context.params.id}`) },
@@ -1180,9 +1218,10 @@ every socket, signed in or not.
 
 ```ts
 const { useBus } = appState();
+const bus = useBus();
 
-useBus().broadcast({ verb: 'update', room: 'posts', data: post }, 'authenticated');
-useBus().broadcast({ verb: 'update', room: 'notes', data: note }, 'authenticated');
+bus.broadcast({ verb: 'update', room: 'posts', data: post }, 'authenticated');
+bus.broadcast({ verb: 'update', room: 'notes', data: note }, 'authenticated');
 ```
 
 From the worker, this needs `config/bus.ts` on the server too: the change travels through Redis to
@@ -1311,7 +1350,9 @@ room `` `tenant:${tenant}` ``:
 ```ts
 // modules/posts/controller.ts: the server queues the job with its tenant
 post('/:id/summarise', async (req, res) => {
-	const job = await appState().useQueue!('post-summaries').addJob({
+	const { useQueue } = appState();
+	const queue = useQueue!('post-summaries');
+	const job = await queue.addJob({
 		tenant: req.context.tenant,
 		id: Number(req.context.params.id)
 	});
@@ -1326,18 +1367,21 @@ import { work, workerState, utils } from 'appbee';
 
 await work(import.meta.dirname, () => {
 	const { useWorker, useBus, model } = workerState();
+	const bus = useBus();
 
 	// SQL
-	useWorker('post-summaries').processJob(async (job) => {
+	const postSummariesWorker = useWorker('post-summaries');
+	postSummariesWorker.processJob(async (job) => {
 		const { tenant, id } = job.data as { tenant: string; id: number };
 		const Posts = model.Posts({ source: utils.useSource(tenant) });
 		const { data, error } = await Posts.update({ query: { id }, data: { summarised: true } });
 		if (error) throw new Error(error);
-		useBus().broadcast({ verb: 'update', room: 'posts', data }, `tenant:${tenant}`);
+		bus.broadcast({ verb: 'update', room: 'posts', data }, `tenant:${tenant}`);
 	});
 
 	// MongoDB
-	useWorker('note-summaries').processJob(async (job) => {
+	const noteSummariesWorker = useWorker('note-summaries');
+	noteSummariesWorker.processJob(async (job) => {
 		const { tenant, id } = job.data as { tenant: string; id: string };
 		const Notes = model.Notes({ source: utils.useSource(tenant) });
 		const { data, error } = await Notes.update({
@@ -1345,7 +1389,7 @@ await work(import.meta.dirname, () => {
 			data: { summarised: true }
 		});
 		if (error) throw new Error(error);
-		useBus().broadcast({ verb: 'update', room: 'notes', data }, `tenant:${tenant}`);
+		bus.broadcast({ verb: 'update', room: 'notes', data }, `tenant:${tenant}`);
 	});
 });
 ```
@@ -1354,8 +1398,9 @@ A cron that visits every tenant loops over the connection names, leaving out sha
 
 ```ts
 const tenants = Object.keys(utils.useConfig('store')).filter((name) => name !== 'core');
+const { model } = workerState();
 for (const tenant of tenants) {
-	const Posts = workerState().model.Posts({ source: utils.useSource(tenant) });
+	const Posts = model.Posts({ source: utils.useSource(tenant) });
 	await Posts.destroy({ query: { 'created <': cutoff } });
 }
 ```
@@ -1386,7 +1431,8 @@ In your own handlers, `publishCreate(req.aware(), data)` and the others send the
 request's tenant in the same way. Elsewhere, name the room:
 
 ```ts
-useBus().broadcast({ verb: 'update', room: 'posts', data: post }, `tenant:${tenant}`);
+const bus = useBus();
+bus.broadcast({ verb: 'update', room: 'posts', data: post }, `tenant:${tenant}`);
 ```
 
 A model change published without a tenant is dropped, so it never reaches another tenant.
@@ -1394,11 +1440,12 @@ A model change published without a tenant is dropped, so it never reaches anothe
 ## Tokens
 
 `utils.useToken()` resolves to `{ sign, verify }`, which issue and check the tokens appbee reads on
-every request: JWTs signed with `security.secret` (HS256). Sign the claims you want in
+every request: JWTs signed with `security.secret` (HS256). It works on the server and in the
+worker, which can sign a token for a link in an e-mail. Sign the claims you want in
 `req.currentUser` when a user signs in:
 
 ```ts
-// modules/auth/controller.ts (SQL)
+// modules/auth/controller.ts
 import { Route, StatusCodes, appState, utils, type PostContext } from 'appbee';
 
 const { post } = Route('Auth', '/auth');
@@ -1406,23 +1453,31 @@ const { post } = Route('Auth', '/auth');
 post('/login', async (req, res) => {
 	const { email, password } = (req.context as PostContext<{ email: string; password: string }>)
 		.data;
-	const Users = appState().model.Users(req);
-	// The model's excludes hide password from find, so read the hash from the table itself.
-	const user = await Users.db('users').where({ email }).first('id', 'password', 'role');
+	const { model } = appState();
+	const Users = model.Users(req);
+	// The model's excludes hide password, so relax them for this one read.
+	const { data: user, error } = await Users.find({
+		query: { email },
+		relaxExclude: true,
+		includes: 'id, password, role'
+	});
+	if (error) {
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
 
-	const encrypt = await utils.useEncrypt();
-	if (!user || !(await encrypt.verify(password, user.password))) {
+	const { verify } = await utils.useEncrypt();
+	if (!user || !(await verify(password, user.password))) {
 		return res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Wrong email or password.' });
 	}
-	const tokens = await utils.useToken();
-	const token = await tokens.sign({ id: user.id, role: user.role });
+	const { sign } = await utils.useToken();
+	const token = await sign({ id: user.id, role: user.role });
 	res.status(StatusCodes.OK).json({ data: { token } });
 });
 ```
 
-On MongoDB, read the hash with
-`await Users.db.collection('users').findOne({ email }, { projection: { password: 1, role: 1 } })`,
-whose key is `_id`. Passwords are stored hashed, as under Password hashes.
+The same code works on SQL and MongoDB models: email is a unique key, so `find` returns one record
+(or none for an unknown email), and on MongoDB its `id` is the string id. Passwords are stored
+hashed, as under Password hashes.
 
 The client sends the token as `Authorization: Bearer <token>`, or as `auth.token` on the socket.
 appbee checks it on every request and puts its claims in `req.currentUser`:
@@ -1455,7 +1510,8 @@ GET /users/me     Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
 e-mail. It resolves to the claims, or `undefined` for a bad or expired token:
 
 ```ts
-const claims = await (await utils.useToken()).verify(tokenFromLink);
+const { verify } = await utils.useToken();
+const claims = await verify(tokenFromLink);
 if (!claims) {
 	return res.status(StatusCodes.BAD_REQUEST).json({ error: 'This link has expired.' });
 }
@@ -1485,13 +1541,15 @@ const signupSchema = v.object({
 post('/signup', use.schema(signupSchema), async (req, res) => {
 	const { email, password } = (req.context as PostContext<{ email: string; password: string }>)
 		.data;
-	const hashed = await (await utils.useEncrypt()).hash(password);
+	const { hash } = await utils.useEncrypt();
+	const hashed = await hash(password);
 	if (!hashed) {
 		return res
 			.status(StatusCodes.INTERNAL_SERVER_ERROR)
 			.json({ error: 'Could not save the password.' });
 	}
-	const Users = appState().model.Users(req);
+	const { model } = appState();
+	const Users = model.Users(req);
 	const { data, error, status } = await Users.create({
 		data: { email, password: hashed, role: 'member' }
 	});
@@ -1506,22 +1564,27 @@ The same code works on SQL and MongoDB models. Check a password with `verify`, a
 Tokens does, and change it by checking the old one first:
 
 ```ts
-// modules/users/controller.ts (SQL; on MongoDB read the hash with Users.db.collection('users'))
+// modules/users/controller.ts
 const { post } = Route('Users', '/users');
 
 post('/me/password', async (req, res) => {
 	const { current, next } = (req.context as PostContext<{ current: string; next: string }>).data;
-	const Users = appState().model.Users(req);
+	const { model } = appState();
+	const Users = model.Users(req);
 	const id = req.currentUser?.id;
-	const user = await Users.db('users').where({ id }).first('password');
+	const { data: user } = await Users.find({
+		query: { id },
+		relaxExclude: true,
+		includes: 'password'
+	});
 
-	const encrypt = await utils.useEncrypt();
-	if (!user || !(await encrypt.verify(current, user.password))) {
+	const { verify, hash } = await utils.useEncrypt();
+	if (!user || !(await verify(current, user.password))) {
 		return res.status(StatusCodes.FORBIDDEN).json({ error: 'The current password is wrong.' });
 	}
 	const { error, status } = await Users.update({
 		query: { id },
-		data: { password: await encrypt.hash(next) }
+		data: { password: await hash(next) }
 	});
 	if (error) {
 		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
@@ -1609,7 +1672,9 @@ get('/:id?');
 post('/signup', use.verifyCaptcha(), async (req, res) => {
 	// The verifier has removed captcha and captchaToken: data holds the record only.
 	const { data: user } = req.context as PostContext;
-	const { data, error, status } = await appState().model.Users(req).create({ data: user });
+	const { model } = appState();
+	const Users = model.Users(req);
+	const { data, error, status } = await Users.create({ data: user });
 	if (error) {
 		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
 	}
@@ -1623,7 +1688,8 @@ Send the answer back as `captcha` and the token as `captchaToken`, in `data`:
 
 ```ts
 // in the browser
-const { data: image, token } = await (await fetch('/users/captcha')).json();
+const response = await fetch('/users/captcha');
+const { data: image, token } = await response.json();
 document.querySelector('img#captcha').src = `data:image/svg+xml,${image}`;
 
 // once the user has typed what the image shows
@@ -1790,12 +1856,95 @@ POST /uploads/remove     {}
 
 ## Plugins
 
-Every named export of every file in `plugins/` becomes a plugin, shared by the server and the
-worker. Declare them on the global `Plugins` interface to type them:
+A plugin is a function exported from a file in `plugins/`, shared by the server and the worker.
+Extend the global `Plugins` interface with each plugin's name and its function type; that type is
+what `plugin` from `appState()` (on the server) or `workerState()` (in the worker) holds under that
+name. A plugin that holds state, such as a client or a set of
+rules, returns one shared instance:
 
 ```ts
-// plugins/slug.ts
-export const slugify = (text: string) =>
+// plugins/acl.ts
+class Acl {
+	private static instance: Acl;
+	private rules = new Map<string, Set<string>>([
+		['admin', new Set(['posts:read', 'posts:write', 'posts:delete'])],
+		['editor', new Set(['posts:read', 'posts:write'])],
+		['reader', new Set(['posts:read'])]
+	]);
+
+	public static getInstance(): Acl {
+		if (!Acl.instance) {
+			Acl.instance = new Acl();
+		}
+		return Acl.instance;
+	}
+
+	can(role: string, action: string): boolean {
+		return this.rules.get(role)?.has(action) ?? false;
+	}
+}
+
+export const acl = (): Acl => {
+	return Acl.getInstance();
+};
+
+declare global {
+	interface Plugins {
+		acl: () => Acl;
+	}
+}
+```
+
+Call the plugin where you need it, here in a guard before the default `destroy` handler:
+
+```ts
+// modules/posts/controller.ts
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { destroy } = Route('Posts', '/posts');
+
+destroy('/:id', (req, res, next) => {
+	const { plugin } = appState();
+	const acl = plugin.acl();
+	const role = `${req.currentUser?.role ?? ''}`;
+	if (!acl.can(role, 'posts:delete')) {
+		return res.status(StatusCodes.FORBIDDEN).json({ error: 'You may not delete posts.' });
+	}
+	next?.(); // continue to the default destroy
+});
+```
+
+In a job, take `plugin` from `workerState()` instead: `appState()` is the server's, and is empty in
+the worker.
+
+```ts
+// jobs/purge-drafts.ts
+import { log, workerState } from 'appbee';
+
+export const purgeDrafts = async (role: string): Promise<void> => {
+	const { plugin } = workerState();
+	const acl = plugin.acl();
+	if (!acl.can(role, 'posts:delete')) {
+		log.warn(`purgeDrafts: ${role} may not delete posts.`);
+		return;
+	}
+	// ...delete the drafts
+};
+
+declare global {
+	interface Jobs {
+		purgeDrafts: (role: string) => Promise<void>;
+	}
+}
+```
+
+`utils.usePlugin(name)` returns the same function in either process.
+
+A plugin can also be a plain helper. Declare its parameters and result the same way:
+
+```ts
+// plugins/text.ts
+export const slugify = (text: string): string =>
 	text
 		.toLowerCase()
 		.trim()
@@ -1803,90 +1952,87 @@ export const slugify = (text: string) =>
 
 declare global {
 	interface Plugins {
-		slugify: typeof slugify;
+		slugify: (text: string) => string;
 	}
 }
 ```
 
-```ts
-// anywhere in the app
-import { utils } from 'appbee';
-
-const slug = utils.usePlugin('slugify')('Hello World'); // 'hello-world'
-```
-
-`appState().plugin` on the server and `workerState().plugin` in the worker hold the same functions.
-
-A plugin can be any named export, not only a function: a constant, a configured client, an object of
-helpers. Each process loads it once, so state it keeps is shared by everything in that process:
+A plugin that uses another one imports its function, since a plugin file runs in both processes:
 
 ```ts
 // plugins/pricing.ts
-import { utils } from 'appbee';
+import { slugify } from './text.js';
 
-export const CURRENCY = 'NGN';
+const CURRENCY = 'NGN';
 
-export const formatPrice = (kobo: number) =>
+export const formatPrice = (kobo: number): string =>
 	new Intl.NumberFormat('en-NG', { style: 'currency', currency: CURRENCY }).format(kobo / 100);
 
-// A plugin can use another one, and the configuration, from inside its functions.
-export const priceLabel = (title: string, kobo: number) =>
-	`${utils.usePlugin('slugify')(title)}: ${formatPrice(kobo)}`;
+export const priceLabel = (title: string, kobo: number): string =>
+	`${slugify(title)}: ${formatPrice(kobo)}`;
 
 declare global {
 	interface Plugins {
-		CURRENCY: typeof CURRENCY;
-		formatPrice: typeof formatPrice;
-		priceLabel: typeof priceLabel;
+		formatPrice: (kobo: number) => string;
+		priceLabel: (title: string, kobo: number) => string;
 	}
 }
 ```
 
 ```ts
 // modules/products/controller.ts
-import { Route, StatusCodes, appState, utils } from 'appbee';
+import { Route, StatusCodes, appState } from 'appbee';
 
 const { get } = Route('Products', '/products');
 
 get('/:id/label', async (req, res) => {
-	const { data, error } = await appState()
-		.model.Products(req)
-		.find({
-			query: { id: req.context.params.id }
-		});
+	const { model, plugin } = appState();
+	const Products = model.Products(req);
+	const { data, error } = await Products.find({
+		query: { id: req.context.params.id }
+	});
 	if (error || !data) {
 		return res.status(StatusCodes.NOT_FOUND).json({ error: 'No such product.' });
 	}
-	const label = utils.usePlugin('priceLabel')(data.title, data.price);
+	const label = plugin.priceLabel(data.title, data.price);
 	res.status(StatusCodes.OK).json({ data: { label } }); // 'blue-mug: ₦4,500.00'
 });
 ```
 
-- Plugins are meant to be used inside routes: call `usePlugin` in a route handler, or in a job, a
-  cron or another plugin's function. At the top of a controller or middleware file it throws at
-  start-up (`Cannot read properties of undefined`), because plugins load after those files.
-- A name that no plugin exports gives `undefined`.
+- Plugins are meant to be used inside routes: take `plugin` from `appState()` inside a route
+  handler, or from `workerState()` inside a job or a cron. At the top of a controller or
+  middleware file, plugins aren't loaded yet, so `plugin` is `undefined` and calling one throws
+  at start-up (`Cannot read properties of undefined`).
+- A name that no plugin exports is `undefined`.
 - Names are shared by all files in `plugins/`. When two files export the same name, the file later
   in alphabetical order wins, so keep names distinct.
-- Use named exports. A default export becomes a plugin named `default`.
+- Export only plugins from `plugins/`, as named exports: every named export becomes a plugin,
+  and a default export becomes one named `default`. Keep other code, such as the `Acl` class,
+  unexported or in another folder.
+- Each process loads a plugin file once, so a shared instance, like the `Acl` above, lives for
+  the life of the process. The server and the worker each have their own.
 
 ## Jobs
 
-Jobs are functions the worker runs from a Redis queue (BullMQ), so slow work leaves the request.
-Every named export in `jobs/` becomes a job; declare them on the global `Jobs` interface:
+A job is a function exported from a file in `jobs/`, which the worker runs from a Redis queue
+(BullMQ), so slow work leaves the request. Every named export in `jobs/` becomes a job. Extend the
+global `Jobs` interface with each job's name and its function type; that type is what
+`workerState().useJob(name)` gives back:
 
 ```ts
 // jobs/send-sms.ts
 import { log } from 'appbee';
 
-export const sendSms = async ({ to, text }: { to: string; text: string }) => {
+type Sms = { to: string; text: string };
+
+export const sendSms = async ({ to, text }: Sms): Promise<void> => {
 	log.info(`SMS to ${to}: ${text}`);
 	// call your SMS provider here
 };
 
 declare global {
 	interface Jobs {
-		sendSms: typeof sendSms;
+		sendSms: (sms: Sms) => Promise<void>;
 	}
 }
 ```
@@ -1903,7 +2049,8 @@ const { post } = Route('Users', '/users');
 post('/:id/welcome', async (req, res) => {
 	const { data } = req.context as PostContext<{ phone: string }>;
 	const { useQueue } = appState(); // set when config/bus.ts exists
-	const job = await useQueue!('sms').addJob({ to: data.phone, text: 'Welcome!' });
+	const queue = useQueue!('sms');
+	const job = await queue.addJob({ to: data.phone, text: 'Welcome!' });
 	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
 });
 ```
@@ -1924,7 +2071,9 @@ import { Route, StatusCodes, appState } from 'appbee';
 const { post } = Route('Posts', '/posts');
 
 post('/:id/summarise', async (req, res) => {
-	const job = await appState().useQueue!('post-summaries').addJob({
+	const { useQueue } = appState();
+	const queue = useQueue!('post-summaries');
+	const job = await queue.addJob({
 		id: Number(req.context.params.id)
 	});
 	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
@@ -1939,7 +2088,9 @@ const { post } = Route('Notes', '/notes');
 
 post('/:id/summarise', async (req, res) => {
 	// The id goes into the job as its hex string.
-	const job = await appState().useQueue!('note-summaries').addJob({
+	const { useQueue } = appState();
+	const queue = useQueue!('note-summaries');
+	const job = await queue.addJob({
 		id: `${req.context.params.id}`
 	});
 	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
@@ -1957,8 +2108,10 @@ const summarise = (text: string) => text.slice(0, 140);
 
 await work(import.meta.dirname, () => {
 	const { useWorker, useBus, model } = workerState();
+	const bus = useBus();
 
-	useWorker('post-summaries').processJob(async (job) => {
+	const postSummariesWorker = useWorker('post-summaries');
+	postSummariesWorker.processJob(async (job) => {
 		const Posts = model.Posts({ source: utils.useSource('core') });
 		const { data: post, error } = await Posts.find({ query: { id: job.data.id } });
 		if (error || !post) {
@@ -1971,11 +2124,12 @@ await work(import.meta.dirname, () => {
 		if (updated.error) {
 			throw new Error(updated.error);
 		}
-		useBus().broadcast({ verb: 'update', room: 'posts', data: updated.data }, 'authenticated');
+		bus.broadcast({ verb: 'update', room: 'posts', data: updated.data }, 'authenticated');
 		return { id: post.id }; // the job's result
 	});
 
-	useWorker('note-summaries').processJob(async (job) => {
+	const noteSummariesWorker = useWorker('note-summaries');
+	noteSummariesWorker.processJob(async (job) => {
 		const Notes = model.Notes({ source: utils.useSource('core') });
 		const id = new ObjectId(`${job.data.id}`); // model calls need the ObjectId, not the string
 		const { data: note, error } = await Notes.find({ query: { id } });
@@ -1986,14 +2140,14 @@ await work(import.meta.dirname, () => {
 		if (updated.error) {
 			throw new Error(updated.error);
 		}
-		useBus().broadcast({ verb: 'update', room: 'notes', data: updated.data }, 'authenticated');
+		bus.broadcast({ verb: 'update', room: 'notes', data: updated.data }, 'authenticated');
 		return { id: job.data.id };
 	});
 });
 ```
 
 - A model's own `publishUpdate` broadcasts nothing in the worker, which has no socket request:
-  use `useBus().broadcast(...)` as above. See [Realtime](#realtime) for the rooms.
+  use `bus.broadcast(...)` as above. See [Realtime](#realtime) for the rooms.
 - Errors from a model come back as `{ error }`, not as exceptions. Throw them, as above, so the job
   is marked failed instead of completed.
 - With a string id, the MongoDB `find` above matches nothing and the job fails with
@@ -2002,7 +2156,8 @@ await work(import.meta.dirname, () => {
 The server can follow its jobs with `on('completed')` and `on('failed')` on the same queue:
 
 ```ts
-const queue = appState().useQueue!('post-summaries');
+const { useQueue } = appState();
+const queue = useQueue!('post-summaries');
 
 queue.on('completed', (event) => log.info(event)); // { jobId: '7', returnvalue: { id: 12 }, ... }
 queue.on('failed', (event) => log.warn(event)); // { jobId: '8', failedReason: 'No post 99', ... }
@@ -2085,10 +2240,11 @@ following one:
 import { log, utils, workerState } from 'appbee';
 import { sendMail } from '../lib/mail.js'; // your own mailer
 
-export const sendNewsletter = () =>
+export const sendNewsletter = (): Promise<void> =>
 	new Promise<void>((done) => {
-		const Users = workerState().model.Users({ source: utils.useSource('core') });
-		const pager = utils.useDataPager<{ id: number; email: string }>({
+		const { model } = workerState();
+		const Users = model.Users({ source: utils.useSource('core') });
+		const { start } = utils.useDataPager<{ id: number; email: string }>({
 			model: Users,
 			params: { status: 'active' }, // the find query
 			includes: 'id,email', // default 1: every field
@@ -2102,8 +2258,14 @@ export const sendNewsletter = () =>
 			},
 			onError: (error) => log.error(`newsletter: ${error}`)
 		});
-		pager.start();
+		start();
 	});
+
+declare global {
+	interface Jobs {
+		sendNewsletter: () => Promise<void>;
+	}
+}
 ```
 
 - Pages follow the model's key order. With 5 matching records and `LIMIT: 2`, `onPage` receives 2,
@@ -2128,8 +2290,8 @@ plus its `status`, or to `{ error, status }`:
 // worker.ts, inside the work() callback: set the base URL and headers once
 import { utils } from 'appbee';
 
-const api = utils.useFetch();
-api.configure('https://billing.example.com', {
+const { configure } = utils.useFetch();
+configure('https://billing.example.com', {
 	headers: {
 		'content-type': 'application/json', // keep it: these headers replace the defaults
 		authorization: `Bearer ${process.env.BILLING_TOKEN}`
@@ -2143,14 +2305,23 @@ import { utils } from 'appbee';
 
 type Invoice = { id: number; customerId: number; amount: number };
 
-export const createInvoice = async (input: { customerId: number; amount: number }) => {
-	const api = utils.useFetch();
-	const { data, error, status } = await api.post<Invoice>('/invoices', input);
+export const createInvoice = async (input: {
+	customerId: number;
+	amount: number;
+}): Promise<Invoice | undefined> => {
+	const { post } = utils.useFetch();
+	const { data, error, status } = await post<Invoice>('/invoices', input);
 	if (error) {
 		throw new Error(`Billing answered ${status}: ${error}`);
 	}
 	return data; // { id: 31, customerId: 7, amount: 5000 }
 };
+
+declare global {
+	interface Jobs {
+		createInvoice: (input: { customerId: number; amount: number }) => Promise<Invoice | undefined>;
+	}
+}
 ```
 
 | Call                                         | Request                                                  |
@@ -2169,16 +2340,18 @@ export const createInvoice = async (input: { customerId: number; amount: number 
 What a call resolves to:
 
 ```ts
-await api.get('/invoices/31');
+const { get, post, destroy } = utils.useFetch();
+
+await get('/invoices/31');
 // 200 with { data: { id: 31 } } gives { data: { id: 31 }, status: 200 }: the body, plus status
-await api.post('/invoices', {});
+await post('/invoices', {});
 // 400 with { error: 'Invalid input.' } gives { error: 'Invalid input.', status: 400 }: the body's
 // error, else its message
-await api.get('/report.html');
+await get('/report.html');
 // 502 with an HTML body gives { error: 'Bad Gateway', status: 502 }: the status text
-await api.destroy('/invoices/31');
+await destroy('/invoices/31');
 // 204 gives { status: 204 }
-await api.get('/invoices/31'); // server down
+await get('/invoices/31'); // server down
 // { error: 'fetch failed', status: 444 }
 ```
 
@@ -2244,15 +2417,18 @@ get('/daily', async (req, res) => {
   the error, 409 for a duplicate key and 400 for other constraint errors, on every database appbee
   supports. Otherwise it is unset, which you answer as 500.
 
+Model calls don't need `raa`: they never reject, and already answer `{ data }` or
+`{ error, status }`, with the same statuses:
+
 ```ts
-// a SQL insert through knex, on a table with a unique email
-const { error, status } = await utils.raa(
-	db('users').insert({ email: 'ann@example.com' }) // already taken
-);
+const { model } = appState();
+const Users = model.Users(req);
+const { error, status } = await Users.create({ data: { email: 'ann@example.com' } });
+// email already taken on SQLite:
 // error: "insert into `users` ... UNIQUE constraint failed: users.email", status: 409
 ```
 
-A database error's message holds the SQL, so log it rather than send it to clients. Pass a promise
+A database error's message holds the SQL, so log it rather than send it to clients. Pass `raa` a promise
 of an object or an array: one that resolves to nothing, a number or a string gives a confusing
 `error` instead of `data`.
 
@@ -2295,10 +2471,11 @@ export default defineCron({
 // worker.ts, inside the work() callback
 import { utils, workerState } from 'appbee';
 
-const crons = utils.useCronMaster;
+const { add, has, stop, start, evict } = utils.useCronMaster;
 const { useJob } = workerState();
+const cleanUpSessions = useJob('cleanUpSessions'); // a function in jobs/, declared on Jobs
 
-const cancel = crons.add({
+const cancel = add({
 	key: 'cleanup',
 	name: 'Clean up expired sessions',
 	schedule: '*/15 * * * *', // every 15 minutes
@@ -2306,19 +2483,19 @@ const cancel = crons.add({
 	enabled: true,
 	immediate: false,
 	task: async () => {
-		await useJob('cleanUpSessions')(); // a function in jobs/, declared on Jobs
+		await cleanUpSessions();
 	}
 });
 if (!cancel) {
 	// the expression was invalid: nothing was scheduled
 }
 
-crons.has('cleanup'); // true
-crons.length; // how many schedules this process holds, running or not
-crons.stop('cleanup'); // pauses it; true if the key exists
-crons.start('cleanup'); // resumes it, or starts one added with enabled: false
-crons.evict('cleanup'); // stops and forgets it; start('cleanup') now answers false
-cancel(); // the same as evict
+has('cleanup'); // true
+utils.useCronMaster.length; // how many schedules this process holds, running or not
+stop('cleanup'); // pauses it; true if the key exists
+start('cleanup'); // resumes it, or starts one added with enabled: false
+evict('cleanup'); // stops and forgets it; start('cleanup') now answers false
+cancel?.(); // the same as evict; cancel is undefined when add failed
 ```
 
 - Adding a cron with a key that exists replaces it: the old schedule stops and the new one runs.
@@ -2328,7 +2505,8 @@ cancel(); // the same as evict
 
 ```ts
 process.on('SIGTERM', async () => {
-	utils.useCronMaster.stopAll();
+	const { stopAll } = utils.useCronMaster;
+	stopAll();
 	await closeWorker();
 	process.exit(0);
 });
@@ -2341,19 +2519,23 @@ time zone, so leave `timeZone` empty to match: `dateToCronExpression(new Date(20
 year, so it matches again every year. For a single run, evict the cron from its own task:
 
 ```ts
-// inside the work() callback, where useJob = workerState().useJob
+// inside the work() callback
+const { add, evict, dateToCronExpression } = utils.useCronMaster;
+const { useJob } = workerState();
+const sendReminder = useJob('sendReminder');
+
 const at = new Date(Date.now() + 2 * 60 * 60 * 1000); // two hours from now
 const key = `reminder-${invoiceId}`;
-utils.useCronMaster.add({
+add({
 	key,
 	name: `Invoice ${invoiceId} reminder`,
-	schedule: utils.useCronMaster.dateToCronExpression(at),
+	schedule: dateToCronExpression(at),
 	timeZone: '',
 	enabled: true,
 	immediate: false,
 	task: async () => {
-		utils.useCronMaster.evict(key);
-		await useJob('sendReminder')({ invoiceId });
+		evict(key);
+		await sendReminder({ invoiceId });
 	}
 });
 ```
@@ -2389,23 +2571,26 @@ import { work, workerState, utils } from 'appbee';
 
 await work(import.meta.dirname, () => {
 	const { useWorker, useJob } = workerState();
+	const { add, init } = utils.useCronMaster;
 
-	useWorker('cronJobs').processJob(async (job) => {
+	const cronJobsWorker = useWorker('cronJobs');
+	cronJobsWorker.processJob(async (job) => {
 		const { id, name, action, cronExpression, timeZone, params, command } = job.data;
 		if (command === 'start') {
-			utils.useCronMaster.add({
+			const run = useJob(action);
+			add({
 				key: `service-${id}`,
 				name,
 				schedule: cronExpression,
 				timeZone,
 				enabled: true,
 				immediate: false,
-				task: () => useJob(action)(JSON.parse(params))
+				task: () => run(JSON.parse(params))
 			});
 		}
 	});
 
-	utils.useCronMaster.init({ source: utils.useSource('core') });
+	init({ source: utils.useSource('core') });
 });
 ```
 
