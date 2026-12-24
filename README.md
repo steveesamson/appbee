@@ -88,7 +88,7 @@ group below against your app.
   sockets of the same tenant. `publicBroadcasts: true` in `config/application.ts` sends
   single-tenant changes to every socket again.
 - `use.captcha()` answers `{ data, token }` instead of exposing the answer; check it with
-  `use.verifyCaptcha()`.
+  `use.verifyCaptcha()` (see Captchas).
 
 **Server defaults**
 
@@ -1118,6 +1118,113 @@ const requestLog: RequestHandler = (req, res, next) => {
 
 export default requestLog;
 ```
+
+## Captchas
+
+`use.captcha()` is a handler that answers with a new captcha, and `use.verifyCaptcha()` is a
+middleware that checks the answer before your handler runs:
+
+```ts
+// modules/users/controller.ts
+import { Route, StatusCodes, appState, use, type PostContext } from 'appbee';
+
+const { get, post } = Route('Users', '/users');
+
+// Declare fixed paths before parameterised ones: '/:id?' would match '/captcha' too.
+get('/captcha', use.captcha());
+get('/:id?');
+
+post('/signup', use.verifyCaptcha(), async (req, res) => {
+	// The verifier has removed captcha and captchaToken: data holds the record only.
+	const { data: user } = req.context as PostContext;
+	const { data, error, status } = await appState().model.Users(req).create({ data: user });
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.CREATED).json({ data });
+});
+```
+
+`GET /users/captcha` answers `{ data, token }`. `data` is the captcha image, SVG markup encoded for
+a URL, and `token` is a signed token that holds a hash of the answer, never the answer itself.
+Send the answer back as `captcha` and the token as `captchaToken`, in `data`:
+
+```ts
+// in the browser
+const { data: image, token } = await (await fetch('/users/captcha')).json();
+document.querySelector('img#captcha').src = `data:image/svg+xml,${image}`;
+
+// once the user has typed what the image shows
+const answer = await fetch('/users/signup', {
+	method: 'POST',
+	headers: { 'content-type': 'application/json' },
+	body: JSON.stringify({
+		data: { email: 'ann@example.com', name: 'Ann', captcha: typed, captchaToken: token }
+	})
+});
+// 201 { data: { id: 1, email: 'ann@example.com', name: 'Ann' } }
+// 400 { error: 'Invalid captcha.' }
+```
+
+- Once the answer is right, the verifier removes `captcha` and `captchaToken` from `req.context`,
+  so they never reach a record or a filter.
+- The answer ignores case and surrounding spaces: `Ab3xY`, `ab3xy` and `AB3XY ` all match.
+- A captcha is valid for 5 minutes and allows one attempt, right or wrong. A wrong guess, a second
+  use of the same token, an expired token or a missing field all answer 400
+  `{ error: 'Invalid captcha.' }`, so fetch a new captcha after each attempt.
+- With `config/bus.ts`, used tokens are recorded in Redis, so a token works once across all your
+  servers. Without it, each server keeps its own record, and a token could be used once per server.
+- Over the socket, the reply to `get` carries the token beside `data`:
+  `socket.emit('get', { path: '/users/captcha' }, ({ status, data, token }) => {})`.
+
+To read other fields, name them:
+
+```ts
+post(
+	'/contact',
+	use.verifyCaptcha({ answerField: 'answer', tokenField: 'challenge' }),
+	async (req, res) => {
+		// req.context.data: { message, answer, challenge }
+		res.status(StatusCodes.OK).json({ data: { sent: true } });
+	}
+);
+```
+
+### Before a default update or delete
+
+On `put`, `patch` and `destroy`, `use.verifyCaptcha()` works as a guard before the default handler.
+The model's schema doesn't need to declare the captcha fields:
+
+```ts
+const { put, patch, destroy } = Route('Users', '/users');
+
+put('/:id', use.verifyCaptcha());
+patch('/:id', use.verifyCaptcha());
+destroy('/:id', use.verifyCaptcha());
+```
+
+`PUT` and `PATCH` send the fields in `data`, beside the changes. `DELETE` has no body, so send them
+in the query string:
+
+```ts
+// in the browser
+await fetch('/users/7', {
+	method: 'PUT',
+	headers: { 'content-type': 'application/json' },
+	body: JSON.stringify({ data: { name: 'Ann B', captcha: typed, captchaToken: token } })
+});
+// 200 { data: { id: 7, email: 'ann@example.com', name: 'Ann B' } }
+
+const query = new URLSearchParams({ captcha: typed, captchaToken: token });
+await fetch(`/users/7?${query}`, { method: 'DELETE' });
+// 200 { data: { id: 7, email: 'ann@example.com', name: 'Ann B' } }
+```
+
+Over the socket, the same: `socket.emit('put', { path: '/users/7', data: { data: { ... } } })` and
+``socket.emit('delete', { path: `/users/7?${query}` })``.
+
+A default create can't take a captcha: functions passed to `post` replace the default create, so
+check the captcha in your own handler, as in `/signup` above.
 
 ## Plugins
 
