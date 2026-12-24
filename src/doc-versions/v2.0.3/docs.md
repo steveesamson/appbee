@@ -1529,15 +1529,149 @@ export default defineCron({
 	schedule: '0 2 * * *', // cron syntax: 02:00 every day
 	timeZone: 'Africa/Lagos', // default: the server's time zone
 	enabled: true, // false adds it stopped
-	immediate: false, // true also runs it once when added
+	immediate: false, // true also runs it once when added, if enabled
 	task: () => {
 		log.info('Building the nightly report');
 	}
 });
 ```
 
-`add` returns a function that cancels the schedule (or `undefined` for an invalid expression).
-`useCronMaster` also has `start(key)`, `stop(key)`, `evict(key)`, `has(key)` and `stopAll()`.
+- `schedule` takes five fields (minute, hour, day of month, month, day of week) or six, with seconds
+  first: `'*/30 * * * * *'` runs every 30 seconds.
+- `immediate: true` runs the task once when it is added, but only when `enabled` is `true`.
+- The task's errors, thrown or rejected, are not logged, and the schedule keeps running. Catch
+  them in the task.
+- Crons run in the process that adds them. Add them in one worker process only: every process that
+  adds a cron runs it.
+
+### Managing schedules
+
+`utils.useCronMaster` keeps the schedules of its process by key:
+
+```ts
+// worker.ts, inside the work() callback
+import { log, utils, workerState } from 'appbee';
+
+const crons = utils.useCronMaster;
+const { useJob } = workerState();
+
+const cancel = crons.add({
+	key: 'cleanup',
+	name: 'Clean up expired sessions',
+	schedule: '*/15 * * * *', // every 15 minutes
+	timeZone: '', // the server's time zone
+	enabled: true,
+	immediate: false,
+	task: async () => {
+		try {
+			await useJob('cleanUpSessions')(); // a function in jobs/, declared on Jobs
+		} catch (e) {
+			log.error('cleanup failed', e);
+		}
+	}
+});
+if (!cancel) {
+	// the expression was invalid: nothing was scheduled
+}
+
+crons.has('cleanup'); // true
+crons.length; // how many schedules this process holds, running or not
+crons.stop('cleanup'); // pauses it; true if the key exists
+crons.start('cleanup'); // resumes it, or starts one added with enabled: false
+crons.evict('cleanup'); // stops and forgets it; start('cleanup') now answers false
+cancel(); // the same as evict
+```
+
+- Adding a cron with a key that exists replaces it: the old schedule stops and the new one runs.
+  An invalid `schedule` still removes the old one, and `add` returns `undefined`.
+- `stopAll()` pauses every schedule but keeps them, so `start(key)` resumes each. Call it before
+  `closeWorker()` so no run starts while the worker shuts down:
+
+```ts
+process.on('SIGTERM', async () => {
+	utils.useCronMaster.stopAll();
+	await closeWorker();
+	process.exit(0);
+});
+```
+
+### A run at a set time
+
+`dateToCronExpression(date)` turns a date into a schedule for that minute, read in the process's
+time zone, so leave `timeZone` empty to match: `dateToCronExpression(new Date(2027, 0, 15, 9, 30))` is `'30 9 15 1 *'`. The expression has no
+year, so it matches again every year. For a single run, evict the cron from its own task:
+
+```ts
+// inside the work() callback, where useJob = workerState().useJob
+const at = new Date(Date.now() + 2 * 60 * 60 * 1000); // two hours from now
+const key = `reminder-${invoiceId}`;
+utils.useCronMaster.add({
+	key,
+	name: `Invoice ${invoiceId} reminder`,
+	schedule: utils.useCronMaster.dateToCronExpression(at),
+	timeZone: '',
+	enabled: true,
+	immediate: false,
+	task: async () => {
+		utils.useCronMaster.evict(key);
+		await useJob('sendReminder')({ invoiceId });
+	}
+});
+```
+
+### Schedules kept in the database
+
+Schedules added in code are lost when the worker restarts. To keep schedules that users create, store
+them in a model named `Service`, and call `init` when the worker starts. `init` reads every `Service`
+record whose `status` is `'running'` or `'starting'` and queues each, with `command: 'start'`, on the
+`cronJobs` queue. Your worker turns each job back into a cron:
+
+```ts
+// modules/service/model.ts (SQL; on MongoDB, id: x.objectId())
+import { defineModel, v } from 'appbee';
+
+const schema = v.object({
+	id: v.number(),
+	name: v.string(),
+	action: v.string(), // the job to run, from jobs/
+	cronExpression: v.string(),
+	timeZone: v.string(),
+	params: v.string(), // JSON, passed to the job
+	createdBy: v.number(),
+	status: v.picklist(['running', 'starting', 'stopped'])
+});
+
+export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys: ['id'] });
+```
+
+```ts
+// worker.ts
+import { work, workerState, utils } from 'appbee';
+
+await work(import.meta.dirname, () => {
+	const { useWorker, useJob } = workerState();
+
+	useWorker('cronJobs').processJob(async (job) => {
+		const { id, name, action, cronExpression, timeZone, params, command } = job.data;
+		if (command === 'start') {
+			utils.useCronMaster.add({
+				key: `service-${id}`,
+				name,
+				schedule: cronExpression,
+				timeZone,
+				enabled: true,
+				immediate: false,
+				task: () => useJob(action)(JSON.parse(params))
+			});
+		}
+	});
+
+	utils.useCronMaster.init({ source: utils.useSource('core') });
+});
+```
+
+Each job's data holds the record's `id`, `name`, `action`, `timeZone`, `cronExpression`, `params`
+and `createdBy`, plus `command`. `init` only queues the jobs; what a job does is up to your worker.
 
 ## Logging
 
