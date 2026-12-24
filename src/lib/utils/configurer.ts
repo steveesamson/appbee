@@ -226,7 +226,11 @@ const configureRestServer = async (base: string, extension: Params = {}) => {
 	components.dataSources = await configureSources(configuration.store);
 
 	// Load models
-	components.models = await loadModels({ store: configuration.store, useSource });
+	components.models = await loadModels({
+		store: configuration.store,
+		useSource,
+		multiTenant: configuration.application?.useMultiTenant === true
+	});
 	await useGlobals(isDev, base, components.models);
 	//Load middlewares
 	components.modules.middlewares = await loadMiddlewares();
@@ -251,7 +255,11 @@ const configureWorker = async (base: string, extension: Params = {}) => {
 	components.dataSources = await configureSources(configuration.store);
 
 	// Load models
-	components.models = await loadModels({ store: configuration.store, useSource });
+	components.models = await loadModels({
+		store: configuration.store,
+		useSource,
+		multiTenant: configuration.application?.useMultiTenant === true
+	});
 	await useGlobals(isDev, base, components.models);
 	components.modules.plugins = await loadPlugins();
 	components.modules.jobs = await loadJobs();

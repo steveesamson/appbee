@@ -200,4 +200,52 @@ describe('use-captcha.js', () => {
 			appState({ useRedis: undefined } as never);
 		}
 	});
+
+	// On put, patch and destroy, schema validation runs before route guards and drops fields the
+	// schema doesn't declare, so the verifier falls back to the body and query as sent.
+	it('should read the fields from the raw body when validation dropped them', async () => {
+		const token = await issue();
+		const next = vi.fn();
+		const req = {
+			context: { params: { id: 1 }, query: {}, data: { name: 'Ann' } },
+			body: { data: { name: 'Ann', captcha: 'abc9', captchaToken: token } }
+		} as unknown as Request;
+		await useCaptchaVerifier()(req, capture().res, next);
+		expect(next).toHaveBeenCalledOnce();
+		expect(req.context).toEqual({ params: { id: 1 }, query: {}, data: { name: 'Ann' } });
+	});
+
+	it('should read the fields from the query string, as DELETE sends them', async () => {
+		const token = await issue();
+		const next = vi.fn();
+		const req = {
+			context: { params: { id: 1 }, query: {} },
+			query: { captcha: 'abc9', captchaToken: token }
+		} as unknown as Request;
+		await useCaptchaVerifier()(req, capture().res, next);
+		expect(next).toHaveBeenCalledOnce();
+	});
+
+	it('should remove the captcha fields from the context once the answer is right', async () => {
+		const token = await issue();
+		const req = {
+			context: { params: {}, data: { email: 'a@x.io', captcha: 'abc9', captchaToken: token } }
+		} as unknown as Request;
+		await useCaptchaVerifier()(req, capture().res, vi.fn());
+		expect(req.context).toEqual({ params: {}, data: { email: 'a@x.io' } });
+	});
+
+	it('should prefer the context to the raw body', async () => {
+		const token = await issue();
+		const next = vi.fn();
+		await useCaptchaVerifier()(
+			{
+				context: { data: { captcha: 'abc9', captchaToken: token } },
+				body: { data: { captcha: 'wrong', captchaToken: token } }
+			} as unknown as Request,
+			capture().res,
+			next
+		);
+		expect(next).toHaveBeenCalledOnce();
+	});
 });

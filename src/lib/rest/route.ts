@@ -103,7 +103,7 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 		routes[module] = route;
 	}
 
-	const { sanitizeRead, createSchema, updateSchema, deleteSchema } = schema
+	const { sanitizeRead, sanitizeParams, createSchema, updateSchema, deleteSchema } = schema
 		? useSchema(schema)
 		: {};
 
@@ -152,7 +152,8 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 			const validators: RequestHandler[] = [];
 
 			if (updateSchema) {
-				validators.push(validateSchema(updateSchema!));
+				// Route params (`/:id`) through the field schemas first, as GET does.
+				validators.push(sanitizeParams!, validateSchema(updateSchema!));
 			}
 			if (handler.length) {
 				validators.push(...handler);
@@ -170,7 +171,7 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 			const validators: RequestHandler[] = [];
 
 			if (deleteSchema) {
-				validators.push(validateSchema(deleteSchema!));
+				validators.push(sanitizeParams!, validateSchema(deleteSchema!));
 			}
 			if (handler.length) {
 				validators.push(...handler);
@@ -186,7 +187,7 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 			path = normalizePath(path, mountPoint);
 			const validators: RequestHandler[] = [];
 			if (updateSchema) {
-				validators.push(validateSchema(updateSchema!));
+				validators.push(sanitizeParams!, validateSchema(updateSchema!));
 			}
 			if (handler.length) {
 				validators.push(...handler);

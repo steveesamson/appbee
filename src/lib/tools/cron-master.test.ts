@@ -8,6 +8,7 @@ import { commonModel } from '../utils/model-types/common.js';
 import { mongoDBModel } from '../utils/model-types/mongodb/mongo-model.js';
 import { useSource } from '$lib/utils/configurer.js';
 import { v, x } from '$lib/common/valibot.js';
+import { log } from './logger.js';
 
 describe('cron-master.js', () => {
 	let model: AppModel;
@@ -226,6 +227,58 @@ describe('cron-master.js', () => {
 				expect(fired).toHaveBeenCalled();
 			} finally {
 				useCronMaster.evict('every-second');
+				vi.useRealTimers();
+			}
+		});
+	});
+
+	describe('task errors', () => {
+		const errorsOf = (spy: ReturnType<typeof vi.spyOn>) =>
+			spy.mock.calls.map((args: unknown[]) => `${args[0]} ${(args[1] as Error)?.message}`);
+
+		it('logs an error thrown by an immediate run instead of throwing from add', () => {
+			const spy = vi.spyOn(log, 'error').mockImplementation(() => {});
+			try {
+				const add = () =>
+					useCronMaster.add({
+						...jobConfig,
+						key: 'throws-now',
+						name: 'Throws now',
+						immediate: true,
+						task: () => {
+							throw new Error('boom');
+						}
+					});
+				expect(add).not.toThrow();
+				expect(useCronMaster.has('throws-now')).toBe(true);
+				expect(errorsOf(spy)).toEqual(['Cron Throws now (throws-now) failed: boom']);
+			} finally {
+				useCronMaster.evict('throws-now');
+				spy.mockRestore();
+			}
+		});
+
+		it('logs errors thrown or rejected on schedule, and keeps the schedule', async () => {
+			vi.useFakeTimers();
+			const spy = vi.spyOn(log, 'error').mockImplementation(() => {});
+			try {
+				const rejects = vi.fn(async () => {
+					throw new Error('async boom');
+				});
+				useCronMaster.add({
+					...jobConfig,
+					key: 'rejects',
+					name: 'Rejects',
+					schedule: '* * * * * *',
+					task: rejects
+				});
+				await vi.advanceTimersByTimeAsync(2_500);
+				expect(rejects.mock.calls.length).toBeGreaterThanOrEqual(2);
+				expect(errorsOf(spy)).toContain('Cron Rejects (rejects) failed: async boom');
+				expect(useCronMaster.has('rejects')).toBe(true);
+			} finally {
+				useCronMaster.evict('rejects');
+				spy.mockRestore();
 				vi.useRealTimers();
 			}
 		});

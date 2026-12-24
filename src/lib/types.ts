@@ -486,6 +486,8 @@ export type Configuration = {
 export type ModelFactory = {
 	store: StoreConfigMap;
 	useSource: (source: string) => Source;
+	/** In a multi-tenant app a model never falls back to `core`: it must be given its tenant. */
+	multiTenant?: boolean;
 };
 
 export type Components = {

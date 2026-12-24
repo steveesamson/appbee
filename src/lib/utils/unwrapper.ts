@@ -23,3 +23,12 @@ export const useUnwrap = (
 	}
 	return { nuInput, unWrap };
 };
+
+/**
+ * Puts the request's `tenant` back on a validated context. Validation keeps only declared
+ * fields, while the tenant comes from the verified token and must survive it.
+ */
+export const keepTenant = (original: Params | undefined, validated: Params): Params => {
+	const tenant = original?.tenant;
+	return tenant === undefined ? validated : { ...validated, tenant };
+};

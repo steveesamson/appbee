@@ -17,7 +17,7 @@ const importModel = async (
 	modelName: string,
 	modelFile: string,
 	models: Models,
-	{ store, useSource }: ModelFactory,
+	{ store, useSource, multiTenant }: ModelFactory,
 	reject: (reason?: unknown) => void
 ) => {
 	if (fs.existsSync(modelFile)) {
@@ -29,7 +29,7 @@ const importModel = async (
 			);
 		}
 		addSchema(capitalize(modelName), model.schema);
-		makeModel(modelName, model, { store, models, useSource });
+		makeModel(modelName, model, { store, models, useSource, multiTenant });
 	}
 	// else {
 	//     reject(`Unable to load model:${modelName}, FileNotFound:${modelFile}`)

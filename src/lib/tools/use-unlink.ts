@@ -13,18 +13,38 @@ export const isInside = (root: string, target: string): boolean => {
 	return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);
 };
 
+type Holder = { files?: unknown; data?: unknown; query?: unknown };
+const isRecord = (value: unknown): value is Holder =>
+	!!value && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * The first `files` the request carries: at the top of the body, in its `data` (as appbee clients
+ * send records), or in the query string (`DELETE` has no body). The raw body and query come last,
+ * for routes whose schema validation already dropped the field from the context.
+ */
+const findFiles = (req: Request): unknown => {
+	const context = req.context as Holder | undefined;
+	const raw = req as unknown as Holder & { body?: unknown };
+	const body = isRecord(raw.body) ? raw.body : undefined;
+	const places = [context, context?.data, context?.query, body, body?.data, raw.query];
+	return places.filter(isRecord).find((place) => place.files !== undefined)?.files;
+};
+
+/** `files` as names: a comma-separated string or an array of strings. */
+const toNames = (files: unknown): string[] => {
+	const parts = Array.isArray(files)
+		? files.filter((s): s is string => typeof s === 'string')
+		: typeof files === 'string'
+			? files.split(',')
+			: [];
+	return parts.map((s) => s.trim()).filter((s) => !!s);
+};
+
 export const useUnlink = () => (req: Request, res: Response) => {
 	const {
 		env: { UPLOAD_DIR }
 	} = appState();
-	const { files = undefined } = req.context as { files?: string };
-	const fileList: string[] =
-		typeof files === 'string'
-			? files
-					.split(',')
-					.map((s: string) => s.trim())
-					.filter((s: string) => !!s)
-			: [];
+	const fileList = toNames(findFiles(req));
 
 	if (!fileList.length) {
 		return res.status(StatusCodes.BAD_REQUEST).json({ error: 'There are no files' });
