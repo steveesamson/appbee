@@ -68,10 +68,35 @@ export const useCaptcha = () => async (req: Request, res: Response) => {
 	res.status(StatusCodes.OK).json({ data: encodeURIComponent(captcha.data), token });
 };
 
+const isRecord = (value: unknown): value is Params =>
+	!!value && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Where the captcha fields can be: the request's `data`, the request itself, then the same in the
+ * body and query string as the client sent them. The raw body and query matter on `put`, `patch`
+ * and `destroy`, whose schema validation runs before route guards and drops undeclared fields.
+ * `DELETE` has no body, so there the fields come in the query string.
+ */
+const captchaSources = (req: Request): Params[] => {
+	const context = req.context as Params | undefined;
+	const raw = req as unknown as { body?: unknown; query?: unknown };
+	const body = isRecord(raw.body) ? raw.body : undefined;
+	return [context?.data, context, context?.query, body?.data, body, raw.query].filter(isRecord);
+};
+
+/** Removes the captcha fields from the context, so they never reach a record or a filter. */
+const dropFields = (req: Request, fields: string[]) => {
+	const context = req.context as Params | undefined;
+	for (const target of [context?.data, context, context?.query].filter(isRecord)) {
+		for (const field of fields) delete target[field];
+	}
+};
+
 /**
  * Middleware that checks a captcha answer against the token `use.captcha()` issued. Each token
  * can be checked once. With a Redis bus that holds across instances; without one, per process.
- * By default it reads `captcha` (the answer) and `captchaToken` from the request data.
+ * By default it reads `captcha` (the answer) and `captchaToken` from the request data, or from the
+ * query string, and removes both from `req.context` once the answer is right.
  */
 export const useCaptchaVerifier =
 	({ answerField = 'captcha', tokenField = 'captchaToken' } = {}) =>
@@ -79,8 +104,8 @@ export const useCaptchaVerifier =
 		const {
 			env: { SECRET }
 		} = appState();
-		const source: Params =
-			(req.context as { data?: Params })?.data ?? (req.context as Params) ?? {};
+		const source =
+			captchaSources(req).find((from) => answerField in from || tokenField in from) ?? {};
 		const answer = source[answerField];
 		const token = source[tokenField];
 		const reject = () => res.status(StatusCodes.BAD_REQUEST).json({ error: 'Invalid captcha.' });
@@ -108,5 +133,6 @@ export const useCaptchaVerifier =
 		if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
 			return reject();
 		}
+		dropFields(req, [answerField, tokenField]);
 		next?.();
 	};
