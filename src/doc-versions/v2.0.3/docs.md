@@ -368,6 +368,58 @@ export default defineLDAP({
 
 Read them where you need them: `const smtp = utils.useConfig('smtp')`.
 
+### Reading configuration
+
+`utils.useConfig(name)` returns the default export of `config/<name>.ts`, as written, in the server
+and the worker alike. It's typed for appbee's files: `application`, `store`, `security`, `policy`,
+`bus`, `view`, `smtp` and `ldap`.
+
+```ts
+// jobs/welcome.ts
+import { log, utils } from 'appbee';
+import { mailer } from '../lib/mailer.js'; // your own mail client
+
+export const sendWelcome = async ({ email }: { email: string }) => {
+	const smtp = utils.useConfig('smtp');
+	if (!smtp) {
+		log.warn('config/smtp.ts is missing: no welcome e-mail sent.');
+		return;
+	}
+	const { appName } = utils.useConfig('application');
+	await mailer.send({ from: smtp.sender, to: email, subject: `Welcome to ${appName}` });
+};
+```
+
+```ts
+const { appName } = utils.useConfig('application'); // 'Shop'
+const { tokenExpiresIn } = utils.useConfig('security'); // '2h'
+const tenants = Object.keys(utils.useConfig('store')); // ['core', 'acme', 'globex']
+```
+
+- A file that doesn't exist gives `undefined`: check `smtp`, `ldap`, `view` and `bus` before use.
+- The configuration is loaded by `serve` and `work`. Call `useConfig` inside handlers, jobs, crons and
+  functions, not at the top of a module, where it runs before loading and gives `undefined`.
+- It returns the settings with their secrets (`security.secret`, store passwords, SMTP credentials).
+  Send clients only the fields they need, never a whole configuration.
+- Extra keys in a config file are kept: `defineSecret({ secret, supportEmail: 'help@shop.example.com' })`
+  makes `utils.useConfig('security').supportEmail` available.
+
+Every file in `config/` is loaded, your own included, so `config/payments.ts` is
+`utils.useConfig('payments')` at run time. TypeScript only knows appbee's names; for your own
+files, import the file instead, which keeps its type:
+
+```ts
+// config/payments.ts
+export default { currency: 'NGN', provider: 'paystack' };
+```
+
+```ts
+// modules/orders/controller.ts
+import payments from '../../config/payments.js';
+
+const currency = payments.currency; // 'NGN', typed
+```
+
 ## Models
 
 ```ts
