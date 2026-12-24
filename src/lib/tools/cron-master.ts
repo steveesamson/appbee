@@ -15,6 +15,22 @@ import { useDataPager } from './data-pager.js';
 
 import { log } from '$lib/tools/logger.js';
 
+/**
+ * Runs a cron's task and logs what it throws or rejects with. node-cron drops task errors without
+ * a word, and a throwing `immediate` run used to escape from `add` itself.
+ */
+const guardTask = (cron: CronConfig) => () => {
+	const fail = (error: unknown) => log.error(`Cron ${cron.name} (${cron.key}) failed:`, error);
+	try {
+		const result = (cron.task as () => unknown)();
+		if (result && typeof (result as Promise<unknown>).then === 'function') {
+			(result as Promise<unknown>).then(undefined, fail);
+		}
+	} catch (error) {
+		fail(error);
+	}
+};
+
 const createCronMaster = (): CronMaster => {
 	const cronStack: Params<CronJob> = {};
 	return {
@@ -79,7 +95,8 @@ const createCronMaster = (): CronMaster => {
 			// node-cron 4 dropped the `scheduled` option and schedule() always starts the task, so
 			// disabled jobs used to run anyway. createTask() makes a stopped task; start it only
 			// when the job is enabled.
-			const runner: ScheduledTask = cronRunner.createTask(cron.schedule, cron.task, {
+			const task = guardTask(cron);
+			const runner: ScheduledTask = cronRunner.createTask(cron.schedule, task, {
 				timezone,
 				name: cron.key
 			});
@@ -91,7 +108,7 @@ const createCronMaster = (): CronMaster => {
 
 			cronStack[cron.key] = job;
 			if (cron.immediate && cron.enabled) {
-				cron.task();
+				task();
 			}
 			log.debug(`Added Job:${cron.name}.`);
 

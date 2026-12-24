@@ -1528,8 +1528,8 @@ export default defineCron({
 - `schedule` takes five fields (minute, hour, day of month, month, day of week) or six, with seconds
   first: `'*/30 * * * * *'` runs every 30 seconds.
 - `immediate: true` runs the task once when it is added, but only when `enabled` is `true`.
-- The task's errors, thrown or rejected, are not logged, and the schedule keeps running. Catch
-  them in the task.
+- An error the task throws or rejects with is logged as `Cron <name> (<key>) failed:`, and the
+  schedule keeps running. An `immediate` run that fails doesn't stop `add` either.
 - Crons run in the process that adds them. Add them in one worker process only: every process that
   adds a cron runs it.
 
@@ -1539,7 +1539,7 @@ export default defineCron({
 
 ```ts
 // worker.ts, inside the work() callback
-import { log, utils, workerState } from 'appbee';
+import { utils, workerState } from 'appbee';
 
 const crons = utils.useCronMaster;
 const { useJob } = workerState();
@@ -1552,11 +1552,7 @@ const cancel = crons.add({
 	enabled: true,
 	immediate: false,
 	task: async () => {
-		try {
-			await useJob('cleanUpSessions')(); // a function in jobs/, declared on Jobs
-		} catch (e) {
-			log.error('cleanup failed', e);
-		}
+		await useJob('cleanUpSessions')(); // a function in jobs/, declared on Jobs
 	}
 });
 if (!cancel) {
