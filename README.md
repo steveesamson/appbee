@@ -1394,6 +1394,114 @@ queue.on('failed', (event) => log.warn(event)); // { jobId: '8', failedReason: '
 
 A completed job is removed from Redis at once; the last 5000 failed jobs are kept.
 
+## Loading related records
+
+`utils.useDataLoader()` adds fields from related records to records you already have, on MongoDB
+models. It runs one `find` per related model, however many records you pass, instead of one per
+record. On SQL models, join the related table in the model's `pipeline` instead (see Pipelines).
+
+Here each post carries its author's id in `authorId`, and the loader adds the author's `name` and
+`email`:
+
+```ts
+// modules/posts/model.ts and modules/users/model.ts (MongoDB)
+const posts = v.object({ id: x.objectId(), title: v.string(), authorId: x.objectId() });
+const users = v.object({ id: x.objectId(), name: v.string(), email: v.string() });
+```
+
+```ts
+// modules/posts/controller.ts
+import { Route, StatusCodes, appState, utils } from 'appbee';
+
+const { get } = Route('Posts', '/posts');
+
+get('/with-authors', async (req, res) => {
+	const { model } = appState();
+	const Posts = model.Posts(req);
+	const Users = model.Users(req);
+
+	const { data: posts, error } = await Posts.find({ query: {} });
+	if (error || !posts) {
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	const load = utils.useDataLoader();
+	const data = await load({
+		name: 'post authors', // shown in errors and debug logs
+		input: posts,
+		pipeline: [{ model: Users, from: 'authorId', to: 'id', includes: 'name,email' }]
+	});
+	res.status(StatusCodes.OK).json({ data });
+});
+```
+
+```
+GET /posts/with-authors
+  200 { data: [
+    { id: '6650…923', title: 'Hello', authorId: '6650…921', name: 'Ann', email: 'ann@example.com' },
+    { id: '6650…924', title: 'Again', authorId: '6650…922', name: 'Bo', email: 'bo@example.com' }
+  ] }
+```
+
+Each entry of `pipeline` loads one related model:
+
+- `model`: the related model. `from`: the field on your records that holds the related key.
+  `to`: the field on the related model that the key matches, usually `id`.
+- `includes`: `'name,email'` adds those fields only, and `1` adds every field except the related
+  record's `id`. An entry without `includes` is skipped.
+- `map`: renames the added fields, as `'from=>to'` pairs:
+  `map: 'name=>authorName,email=>authorEmail'` adds `authorName` and `authorEmail`.
+- Several entries load several models, all at once:
+  `[{ model: Users, from: 'authorId', ... }, { model: Teams, from: 'teamId', ... }]`.
+
+Pass an array of records to get an array back, or one record to get one record back. Your records'
+own fields win: a loaded field whose name a record already has is dropped, so use `map` to rename
+it. A record whose key matches nothing comes back unchanged. `debug: true` logs each step.
+
+## Paging through records
+
+`utils.useDataPager` walks through every record that matches a filter, one page at a time, so a job
+or cron can handle a large collection without loading it whole. It works on SQL and MongoDB models
+alike. `onPage` receives each page and, except on the last page, a `next` function that loads the
+following one:
+
+```ts
+// jobs/newsletter.ts: e-mail every active user, 500 at a time
+import { log, utils, workerState } from 'appbee';
+import { sendMail } from '../lib/mail.js'; // your own mailer
+
+export const sendNewsletter = () =>
+	new Promise<void>((done) => {
+		const Users = workerState().model.Users({});
+		const pager = utils.useDataPager<{ id: number; email: string }>({
+			model: Users,
+			params: { status: 'active' }, // the find query
+			includes: 'id,email', // default 1: every field
+			LIMIT: 500, // the page size; default 200
+			onPage: async (users, next) => {
+				for (const { email } of users) {
+					await sendMail(email);
+				}
+				if (next) next();
+				else done();
+			},
+			onError: (error) => log.error(`newsletter: ${error}`)
+		});
+		pager.start();
+	});
+```
+
+- Pages follow the model's key order. With 5 matching records and `LIMIT: 2`, `onPage` receives 2,
+  2 and 1 records, and `next` is `undefined` with the last page.
+- Call `next()` when you are ready for the next page, after your own work for this page, so only one
+  page is in memory at a time. Not calling it stops the paging.
+- If a page fails to load, `onError` receives the error and `onPage` is called once more with an
+  empty page and no `next`. Without `onError`, the error is logged.
+- `params` filters as in `find`, on MongoDB too: `params: { authorId: id }` with a string id matches
+  an `x.objectId()` field.
+- Pages are read by offset. Records that stop matching `params` while you page, because you updated
+  or deleted them, shift the later pages, and some records are skipped. Page on a filter your own
+  work doesn't change, or collect the ids first.
+
 ## Crons
 
 A cron is a scheduled task. Describe one with `defineCron`, conventionally in `crons/`, and add it
