@@ -704,6 +704,96 @@ post('/:id/avatar', async (req, res) => {
 Errors thrown or rejected in a handler are answered with a 500 instead of hanging the request.
 `head` and `options` have no default handler: declare them with your own.
 
+### Validating a request with `use.schema`
+
+`use.schema(schema)` is a middleware that validates `req.context` against a valibot object schema,
+for routes whose input isn't a model's record: a contact form, a search, extra rules on an update.
+It answers 400 with every problem, or replaces `req.context` with the schema's output and continues:
+
+```ts
+// modules/contact/controller.ts
+import { Route, StatusCodes, use, v, type PostContext } from 'appbee';
+
+const { post } = Route('Contact', '/contact');
+
+const contactSchema = v.object({
+	data: v.object({
+		email: v.pipe(v.string(), v.email()),
+		message: v.pipe(v.string(), v.minLength(10))
+	})
+});
+
+post('/', use.schema(contactSchema), async (req, res) => {
+	const { email, message } = (req.context as PostContext<{ email: string; message: string }>).data;
+	// ...send the message
+	res.status(StatusCodes.ACCEPTED).json({ data: { email } });
+});
+```
+
+```
+POST /contact  { "data": { "email": "ann@example.com", "message": "Hello there, team" } }
+  202 { data: { email: 'ann@example.com' } }
+POST /contact  { "data": { "email": "nope", "message": "short" } }
+  400 { error: 'data.email: Invalid email: Received "nope"; data.message: Invalid length: Expected >=10 but received 5' }
+POST /contact  {}
+  400 { error: 'data: Invalid key: Expected "data" but received undefined' }
+```
+
+The schema describes the whole context, not just the body: `data` and the body's other fields,
+`params` for route parameters, and `query` for a GET or DELETE query string. Query values and route
+parameters arrive as strings, so convert them in the schema:
+
+```ts
+const { get } = Route('Search', '/search');
+
+const searchSchema = v.object({
+	query: v.object({
+		q: v.pipe(v.string(), v.minLength(2)),
+		page: v.optional(v.pipe(v.string(), v.toNumber(), v.integer()), '1')
+	})
+});
+
+get('/', use.schema(searchSchema), async (req, res) => {
+	const { q, page } = (req.context as unknown as v.InferOutput<typeof searchSchema>).query;
+	// GET /search?q=ab&page=3 gives { q: 'ab', page: 3 }; without page, page is 1
+	res.status(StatusCodes.OK).json({ data: { q, page } });
+});
+```
+
+**Everything the schema doesn't declare is removed** from `req.context`, at every level: extra
+fields in `data`, the body's other fields, `params`, `query`, and GET's `limit`, `offset` and the
+other paging options. Only the token's tenant is kept. So declare what later functions read:
+
+```ts
+// POST /contact/:topic: declare params, or req.context.params is gone in the handler
+const topicSchema = v.object({
+	params: v.object({ topic: v.picklist(['sales', 'support']) }),
+	data: v.object({ email: v.pipe(v.string(), v.email()) })
+});
+post('/:topic', use.schema(topicSchema), async (req, res) => {
+	/* ... */
+});
+```
+
+Before a default `put`, `patch` or `destroy` handler, `use.schema` adds rules on top of the model's
+schema, which has already run. The default handler finds the record through `params` and `query`,
+so pass them through with `v.any()`:
+
+```ts
+// modules/notes/controller.ts: titles of at least 3 characters on update
+const { put, destroy } = Route('Notes', '/notes');
+
+const keep = { params: v.any(), query: v.optional(v.any()) };
+
+put(
+	'/:id',
+	use.schema(v.object({ ...keep, data: v.object({ title: v.pipe(v.string(), v.minLength(3)) }) }))
+);
+```
+
+Without `params`, the update answers 400
+`Updates and deletes need at least one equality condition (for example id=3).`
+
 ### Another module's model
 
 The third argument serves a module from another module's model:
