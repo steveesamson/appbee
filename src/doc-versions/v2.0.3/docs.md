@@ -643,6 +643,81 @@ In your own handlers, add the condition to the query:
 A `PUT` that sets `deleted: true` still answers 404, because the pipeline hides the post once it is
 updated. To mark posts deleted, write a handler of its own that answers with the post as it was.
 
+## Connections
+
+appbee opens one connection for each entry in `config/store.ts` when it starts, and
+`utils.useSource(name)` returns it as `{ db, storeType }`. During a request appbee picks the
+connection itself (`core`, or the tenant's), which is why `appState().model.Posts(req)` just works.
+Outside a request, in the worker, a cron or a plugin, a single-tenant app's models use `core`:
+
+```ts
+// jobs/archive.ts
+import { workerState } from 'appbee';
+
+export const countPosts = async () => {
+	const { model } = workerState();
+	const Posts = model.Posts({}); // core; the same as { source: utils.useSource('core') }
+	const { recordCount } = await Posts.find({ query: {}, limit: 1 });
+	return recordCount;
+};
+```
+
+- Pass `{ source: utils.useSource(name) }` to use another connection.
+- A multi-tenant app has no default: outside a request, pass the tenant's connection, or the model
+  throws when called (`context.db is not a function`). See Multi-tenancy.
+- A model with its own `store` (see Models) always uses that connection and ignores the one you
+  pass, so `model.Plans({})` works anywhere. It doesn't change the request either:
+  `model.Plans(req)` followed by `model.Posts(req)` still gives `Posts` the tenant's connection.
+- `useSource` with a name that isn't in `config/store.ts` returns `undefined`.
+
+The same model can read another connection of the same kind. With an `archive` database beside
+`core`:
+
+```ts
+// config/store.ts
+export default defineStore({
+	core: {
+		type: 'pg',
+		host: 'db',
+		database: 'shop',
+		user: 'shop',
+		password: process.env.DB_PASSWORD
+	},
+	archive: {
+		type: 'pg',
+		host: 'db',
+		database: 'shop_archive',
+		user: 'shop',
+		password: process.env.DB_PASSWORD
+	}
+});
+```
+
+```ts
+const live = model.Posts({ source: utils.useSource('core') });
+const old = model.Posts({ source: utils.useSource('archive') });
+const { data: oldPosts } = await old.find({ query: { year: 2019 } });
+```
+
+`db` is the driver's own handle, for queries a model doesn't cover. `storeType` says which it is:
+the store's `type`, such as `'pg'`, `'sqlite3'` or `'mongodb'`.
+
+```ts
+// SQL: db is the knex instance
+const core = utils.useSource('core');
+const { n } = await core.db('posts').count({ n: '*' }).first();
+const rows = await core.db.raw('select title from posts where created_at > ?', [since]);
+```
+
+```ts
+// MongoDB: db is the database (a mongodb Db)
+const events = utils.useSource('events');
+const logins = await events.db.collection('events').countDocuments({ kind: 'login' });
+```
+
+Queries through `db` skip the model: no schema, no `excludes`, no pipeline and no broadcasts. In a
+multi-tenant app, `useSource(tenant)` is the tenant's connection (see Multi-tenancy).
+
 ## Routes
 
 Each `modules/<module>/controller.ts` declares its routes with `Route(module, mountPoint)`. The
@@ -1687,9 +1762,10 @@ post('/:id/welcome', async (req, res) => {
 
 ### Jobs that use models
 
-The worker loads the models too: `workerState().model.Posts({})` gives the same model as
-`appState().model.Posts(req)` on the server. Job data is stored as JSON, so send ids, not records,
-and expect a MongoDB id to arrive as a string.
+The worker loads the models too: `workerState().model.Posts({})` is the model that
+`appState().model.Posts(req)` is on the server, on `core` (see Connections). In a multi-tenant app,
+pass the tenant's connection instead, as under Multi-tenancy. Job data is stored as JSON, so send
+ids, not records, and expect a MongoDB id to arrive as a string.
 
 The server queues one job per record, here on a SQL model and on a MongoDB model:
 
@@ -1727,7 +1803,7 @@ The worker reads each record, updates it, and tells signed-in clients:
 ```ts
 // worker.ts
 import { ObjectId } from 'mongodb';
-import { work, workerState } from 'appbee';
+import { utils, work, workerState } from 'appbee';
 
 const summarise = (text: string) => text.slice(0, 140);
 
@@ -1735,7 +1811,7 @@ await work(import.meta.dirname, () => {
 	const { useWorker, useBus, model } = workerState();
 
 	useWorker('post-summaries').processJob(async (job) => {
-		const Posts = model.Posts({});
+		const Posts = model.Posts({ source: utils.useSource('core') });
 		const { data: post, error } = await Posts.find({ query: { id: job.data.id } });
 		if (error || !post) {
 			throw new Error(error ?? `No post ${job.data.id}`); // the job fails
@@ -1752,7 +1828,7 @@ await work(import.meta.dirname, () => {
 	});
 
 	useWorker('note-summaries').processJob(async (job) => {
-		const Notes = model.Notes({});
+		const Notes = model.Notes({ source: utils.useSource('core') });
 		const id = new ObjectId(`${job.data.id}`); // model calls need the ObjectId, not the string
 		const { data: note, error } = await Notes.find({ query: { id } });
 		if (error || !note) {
@@ -1863,7 +1939,7 @@ import { sendMail } from '../lib/mail.js'; // your own mailer
 
 export const sendNewsletter = () =>
 	new Promise<void>((done) => {
-		const Users = workerState().model.Users({});
+		const Users = workerState().model.Users({ source: utils.useSource('core') });
 		const pager = utils.useDataPager<{ id: number; email: string }>({
 			model: Users,
 			params: { status: 'active' }, // the find query
