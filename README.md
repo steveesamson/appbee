@@ -212,7 +212,7 @@ export default defineApp({
 	port: 8000,
 	spa: false,
 	ioTransport: ['websocket', 'polling'],
-	useMultiTenant: false,
+	useMultiTenant: false, // a database per tenant: see Multi-tenancy
 	mountRestOn: '/api', // optional prefix for every route: /api/users
 	allowedOrigins: ['https://shop.example.com'], // CORS for browsers; '*' for any. Default: none
 	trustProxy: 1, // trust one proxy's X-Forwarded-* headers. Default: none
@@ -726,7 +726,8 @@ The changes the server broadcasts are described under [Realtime](#realtime).
 ## Realtime
 
 Clients connect with Socket.IO and pass their token as `auth.token`. Writes they send over the
-socket are broadcast to the other clients as `comets` events, one per changed record:
+socket are broadcast as `comets` events, one per changed record, to every client in the room, the
+sender included:
 
 ```ts
 type Comet = {
@@ -740,7 +741,8 @@ type Comet = {
   socket. The same request over HTTP runs `postCreate`, `postUpdate` or `postDestroy` but
   broadcasts nothing.
 - Only sockets that connected with a valid token receive changes, and in a multi-tenant app only
-  those of the same tenant. A socket stops receiving when its token expires.
+  those of the tenant whose request made the change (see [Multi-tenancy](#multi-tenancy)). A socket
+  stops receiving when its token expires.
   `publicBroadcasts: true` in `config/application.ts` sends single-tenant changes to every socket.
 - With several servers, set `config/bus.ts`: changes then reach sockets on every server.
 
@@ -862,6 +864,209 @@ useBus().broadcast({ verb: 'update', room: 'notes', data: note }, 'authenticated
 
 From the worker, this needs `config/bus.ts` on the server too: the change travels through Redis to
 the server's sockets. See [Jobs](#jobs) for an example.
+
+## Multi-tenancy
+
+With `useMultiTenant: true` in `config/application.ts`, each tenant has its own database. A tenant
+is a connection in `config/store.ts`, and the `tenant` claim of the request's token names it:
+
+- Every request, over HTTP or the socket, needs a token with a `tenant` claim. Without one it
+  answers 401, and with a tenant that `config/store.ts` doesn't name, 403. The tenant comes only from
+  the verified token, never from the body or query.
+- That includes sign-in: a route that hands out tokens answers 401 too when the caller has none.
+  Issue tokens from a service outside the multi-tenant app, such as a separate single-tenant appbee
+  app, with the same `secret`.
+- Every tenant connection is opened at start-up. Adding a tenant means adding a connection and
+  restarting.
+
+### Tenant stores
+
+`core` decides whether models are SQL or MongoDB, so every tenant connection must be the same kind
+as `core`. Keep data all tenants share in `core`.
+
+On SQL, here one PostgreSQL database per tenant:
+
+```ts
+// config/store.ts
+import { defineStore } from 'appbee';
+
+const pg = (database: string) =>
+	({
+		type: 'pg',
+		host: process.env.DB_HOST,
+		user: 'shop',
+		password: process.env.DB_PASSWORD,
+		database
+	}) as const;
+
+export default defineStore({
+	core: pg('shop_core'), // shared: plans, settings
+	acme: pg('shop_acme'),
+	globex: pg('shop_globex')
+});
+```
+
+On MongoDB, one database per tenant on the same server:
+
+```ts
+// config/store.ts
+import { defineStore } from 'appbee';
+
+const mongo = (database: string) =>
+	({ type: 'mongodb', connectionString: process.env.MONGO_URL, database }) as const;
+
+export default defineStore({
+	core: mongo('shop_core'),
+	acme: mongo('shop_acme'),
+	globex: mongo('shop_globex')
+});
+```
+
+A token's tenant can be any connection name, `core` included, so sign only tenant names you mean.
+
+### Tenant and shared models
+
+A model without `store` uses the tenant's connection. A model with `store` always uses that
+connection, whatever the tenant, which suits data every tenant shares:
+
+```ts
+// modules/posts/model.ts: each tenant's own posts (SQL: id: v.number(); MongoDB: id: x.objectId())
+import { defineModel, v } from 'appbee';
+
+const schema = v.object({ id: v.number(), title: v.string() });
+
+export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys: ['id'] });
+```
+
+```ts
+// modules/plans/model.ts: the same plans for every tenant
+import { defineModel, v } from 'appbee';
+
+const schema = v.object({ id: v.number(), name: v.string() });
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'core',
+	insertKey: 'id',
+	uniqueKeys: ['id']
+});
+```
+
+With default routes for both, tokens for `acme` and `globex` see different posts and the same
+plans:
+
+```text
+POST /posts  { "data": { "title": "Q3" } }   token { id: 1, tenant: 'acme' }
+  201 { data: { id: 1, title: 'Q3' } }         stored in shop_acme
+
+GET /posts                                   token { id: 2, tenant: 'globex' }
+  200 { data: [], recordCount: 0 }             read from shop_globex
+
+GET /plans                                   either token
+  200 { data: [{ id: 1, name: 'free' }, { id: 2, name: 'pro' }], recordCount: 2 }   from shop_core
+
+GET /posts                                   no token, or no tenant claim
+  401 { error: 'Unable to determine tenant in a multi tenant env.' }
+
+GET /posts                                   token { id: 3, tenant: 'initech' }
+  403 { error: 'Unknown tenant.' }
+```
+
+On MongoDB the answers are the same, with string ids such as `'6650c2f1a1b2c3d4e5f60719'`.
+
+In your own handlers, `appState().model.Posts(req)` is already the tenant's model, and
+`req.context.tenant` holds the tenant's name. Schema validation keeps it, so a model's schema
+doesn't declare `tenant`, and a `tenant` sent in the body or query is ignored.
+
+### Outside a request
+
+Code that runs outside a request (the worker, crons, plugins) has no token, so give the model the
+tenant's connection with `utils.useSource(tenant)`. Without a connection, a tenant model's calls
+throw. Put the tenant in each job's data, and broadcast to the tenant's sockets, which are in the
+room `` `tenant:${tenant}` ``:
+
+```ts
+// modules/posts/controller.ts: the server queues the job with its tenant
+post('/:id/summarise', async (req, res) => {
+	const job = await appState().useQueue!('post-summaries').addJob({
+		tenant: req.context.tenant,
+		id: Number(req.context.params.id)
+	});
+	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
+});
+```
+
+```ts
+// worker.ts
+import { ObjectId } from 'mongodb';
+import { work, workerState, utils } from 'appbee';
+
+await work(import.meta.dirname, () => {
+	const { useWorker, useBus, model } = workerState();
+
+	// SQL
+	useWorker('post-summaries').processJob(async (job) => {
+		const { tenant, id } = job.data as { tenant: string; id: number };
+		const Posts = model.Posts({ source: utils.useSource(tenant) });
+		const { data, error } = await Posts.update({ query: { id }, data: { summarised: true } });
+		if (error) throw new Error(error);
+		useBus().broadcast({ verb: 'update', room: 'posts', data }, `tenant:${tenant}`);
+	});
+
+	// MongoDB
+	useWorker('note-summaries').processJob(async (job) => {
+		const { tenant, id } = job.data as { tenant: string; id: string };
+		const Notes = model.Notes({ source: utils.useSource(tenant) });
+		const { data, error } = await Notes.update({
+			query: { id: new ObjectId(id) },
+			data: { summarised: true }
+		});
+		if (error) throw new Error(error);
+		useBus().broadcast({ verb: 'update', room: 'notes', data }, `tenant:${tenant}`);
+	});
+});
+```
+
+A cron that visits every tenant loops over the connection names, leaving out shared ones:
+
+```ts
+const tenants = Object.keys(utils.useConfig('store')).filter((name) => name !== 'core');
+for (const tenant of tenants) {
+	const Posts = workerState().model.Posts({ source: utils.useSource(tenant) });
+	await Posts.destroy({ query: { 'created <': cutoff } });
+}
+```
+
+### Realtime
+
+A socket that connects with a tenant's token joins that tenant's room, `` `tenant:${tenant}` ``.
+Writes through the default `post`, `put`, `patch` and `destroy` routes over the socket reach that
+tenant's sockets only, on SQL and MongoDB alike:
+
+```ts
+// in the browser: one socket per tenant, each with its tenant's token
+const acme = io('https://api.example.com', { auth: { token: acmeToken } });
+const globex = io('https://api.example.com', { auth: { token: globexToken } });
+
+acme.on('comets', (comet) => {
+	// { verb: 'create', room: 'posts', data: { id: 7, title: 'Q3' } }
+	// (on MongoDB: data: { id: '6650c1f2a1b2c3d4e5f60718', title: 'Q3' })
+});
+globex.on('comets', () => {
+	// never called for acme's changes
+});
+
+acme.emit('post', { path: '/posts', data: { data: { title: 'Q3' } } }, () => {});
+```
+
+In your own handlers, `publishCreate(req.aware(), data)` and the others send the change to the
+request's tenant in the same way. Elsewhere, name the room:
+
+```ts
+useBus().broadcast({ verb: 'update', room: 'posts', data: post }, `tenant:${tenant}`);
+```
+
+A model change published without a tenant is dropped, so it never reaches another tenant.
 
 ## Policies
 
