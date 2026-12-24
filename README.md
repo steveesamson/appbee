@@ -1711,6 +1711,59 @@ const slug = utils.usePlugin('slugify')('Hello World'); // 'hello-world'
 
 `appState().plugin` on the server and `workerState().plugin` in the worker hold the same functions.
 
+A plugin can be any named export, not only a function: a constant, a configured client, an object of
+helpers. Each process loads it once, so state it keeps is shared by everything in that process:
+
+```ts
+// plugins/pricing.ts
+import { utils } from 'appbee';
+
+export const CURRENCY = 'NGN';
+
+export const formatPrice = (kobo: number) =>
+	new Intl.NumberFormat('en-NG', { style: 'currency', currency: CURRENCY }).format(kobo / 100);
+
+// A plugin can use another one, and the configuration, from inside its functions.
+export const priceLabel = (title: string, kobo: number) =>
+	`${utils.usePlugin('slugify')(title)}: ${formatPrice(kobo)}`;
+
+declare global {
+	interface Plugins {
+		CURRENCY: typeof CURRENCY;
+		formatPrice: typeof formatPrice;
+		priceLabel: typeof priceLabel;
+	}
+}
+```
+
+```ts
+// modules/products/controller.ts
+import { Route, StatusCodes, appState, utils } from 'appbee';
+
+const { get } = Route('Products', '/products');
+
+get('/:id/label', async (req, res) => {
+	const { data, error } = await appState()
+		.model.Products(req)
+		.find({
+			query: { id: req.context.params.id }
+		});
+	if (error || !data) {
+		return res.status(StatusCodes.NOT_FOUND).json({ error: 'No such product.' });
+	}
+	const label = utils.usePlugin('priceLabel')(data.title, data.price);
+	res.status(StatusCodes.OK).json({ data: { label } }); // 'blue-mug: ₦4,500.00'
+});
+```
+
+- Plugins are meant to be used inside routes: call `usePlugin` in a route handler, or in a job, a
+  cron or another plugin's function. At the top of a controller or middleware file it throws at
+  start-up (`Cannot read properties of undefined`), because plugins load after those files.
+- A name that no plugin exports gives `undefined`.
+- Names are shared by all files in `plugins/`. When two files export the same name, the file later
+  in alphabetical order wins, so keep names distinct.
+- Use named exports. A default export becomes a plugin named `default`.
+
 ## Jobs
 
 Jobs are functions the worker runs from a Redis queue (BullMQ), so slow work leaves the request.
