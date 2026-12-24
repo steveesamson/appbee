@@ -498,6 +498,38 @@ export default defineModel<typeof schema>({
 Records come back with `id` as a string on MongoDB and as the column's value (usually a number) on
 SQL.
 
+`x.objectId()` accepts only a 24-character hex string and gives an `ObjectId`. Pass it a message to
+replace valibot's own, which reads `Invalid objectId: Expected unknown but received "nope"`:
+
+```ts
+author_id: x.objectId('author_id must be a user id'),
+```
+
+### Record types with `Infer`
+
+`Infer<typeof schema>` is the type of one record, for your own functions, jobs and plugins:
+
+```ts
+// modules/users/model.ts
+import { defineModel, v, type Infer } from 'appbee';
+
+const schema = v.object({
+	id: v.number(),
+	email: v.pipe(v.string(), v.email()),
+	name: v.string()
+});
+export type User = Infer<typeof schema>; // { id: number; email: string; name: string }
+
+export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys: ['id', 'email'] });
+```
+
+```ts
+// plugins/greeting.ts
+import type { User } from '../modules/users/model.js';
+
+export const greeting = (user: Pick<User, 'name'>) => `Hello, ${user.name}`;
+```
+
 ### Pipelines
 
 A model's `pipeline` adds to the query of every find: joins, computed fields, extra conditions.
@@ -920,6 +952,80 @@ put(
 
 Without `params`, the update answers 400
 `Updates and deletes need at least one equality condition (for example id=3).`
+
+### The model's own schemas with `useSchema`
+
+`useSchema(schema)` gives the schemas the default handlers validate with, built from a model's
+schema, so your own routes and jobs can check input the same way:
+
+- `createSchema`: `{ data }`, where `data` is the record with `id` optional.
+- `readSchema`: `{ query, params, limit, offset, orderBy, orderDirection, search, includes }`,
+  where `query` is any part of the record.
+- `updateSchema`: `{ data, query, params }`, where `data` and `query` are any part of the record
+  (`query` may be `{}`), and `params` or `query` must have a value: otherwise
+  `Either params or query is required`.
+- `deleteSchema`: `{ query, params }`, with the same rule.
+
+Each strips fields the model doesn't declare. Export the schema from the model file to reuse it:
+
+```ts
+// modules/posts/model.ts
+import { defineModel, v } from 'appbee';
+
+export const schema = v.object({
+	id: v.number(),
+	title: v.pipe(v.string(), v.minLength(3)),
+	status: v.optional(v.string())
+});
+
+export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys: ['id'] });
+```
+
+A route that creates records on another path can then validate with the model's create rules:
+
+```ts
+// modules/posts/controller.ts
+import { Route, StatusCodes, appState, use, useSchema, type PostContext } from 'appbee';
+import { schema } from './model.js';
+
+const { post } = Route('Posts', '/posts');
+const { createSchema } = useSchema(schema);
+
+// POST /posts/drafts { "data": { "title": "Hello" } }: same rules as POST /posts
+//   201 { data: { id: 1, title: 'Hello', status: 'draft' } }
+// POST /posts/drafts { "data": { "title": "Hi" } }
+//   400 { error: 'data.title: Invalid length: Expected >=3 but received 2' }
+post('/drafts', use.schema(createSchema), async (req, res) => {
+	const { data } = req.context as PostContext<{ title: string }>;
+	const result = await appState()
+		.model.Posts(req)
+		.create({ data: { ...data, status: 'draft' } });
+	if (result.error) return res.status(result.status ?? 500).json({ error: result.error });
+	res.status(StatusCodes.CREATED).json({ data: result.data });
+});
+```
+
+Outside a request, parse with valibot directly:
+
+```ts
+// jobs/import-posts.ts
+import { useSchema, v, workerState } from 'appbee';
+import { schema } from '../modules/posts/model.js';
+
+const { createSchema } = useSchema(schema);
+
+export const importPosts = async (rows: unknown[]) => {
+	const Posts = workerState().model.Posts({});
+	for (const row of rows) {
+		const parsed = v.safeParse(createSchema, { data: row });
+		if (parsed.success) await Posts.create({ data: parsed.output.data });
+	}
+};
+```
+
+`sanitizeRead` and `sanitizeParams` are the middlewares that turn query and route values into the
+schema's types (an id string into a number when the schema converts it, a hex string into an
+`ObjectId`) before a default handler runs. You rarely need them yourself.
 
 ### Another module's model
 
@@ -2100,6 +2206,23 @@ Configuration:
   `'content-type': 'application/json'` in it, `post` and `put` send their JSON as `text/plain`, and
   an appbee API doesn't read the body.
 
+## One value or a list
+
+`utils.asArray(value)` gives an array: a list as it is, one value in a list, and nothing at all as
+`[]`. Use it for input that may come as one value or several, such as a repeated query parameter
+(`?tag=a` gives `'a'`, `?tag=a&tag=b` gives `['a', 'b']`):
+
+```ts
+import { utils } from 'appbee';
+
+utils.asArray(['a', 'b']); // ['a', 'b']
+utils.asArray('a'); // ['a']
+utils.asArray(undefined); // []
+```
+
+Any falsy value gives `[]`, so `0`, `''` and `false` are lost: `utils.asArray(0)` is `[]`, not
+`[0]`.
+
 ## Awaiting without try/catch
 
 `utils.raa(promise)` ("resolve async await") waits for a promise and never throws. It resolves to
@@ -2302,8 +2425,48 @@ and `createdBy`, plus `command`. `init` only queues the jobs; what a job does is
 
 ## Logging
 
-Set `APPBEE_LOG_LEVEL` (`debug`, `info`, `warn`, `error`, `silent`), or call `setLogger` to send
-appbee's logs to your own logger. `log` is appbee's logger, for your code too.
+`log` is appbee's logger, for your code too. It has `debug`, `info`, `warn` and `error`, which take
+the same arguments as `console`:
+
+```ts
+import { log } from 'appbee';
+
+log.info('Imported posts', { count: 12 });
+log.error('Payment failed', err);
+```
+
+Messages below the current level are dropped. The level is `info` unless you set it:
+
+- `APPBEE_LOG_LEVEL=debug` (or `info`, `warn`, `error`, `silent`) in the environment.
+- `setLogLevel('warn')` in code, which wins over the environment. `setLogLevel(undefined)` goes
+  back to the environment's level, and `'silent'` turns logging off.
+
+`setLogger` sends everything, appbee's own messages included, to another logger. Anything with the
+four methods works, such as pino or winston, or your own:
+
+```ts
+// index.ts
+import { serve, setLogger, setLogLevel, type Logger } from 'appbee';
+
+const json =
+	(level: string) =>
+	(message: unknown, ...rest: unknown[]) =>
+		process.stdout.write(JSON.stringify({ level, time: Date.now(), message, rest }) + '\n');
+
+const jsonLogger: Logger = {
+	debug: json('debug'),
+	info: json('info'),
+	warn: json('warn'),
+	error: json('error')
+};
+
+setLogger(jsonLogger);
+setLogLevel(process.env.NODE_ENV === 'production' ? 'warn' : 'debug');
+
+await serve(import.meta.dirname);
+```
+
+The logger is set per process: set it in the worker's entry file too.
 
 ## Development
 
