@@ -1169,6 +1169,79 @@ useBus().broadcast({ verb: 'update', room: 'posts', data: post }, `tenant:${tena
 
 A model change published without a tenant is dropped, so it never reaches another tenant.
 
+## Tokens
+
+`utils.useToken()` resolves to `{ sign, verify }`, which issue and check the tokens appbee reads on
+every request: JWTs signed with `security.secret` (HS256). Sign the claims you want in
+`req.currentUser` when a user signs in:
+
+```ts
+// modules/auth/controller.ts (SQL)
+import { Route, StatusCodes, appState, utils, type PostContext } from 'appbee';
+
+const { post } = Route('Auth', '/auth');
+
+post('/login', async (req, res) => {
+	const { email, password } = (req.context as PostContext<{ email: string; password: string }>)
+		.data;
+	const Users = appState().model.Users(req);
+	// The model's excludes hide password from find, so read the hash from the table itself.
+	const user = await Users.db('users').where({ email }).first('id', 'password', 'role');
+
+	const encrypt = await utils.useEncrypt();
+	if (!user || !(await encrypt.verify(password, user.password))) {
+		return res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Wrong email or password.' });
+	}
+	const tokens = await utils.useToken();
+	const token = await tokens.sign({ id: user.id, role: user.role });
+	res.status(StatusCodes.OK).json({ data: { token } });
+});
+```
+
+On MongoDB, read the hash with
+`await Users.db.collection('users').findOne({ email }, { projection: { password: 1, role: 1 } })`,
+whose key is `_id`. Store passwords hashed: `await (await utils.useEncrypt()).hash(plain)` gives a
+salted scrypt hash for the `password` field, and `verify(plain, stored)` checks one.
+
+The client sends the token as `Authorization: Bearer <token>`, or as `auth.token` on the socket.
+appbee checks it on every request and puts its claims in `req.currentUser`:
+
+```ts
+const { get } = Route('Users', '/users');
+
+get('/me', (req, res) => {
+	res.status(StatusCodes.OK).json({ data: req.currentUser });
+});
+```
+
+```
+POST /auth/login  { "data": { "email": "ann@example.com", "password": "s3cret-pass" } }
+  200 { data: { token: 'eyJhbGciOiJIUzI1NiIs...' } }
+GET /users/me     Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
+  200 { data: { id: 1, role: 'admin', iat: 1798145287, exp: 1798231687 } }
+```
+
+- A missing, altered, expired or foreign token leaves `req.currentUser` undefined; it doesn't answer
+  401 by itself. Refuse such requests with a policy (see Policies).
+- Tokens expire after `security.tokenExpiresIn`: a day by default, seconds, a duration such as
+  `'2h'`, or `false` for no expiry. Claims with their own `exp` keep it.
+- A token can't be withdrawn before it expires, so keep the expiry short for powerful claims.
+- Anyone holding a token can read its claims: they are signed, not encrypted. Put ids and roles in
+  it, never passwords or other secrets.
+- In a multi-tenant app, the `tenant` claim picks the tenant (see Multi-tenancy).
+
+`verify(token)` checks a token yourself, for one that arrives another way, such as a link in an
+e-mail. It resolves to the claims, or `undefined` for a bad or expired token:
+
+```ts
+const claims = await (await utils.useToken()).verify(tokenFromLink);
+if (!claims) {
+	return res.status(StatusCodes.BAD_REQUEST).json({ error: 'This link has expired.' });
+}
+```
+
+Without `security.secret`, `sign` and `verify` both resolve to `undefined` and log an error.
+
 ## Policies
 
 A policy is a request guard in `policies/`, named after its file and switched on per route in
