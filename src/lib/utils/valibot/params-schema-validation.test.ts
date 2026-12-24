@@ -69,4 +69,16 @@ describe('validateParams (exported as `schema`)', () => {
 		expect(next).not.toHaveBeenCalled();
 		expect(out).toEqual({ status: 400, body: { error: 'a is required' } });
 	});
+
+	it('keeps the tenant, which the schema does not declare', () => {
+		const schema = v.object({ a: v.optional(v.string()) });
+		const { req, next } = run(schema, { a: 'x', tenant: 'acme' });
+		expect(next).toHaveBeenCalled();
+		expect(req.context).toEqual({ a: 'x', tenant: 'acme' });
+	});
+	it('adds no tenant when the request has none', () => {
+		const schema = v.object({ a: v.optional(v.string()) });
+		const { req } = run(schema, { a: 'x' });
+		expect(req.context).toEqual({ a: 'x' });
+	});
 });

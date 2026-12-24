@@ -14,15 +14,21 @@ const { Route, routes } = await import('./route.js');
 const hex = '6650c1f2a1b2c3d4e5f60718';
 const update = vi.fn(async () => ({ data: { id: hex, title: 'renamed' } }));
 const destroy = vi.fn(async () => ({ data: { id: hex, title: 'gone' } }));
+const create = vi.fn(async () => ({ data: { id: hex, title: 'new' } }));
+const publishCreate = vi.fn();
+const publishUpdate = vi.fn();
+const publishDestroy = vi.fn();
 const model = {
+	create,
 	update,
 	destroy,
-	publishUpdate: vi.fn(),
-	publishDestroy: vi.fn()
+	publishCreate,
+	publishUpdate,
+	publishDestroy
 } as unknown as AppModel;
 components.models = { Notes: () => model } as unknown as Models;
 
-Route('Notes', '/notes').put('/:id').patch('/:id').destroy('/:id');
+Route('Notes', '/notes').post('/').put('/:id').patch('/:id').destroy('/:id');
 const chain = (key: string) =>
 	Object.values(routes).find((route) => route.mountPoint === '/notes')![key] as ((
 		req: Request,
@@ -43,7 +49,9 @@ const run = async (key: string, context: Params) => {
 			return res;
 		}
 	} as unknown as Response;
-	const req = { context, aware: () => ({ context }) } as unknown as Request;
+	const req = { context } as unknown as Request;
+	// As restRouter does: publish* sees the context as it is after validation.
+	req.aware = () => ({ context: req.context });
 	const fns = chain(key);
 	// Some functions call next() without waiting for it: run each in turn instead.
 	for (const fn of fns) {
@@ -75,5 +83,33 @@ describe('default write routes on a MongoDB model', () => {
 		expect(out.status).toBe(200);
 		const [{ query }] = destroy.mock.calls[0] as unknown as [{ query: Params }];
 		expect(query.id).toBeInstanceOf(ObjectId);
+	});
+});
+
+describe('default write routes in a multi-tenant app', () => {
+	// The tenant is set from the verified token and is not in the schema: validation must keep it,
+	// or publish* has no tenant to broadcast to and the change reaches nobody.
+	const tenantOf = (publish: ReturnType<typeof vi.fn>) =>
+		(publish.mock.calls.at(-1) as unknown as [{ context: Params }])[0].context.tenant;
+
+	it('post keeps the tenant for publishCreate', async () => {
+		const out = await run('post /notes', { tenant: 'acme', data: { title: 'new' } });
+		expect(out.status).toBe(201);
+		expect(tenantOf(publishCreate)).toBe('acme');
+	});
+
+	it.each(['put', 'patch'])('%s keeps the tenant for publishUpdate', async (m) => {
+		await run(`${m} /notes/:id`, {
+			tenant: 'acme',
+			params: { id: hex },
+			query: {},
+			data: { title: 'renamed' }
+		});
+		expect(tenantOf(publishUpdate)).toBe('acme');
+	});
+
+	it('delete keeps the tenant for publishDestroy', async () => {
+		await run('delete /notes/:id', { tenant: 'acme', params: { id: hex }, query: {} });
+		expect(tenantOf(publishDestroy)).toBe('acme');
 	});
 });

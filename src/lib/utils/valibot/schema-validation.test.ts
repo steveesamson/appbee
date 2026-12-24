@@ -63,5 +63,27 @@ describe('schema-validation.js', () => {
 			expect(res.status).toHaveBeenCalled();
 			expect(res.json).toHaveBeenCalled();
 		});
+		it('keeps the tenant from the token, which the schema does not declare', () => {
+			const req = {
+				context: {
+					tenant: 'acme',
+					data: { id: '1', name: 'Steve', email: 'steve@example.com' }
+				}
+			} as unknown as Request;
+			const next = vi.fn();
+			validateSchema(schema)(req, {} as Response, next);
+			expect(next).toHaveBeenCalled();
+			expect(req.context).toEqual({
+				tenant: 'acme',
+				data: { id: '1', name: 'Steve', email: 'steve@example.com' }
+			});
+		});
+		it('adds no tenant when the request has none', () => {
+			const req = {
+				context: { data: { id: '1', name: 'Steve', email: 'steve@example.com' } }
+			} as unknown as Request;
+			validateSchema(schema)(req, {} as Response, vi.fn());
+			expect(req.context).not.toHaveProperty('tenant');
+		});
 	});
 });

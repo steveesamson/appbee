@@ -1,6 +1,6 @@
 import { type Request, type Response, type NextFunction, type Context } from '$lib/types.js';
 import { v } from '$lib/common/valibot.js';
-import { useUnwrap } from '$lib/utils/unwrapper.js';
+import { keepTenant, useUnwrap } from '$lib/utils/unwrapper.js';
 import type { ModelSchema } from '$lib/utils/valibot/schema.js';
 import { StatusCodes } from 'http-status-codes';
 
@@ -10,7 +10,9 @@ export const validateSchema = <T extends ModelSchema>(schema: T) => {
 		const { nuInput, unWrap } = useUnwrap(context);
 		const { issues, output, success } = v.safeParse(schema, nuInput);
 		if (success) {
-			req.context = unWrap(output) as Context;
+			// The schema has no `tenant`, so keep the one the verified token set: realtime
+			// broadcasts and anything else after validation need it.
+			req.context = keepTenant(context, unWrap(output)) as Context;
 			next!();
 		} else {
 			const error = v.flatten(issues);
