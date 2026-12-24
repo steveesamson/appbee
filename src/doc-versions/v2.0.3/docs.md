@@ -1513,6 +1513,83 @@ export const sendNewsletter = () =>
   or deleted them, shift the later pages, and some records are skipped. Page on a filter your own
   work doesn't change, or collect the ids first.
 
+## Calling other APIs
+
+`utils.useFetch()` is a small HTTP client for calling another API from the server, the worker or a
+plugin, typically another appbee app. It never throws: every call resolves to the response body
+plus its `status`, or to `{ error, status }`:
+
+```ts
+// worker.ts, inside the work() callback: set the base URL and headers once
+import { utils } from 'appbee';
+
+const api = utils.useFetch();
+api.configure('https://billing.example.com', {
+	headers: {
+		'content-type': 'application/json', // keep it: these headers replace the defaults
+		authorization: `Bearer ${process.env.BILLING_TOKEN}`
+	}
+});
+```
+
+```ts
+// jobs/invoice.ts
+import { utils } from 'appbee';
+
+type Invoice = { id: number; customerId: number; amount: number };
+
+export const createInvoice = async (input: { customerId: number; amount: number }) => {
+	const api = utils.useFetch();
+	const { data, error, status } = await api.post<Invoice>('/invoices', input);
+	if (error) {
+		throw new Error(`Billing answered ${status}: ${error}`);
+	}
+	return data; // { id: 31, customerId: 7, amount: 5000 }
+};
+```
+
+| Call                                         | Request                                                  |
+| -------------------------------------------- | -------------------------------------------------------- |
+| `get('/invoices', { status: 'open' })`       | `GET /invoices?status=open`                              |
+| `post('/invoices', { amount: 5000 })`        | `POST /invoices` with `{ "data": { "amount": 5000 } }`   |
+| `put('/invoices/31', { amount: 4000 })`      | `PUT /invoices/31` with `{ "data": { "amount": 4000 } }` |
+| `destroy('/invoices/31', { reason: 'dup' })` | `DELETE /invoices/31?reason=dup`                         |
+| `uploadFile('/invoices/31/pdf', form)`       | `POST` with a `FormData` body, as `multipart/form-data`  |
+
+- `post` and `put` send the record inside `data`, as an appbee route expects. An API that wants the
+  record itself receives `{ "data": { ... } }`. There is no `patch`.
+- `get` and `destroy` send their second argument as the query string.
+- `head` and `options` send no request: they always answer `{ status: 200 }`.
+
+What a call resolves to:
+
+```ts
+await api.get('/invoices/31');
+// 200 with { data: { id: 31 } } gives { data: { id: 31 }, status: 200 }: the body, plus status
+await api.post('/invoices', {});
+// 400 with { error: 'Invalid input.' } gives { error: 'Invalid input.', status: 400 }: the body's
+// error, else its message
+await api.get('/report.html');
+// 502 with an HTML body gives { error: 'Bad Gateway', status: 502 }: the status text
+await api.destroy('/invoices/31');
+// 204 gives { status: 204 }
+await api.get('/invoices/31'); // server down
+// { error: 'fetch failed', status: 444 }
+```
+
+A JSON array comes back as `data`: `[1, 2]` gives `{ data: [1, 2], status: 200 }`.
+
+Configuration:
+
+- `configure(baseUrl, options?)` sets the base URL and merges `options` (a `fetch` `RequestInit`)
+  into the defaults. `setOptions(options)` merges options only.
+- Both apply to the whole process: every `useFetch()` shares one base URL and one set of options,
+  so one process talks to one API this way.
+- Every path is appended to the base URL, so once it is set, pass paths, not full URLs.
+- Options are merged one level deep: `headers` replaces the default headers as a whole. Without
+  `'content-type': 'application/json'` in it, `post` and `put` send their JSON as `text/plain`, and
+  an appbee API doesn't read the body.
+
 ## Crons
 
 A cron is a scheduled task. Describe one with `defineCron`, conventionally in `crons/`, and add it
