@@ -406,7 +406,152 @@ returns a list.
   `$unset`, `$setOnInsert` and `$currentDate`; SQL models take values in `data` only.
 - **destroy** returns the deleted records, or 404 when nothing matches.
 - **pipeline** customises every find: a MongoDB model returns extra aggregation stages, a SQL model
-  receives the knex query builder (`pipeline(q) { q.join(...) }`).
+  receives the knex query builder. See [Pipelines](#pipelines).
+
+### Pipelines
+
+A model's `pipeline` adds to the query of every find: joins, computed fields, extra conditions.
+Both examples below return each post with its author's `username` as `author`, and hide posts
+marked `deleted`.
+
+On a SQL store, `pipeline(q)` receives the knex query builder:
+
+```ts
+// modules/posts/model.ts
+import { defineModel, v, type SqlPipeline } from 'appbee';
+
+const schema = v.object({
+	id: v.number(),
+	title: v.string(),
+	author_id: v.number(),
+	deleted: v.boolean()
+});
+
+const pipeline: SqlPipeline = (q) => {
+	q.leftJoin('users', 'users.id', 'posts.author_id')
+		.select('users.username as author') // added to posts.*, not instead of it
+		.where('posts.deleted', false);
+};
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'blog',
+	insertKey: 'id',
+	uniqueKeys: ['id'],
+	pipeline
+});
+```
+
+- It runs twice per find, on the records query and on the count, so it must do the same each time.
+- Leave `orderBy`, `limit` and `offset` to `find`, which applies them after the pipeline.
+- Prefer `leftJoin`: an inner join drops posts with no author. A one-to-many join (posts to
+  comments) repeats posts and inflates `recordCount`.
+- Name each column's table (`posts.deleted`). appbee does so for its own filters and sorting.
+- Request filters apply to the model's own table only: `?author=ann` does not filter on the
+  joined column. Put conditions on joined tables in the pipeline.
+- A selected alias is returned even when `includes` lists other columns.
+
+On a MongoDB store, `pipeline()` returns aggregation stages:
+
+```ts
+// modules/posts/model.ts
+import { defineModel, v, type MongoPipeline } from 'appbee';
+
+const schema = v.object({
+	id: v.string(),
+	title: v.string(),
+	author_id: v.string(), // an ObjectId in the collection
+	deleted: v.boolean()
+});
+
+const pipeline: MongoPipeline = () => [
+	{ $match: { deleted: false } },
+	{ $lookup: { from: 'users', localField: 'author_id', foreignField: '_id', as: 'authorDoc' } },
+	{ $unwind: { path: '$authorDoc', preserveNullAndEmptyArrays: true } },
+	{ $addFields: { author: '$authorDoc.username' } },
+	{ $project: { authorDoc: 0 } }
+];
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'blog',
+	insertKey: 'id',
+	uniqueKeys: ['id'],
+	pipeline
+});
+```
+
+- The stages run after the request's filter and before sorting, paging and counting, so a
+  `$match` here lowers `recordCount` too.
+- Leave `$sort`, `$skip` and `$limit` to `find`, which applies them after the pipeline.
+- Keep `preserveNullAndEmptyArrays: true` on `$unwind`, or posts with no author are dropped.
+- Unlike SQL, a field the pipeline adds is left out when `includes` lists columns: ask for it, as
+  in `includes=title,author`.
+
+#### Where the pipeline runs
+
+The pipeline shapes what `find` returns, wherever it is called from: `GET` routes, your own
+handlers, the data loader and the pager. `create`, `update` and `destroy` also answer through
+`find`, so their results carry the pipeline's fields (here `author`), and so do the socket
+broadcasts made from them. The pipeline never decides which records they write:
+
+| Call      | Records written                                 | Result                                     |
+| --------- | ----------------------------------------------- | ------------------------------------------ |
+| `create`  | the new records                                 | the new records, read again through `find` |
+| `update`  | those matching the filter, without the pipeline | those records, read again through `find`   |
+| `destroy` | those matching the filter, without the pipeline | those records, read through `find` first   |
+
+A condition in the pipeline, like `deleted = false` above, therefore hides records from reads
+only. When it hides a record a write touched, the write still happens but its result leaves the
+record out:
+
+```ts
+const Posts = appState().model.Posts(req);
+
+await Posts.create({ data: { title: 'Draft', author_id: 1, deleted: true } });
+// The post is inserted, but the result has no data: POST /posts answers 500.
+
+await Posts.update({ query: { id: 7 }, data: { deleted: true } });
+// Post 7 is updated, but the result has no data: PUT /posts/7 answers 404 and nothing is broadcast.
+
+await Posts.destroy({ query: { id: 8 } }); // post 8 was already marked deleted
+// Post 8 is deleted from the store, but the result has no data: DELETE /posts/8 answers 404.
+```
+
+To keep writes away from the records the pipeline hides, give the writes the same condition. On
+default routes, a guard adds it to the filter and a pre-create routine sets it on new records:
+
+```ts
+// modules/posts/controller.ts
+import {
+	Route,
+	definePreCreate,
+	type RequestHandler,
+	type PutContext,
+	type DeleteContext
+} from 'appbee';
+
+const { post, put, destroy } = Route('Posts', '/posts');
+
+const liveOnly: RequestHandler = (req, _res, next) => {
+	const context = req.context as PutContext | DeleteContext;
+	context.query = { ...context.query, deleted: false };
+	next?.();
+};
+
+post(
+	'/',
+	definePreCreate(() => ({ deleted: false }))
+);
+put('/:id', liveOnly); // a deleted post answers 404 and is left as it is
+destroy('/:id', liveOnly);
+```
+
+In your own handlers, add the condition to the query:
+`Posts.update({ query: { id: 7, deleted: false }, data })`.
+
+A `PUT` that sets `deleted: true` still answers 404, because the pipeline hides the post once it is
+updated. To mark posts deleted, write a handler of its own that answers with the post as it was.
 
 ## Routes
 
