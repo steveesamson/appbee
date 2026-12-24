@@ -408,6 +408,33 @@ returns a list.
 - **pipeline** customises every find: a MongoDB model returns extra aggregation stages, a SQL model
   receives the knex query builder. See [Pipelines](#pipelines).
 
+On MongoDB, declare the key, and any field that holds an ObjectId, with `x.objectId()`. Request
+values are strings, and the schema turns them into ObjectIds; with `v.string()`, `GET /notes/:id`
+matches nothing. Your own model calls (in handlers that skip validation, jobs, plugins) get values
+as you pass them, so convert ids there with `new ObjectId(id)` from `mongodb`:
+
+```ts
+// modules/notes/model.ts, on a MongoDB store
+import { defineModel, v, x } from 'appbee';
+
+const schema = v.object({
+	id: x.objectId(),
+	title: v.string(),
+	author_id: v.optional(x.objectId()),
+	summary: v.optional(v.string())
+});
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'docs',
+	insertKey: 'id',
+	uniqueKeys: ['id']
+});
+```
+
+Records come back with `id` as a string on MongoDB and as the column's value (usually a number) on
+SQL.
+
 ### Pipelines
 
 A model's `pipeline` adds to the query of every find: joins, computed fields, extra conditions.
@@ -455,12 +482,12 @@ On a MongoDB store, `pipeline()` returns aggregation stages:
 
 ```ts
 // modules/posts/model.ts
-import { defineModel, v, type MongoPipeline } from 'appbee';
+import { defineModel, v, x, type MongoPipeline } from 'appbee';
 
 const schema = v.object({
-	id: v.string(),
+	id: x.objectId(),
 	title: v.string(),
-	author_id: v.string(), // an ObjectId in the collection
+	author_id: x.objectId(), // stored as an ObjectId, so $lookup matches users._id
 	deleted: v.boolean()
 });
 
@@ -694,6 +721,148 @@ socket.emit('post', { path: '/users', data: { data: { name: 'Ann' } } }, (reply)
 socket.on('comets', (change) => {}); // model changes the server broadcasts
 ```
 
+The changes the server broadcasts are described under [Realtime](#realtime).
+
+## Realtime
+
+Clients connect with Socket.IO and pass their token as `auth.token`. Writes they send over the
+socket are broadcast to the other clients as `comets` events, one per changed record:
+
+```ts
+type Comet = {
+	verb: 'create' | 'update' | 'destroy';
+	room: string; // the model's name in lower case: 'posts', 'notes'
+	data: Record<string, unknown>; // the record as the route answered it: excludes removed, pipeline fields added
+};
+```
+
+- Default `post`, `put`, `patch` and `destroy` routes broadcast when the request came over the
+  socket. The same request over HTTP runs `postCreate`, `postUpdate` or `postDestroy` but
+  broadcasts nothing.
+- Only sockets that connected with a valid token receive changes, and in a multi-tenant app only
+  those of the same tenant. A socket stops receiving when its token expires.
+  `publicBroadcasts: true` in `config/application.ts` sends single-tenant changes to every socket.
+- With several servers, set `config/bus.ts`: changes then reach sockets on every server.
+
+### A SQL model
+
+`Posts` is on a SQL store, so ids are numbers:
+
+```ts
+// in the browser, with socket.io-client
+const socket = io('https://api.example.com', { auth: { token } });
+
+socket.emit('post', { path: '/posts', data: { data: { title: 'Hello' } } }, ({ status, data }) => {
+	// status 201, data { id: 12, title: 'Hello' }
+});
+socket.emit('put', { path: '/posts/12', data: { data: { title: 'Hello again' } } }, () => {});
+socket.emit('delete', { path: '/posts/12' }, () => {});
+
+// Every signed-in client, the sender included, then receives:
+// { verb: 'create', room: 'posts', data: { id: 12, title: 'Hello' } }
+// { verb: 'update', room: 'posts', data: { id: 12, title: 'Hello again' } }
+// { verb: 'destroy', room: 'posts', data: { id: 12, title: 'Hello again' } }
+```
+
+### A MongoDB model
+
+`Notes` is on a MongoDB store with `id: x.objectId()` and the author pipeline of
+[Pipelines](#pipelines), so ids are strings and records carry `author`:
+
+```ts
+socket.emit(
+	'post',
+	{ path: '/notes', data: { data: { title: 'Hello', author_id: '6650c1f2a1b2c3d4e5f60718' } } },
+	({ status, data }) => {
+		// status 201, data { id: '6650c2...', title: 'Hello', author_id: '6650c1...', author: 'ann' }
+	}
+);
+
+// { verb: 'create', room: 'notes', data: { id: '6650c2...', title: 'Hello', author_id: '6650c1...', author: 'ann' } }
+```
+
+One listener can keep both lists current, since each record's `id` is its key:
+
+```ts
+const lists: Record<string, Map<unknown, Record<string, unknown>>> = {
+	posts: new Map(), // keyed by number
+	notes: new Map() // keyed by string
+};
+
+socket.on('comets', ({ verb, room, data }) => {
+	const list = lists[room];
+	if (!list) return;
+	if (verb === 'destroy') list.delete(data.id);
+	else list.set(data.id, data);
+});
+```
+
+### From your own handlers
+
+Handlers of your own broadcast with the model's `publishCreate`, `publishUpdate` and
+`publishDestroy`. Each runs the model's `post...` hook, then broadcasts if the request came over
+the socket:
+
+```ts
+// modules/posts/controller.ts (SQL)
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { post } = Route('Posts', '/posts');
+
+post('/:id/publish', async (req, res) => {
+	const Posts = appState().model.Posts(req);
+	const { data, error, status } = await Posts.update({
+		query: { id: Number(req.context.params.id) },
+		data: { published: true }
+	});
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	Posts.publishUpdate(req.aware(), data);
+	res.status(StatusCodes.OK).json({ data });
+});
+```
+
+```ts
+// modules/notes/controller.ts (MongoDB)
+import { ObjectId } from 'mongodb';
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { post } = Route('Notes', '/notes');
+
+post('/:id/archive', async (req, res) => {
+	const Notes = appState().model.Notes(req);
+	const { data, error, status } = await Notes.update({
+		// post handlers skip the schema, so the id is still a string here
+		query: { id: new ObjectId(`${req.context.params.id}`) },
+		data: { archived: true }
+	});
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	Notes.publishUpdate(req.aware(), data);
+	res.status(StatusCodes.OK).json({ data });
+});
+```
+
+### From anywhere else
+
+Outside a socket request (an HTTP handler, a plugin, a queue event, the worker), send the change
+yourself with the bus: `useBus()` from `appState()` on the server or `workerState()` in the
+worker. Name the room the sockets that may see it are in: `'authenticated'` for signed-in sockets,
+`` `tenant:${tenant}` `` for a tenant's sockets in a multi-tenant app. Without a room it goes to
+every socket, signed in or not.
+
+```ts
+const { useBus } = appState();
+
+useBus().broadcast({ verb: 'update', room: 'posts', data: post }, 'authenticated');
+useBus().broadcast({ verb: 'update', room: 'notes', data: note }, 'authenticated');
+```
+
+From the worker, this needs `config/bus.ts` on the server too: the change travels through Redis to
+the server's sockets. See [Jobs](#jobs) for an example.
+
 ## Policies
 
 A policy is a request guard in `policies/`, named after its file and switched on per route in
@@ -811,6 +980,107 @@ post('/:id/welcome', async (req, res) => {
 	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
 });
 ```
+
+### Jobs that use models
+
+The worker loads the models too: `workerState().model.Posts({})` gives the same model as
+`appState().model.Posts(req)` on the server. Job data is stored as JSON, so send ids, not records,
+and expect a MongoDB id to arrive as a string.
+
+The server queues one job per record, here on a SQL model and on a MongoDB model:
+
+```ts
+// modules/posts/controller.ts (SQL)
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { post } = Route('Posts', '/posts');
+
+post('/:id/summarise', async (req, res) => {
+	const job = await appState().useQueue!('post-summaries').addJob({
+		id: Number(req.context.params.id)
+	});
+	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
+});
+```
+
+```ts
+// modules/notes/controller.ts (MongoDB)
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { post } = Route('Notes', '/notes');
+
+post('/:id/summarise', async (req, res) => {
+	// The id goes into the job as its hex string.
+	const job = await appState().useQueue!('note-summaries').addJob({
+		id: `${req.context.params.id}`
+	});
+	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
+});
+```
+
+The worker reads each record, updates it, and tells signed-in clients:
+
+```ts
+// worker.ts
+import { ObjectId } from 'mongodb';
+import { work, workerState } from 'appbee';
+
+const summarise = (text: string) => text.slice(0, 140);
+
+await work(import.meta.dirname, () => {
+	const { useWorker, useBus, model } = workerState();
+
+	useWorker('post-summaries').processJob(async (job) => {
+		const Posts = model.Posts({});
+		const { data: post, error } = await Posts.find({ query: { id: job.data.id } });
+		if (error || !post) {
+			throw new Error(error ?? `No post ${job.data.id}`); // the job fails
+		}
+		const updated = await Posts.update({
+			query: { id: post.id },
+			data: { summary: summarise(post.body) }
+		});
+		if (updated.error) {
+			throw new Error(updated.error);
+		}
+		useBus().broadcast({ verb: 'update', room: 'posts', data: updated.data }, 'authenticated');
+		return { id: post.id }; // the job's result
+	});
+
+	useWorker('note-summaries').processJob(async (job) => {
+		const Notes = model.Notes({});
+		const id = new ObjectId(`${job.data.id}`); // model calls need the ObjectId, not the string
+		const { data: note, error } = await Notes.find({ query: { id } });
+		if (error || !note) {
+			throw new Error(error ?? `No note ${job.data.id}`);
+		}
+		const updated = await Notes.update({ query: { id }, data: { summary: summarise(note.body) } });
+		if (updated.error) {
+			throw new Error(updated.error);
+		}
+		useBus().broadcast({ verb: 'update', room: 'notes', data: updated.data }, 'authenticated');
+		return { id: job.data.id };
+	});
+});
+```
+
+- A model's own `publishUpdate` broadcasts nothing in the worker, which has no socket request:
+  use `useBus().broadcast(...)` as above. See [Realtime](#realtime) for the rooms.
+- Errors from a model come back as `{ error }`, not as exceptions. Throw them, as above, so the job
+  is marked failed instead of completed.
+- With a string id, the MongoDB `find` above matches nothing and the job fails with
+  `No note ...`.
+
+The server can follow its jobs with `on('completed')` and `on('failed')` on the same queue:
+
+```ts
+const queue = appState().useQueue!('post-summaries');
+
+queue.on('completed', (event) => log.info(event)); // { jobId: '7', returnvalue: { id: 12 }, ... }
+queue.on('failed', (event) => log.warn(event)); // { jobId: '8', failedReason: 'No post 99', ... }
+```
+
+A completed job is removed from Redis at once; the last 5000 failed jobs are kept.
 
 ## Crons
 
