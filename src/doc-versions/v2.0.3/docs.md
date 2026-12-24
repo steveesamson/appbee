@@ -1590,6 +1590,50 @@ Configuration:
   `'content-type': 'application/json'` in it, `post` and `put` send their JSON as `text/plain`, and
   an appbee API doesn't read the body.
 
+## Awaiting without try/catch
+
+`utils.raa(promise)` ("resolve async await") waits for a promise and never throws. It resolves to
+`{ data }` when the promise resolves and to `{ error, status? }` when it rejects, the same shape the
+models answer with, so one `if (error)` handles both:
+
+```ts
+// modules/reports/controller.ts
+import { Route, StatusCodes, utils } from 'appbee';
+import { buildDailyReport } from './report.js'; // your own async function
+
+const { get } = Route('Reports', '/reports');
+
+get('/daily', async (req, res) => {
+	const { data, error, status } = await utils.raa(buildDailyReport(req));
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.OK).json({ data });
+});
+```
+
+- A value without `data` or `error` is wrapped: `{ total: 3 }` gives `{ data: { total: 3 } }`, and
+  an array `[1, 2]` gives `{ data: [1, 2] }`.
+- A value that has `data` or `error` already comes back as it is: `{ data: rows, recordCount: 2 }`
+  or `{ error: 'Not found', status: 404 }` keep every field.
+- A rejection gives its message as `error`: `new Error('boom')` gives `{ error: 'boom' }`, and a
+  rejected string is the message itself.
+- `status` is set when the error says what it means: a `status` or `statusCode` from 400 to 599 on
+  the error, 409 for a duplicate key and 400 for other constraint errors, on every database appbee
+  supports. Otherwise it is unset, which you answer as 500.
+
+```ts
+// a SQL insert through knex, on a table with a unique email
+const { error, status } = await utils.raa(
+	db('users').insert({ email: 'ann@example.com' }) // already taken
+);
+// error: "insert into `users` ... UNIQUE constraint failed: users.email", status: 409
+```
+
+A database error's message holds the SQL, so log it rather than send it to clients. Pass a promise
+of an object or an array: one that resolves to nothing, a number or a string gives a confusing
+`error` instead of `data`.
+
 ## Crons
 
 A cron is a scheduled task. Describe one with `defineCron`, conventionally in `crons/`, and add it
