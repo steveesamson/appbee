@@ -1200,8 +1200,7 @@ post('/login', async (req, res) => {
 
 On MongoDB, read the hash with
 `await Users.db.collection('users').findOne({ email }, { projection: { password: 1, role: 1 } })`,
-whose key is `_id`. Store passwords hashed: `await (await utils.useEncrypt()).hash(plain)` gives a
-salted scrypt hash for the `password` field, and `verify(plain, stored)` checks one.
+whose key is `_id`. Passwords are stored hashed, as under Password hashes.
 
 The client sends the token as `Authorization: Bearer <token>`, or as `auth.token` on the socket.
 appbee checks it on every request and puts its claims in `req.currentUser`:
@@ -1241,6 +1240,83 @@ if (!claims) {
 ```
 
 Without `security.secret`, `sign` and `verify` both resolve to `undefined` and log an error.
+
+## Password hashes
+
+`utils.useEncrypt()` resolves to `{ hash, verify }`, for storing passwords so that the database never
+holds them in plain text. `hash(plain)` makes a salted scrypt hash, and `verify(plain, stored)` says
+whether a password matches one. Hash when a user signs up:
+
+```ts
+// modules/auth/controller.ts
+import { Route, StatusCodes, appState, use, utils, v, type PostContext } from 'appbee';
+
+const { post } = Route('Auth', '/auth');
+
+const signupSchema = v.object({
+	data: v.object({
+		email: v.pipe(v.string(), v.email()),
+		password: v.pipe(v.string(), v.minLength(10))
+	})
+});
+
+post('/signup', use.schema(signupSchema), async (req, res) => {
+	const { email, password } = (req.context as PostContext<{ email: string; password: string }>)
+		.data;
+	const hashed = await (await utils.useEncrypt()).hash(password);
+	if (!hashed) {
+		return res
+			.status(StatusCodes.INTERNAL_SERVER_ERROR)
+			.json({ error: 'Could not save the password.' });
+	}
+	const Users = appState().model.Users(req);
+	const { data, error, status } = await Users.create({
+		data: { email, password: hashed, role: 'member' }
+	});
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.CREATED).json({ data }); // without password, with excludes: ['password']
+});
+```
+
+The same code works on SQL and MongoDB models. Check a password with `verify`, as the sign-in under
+Tokens does, and change it by checking the old one first:
+
+```ts
+// modules/users/controller.ts (SQL; on MongoDB read the hash with Users.db.collection('users'))
+const { post } = Route('Users', '/users');
+
+post('/me/password', async (req, res) => {
+	const { current, next } = (req.context as PostContext<{ current: string; next: string }>).data;
+	const Users = appState().model.Users(req);
+	const id = req.currentUser?.id;
+	const user = await Users.db('users').where({ id }).first('password');
+
+	const encrypt = await utils.useEncrypt();
+	if (!user || !(await encrypt.verify(current, user.password))) {
+		return res.status(StatusCodes.FORBIDDEN).json({ error: 'The current password is wrong.' });
+	}
+	const { error, status } = await Users.update({
+		query: { id },
+		data: { password: await encrypt.hash(next) }
+	});
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.OK).json({ data: { changed: true } });
+});
+```
+
+- A hash is 161 characters: 128 hex characters of hash, a dot, and 32 of salt, such as
+  `5a94fb44…dcff08262.0e60f327…1708e698c`. Give the column room for it.
+- The salt is random, so the same password hashes differently each time; compare with `verify`,
+  never by hashing again.
+- `verify` resolves to `true` or `false`, never throws, and answers `false` for a stored value that
+  isn't a hash. It takes the same time whichever part of the hash differs.
+- `hash` resolves to `undefined` only if it fails, for a value that isn't a string. It hashes an empty
+  string like any other, so check passwords' length before hashing, as `signupSchema` does.
+- Hashes made by appbee 1.x, with a shorter salt, still verify.
 
 ## Policies
 
