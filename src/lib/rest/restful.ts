@@ -63,20 +63,6 @@ const handleCreate =
 			sendModelError(res, { error, status });
 		}
 	};
-// type BaseDeleteOptions = {
-// 	params?: {
-// 		id?: unknown;
-// 	},
-// 	query?: Params;
-// }
-// type BaseSqlUpdateOptions = BaseDeleteOptions & {
-// 	data: Params;
-// }
-
-// type BaseMongoDBUpdateOptions = BaseDeleteOptions & {
-// 	[key in MongoUpdateType]?: Params;
-// }
-// type UpdateOptions = BaseSqlUpdateOptions | BaseMongoDBUpdateOptions;
 
 const handleUpdate = (getModel: GetModel) => async (req: Request, res: Response) => {
 	const { query: qry = {}, params = {}, data: input } = req.context as PutContext;

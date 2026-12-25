@@ -100,7 +100,6 @@ export function objectId(
 		message,
 		'~run'(dataset, config) {
 			const isValid = isObjectId();
-			// if (dataset.value) {
 			const { isOk, value } = isValid(dataset.value);
 			if (isOk) {
 				dataset.value = value;
@@ -110,9 +109,6 @@ export function objectId(
 				_addIssue(this, 'objectId', dataset, config);
 			}
 
-			// } else {
-			//     _addIssue(this, 'objectId', dataset, config);
-			// }
 			// @ts-expect-error unknown
 			return dataset as OutputDataset<ObjectId, ObjectIdIssue>;
 		}

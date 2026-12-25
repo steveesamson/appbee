@@ -58,9 +58,7 @@ const loader = (base: string) => {
 
 	const loadPolicy = async (policies: string[]): Promise<RequestHandler[]> => {
 		const policiesMap: RequestHandler[] = [];
-		// const middlewares = Router();
 		if (policies.includes('allowAll')) {
-			// middlewares.use(allowAll);
 			policiesMap.push(allowAll as RequestHandler);
 		}
 		if (policies.includes('denyAll')) {

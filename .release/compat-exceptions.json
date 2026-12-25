@@ -141,5 +141,29 @@
 				"reason": "Socket.IO requests carry their body as body instead of data. Its two 2.0.2 socket tests are already accepted above, and the README's Upgrading from 2.0 tells clients to rename data to body. appbee stays on v2: nobody uses it yet."
 			}
 		]
+	},
+	"2.1.0": {
+		"api": [
+			{
+				"export": "Utils",
+				"check": "input",
+				"reason": "Utils gained useTenant, refreshTenant and listTenants. Utils is the type of appbee's own utils object, which apps call but never build, so no app code constructs one. Callers are unaffected."
+			},
+			{
+				"export": "ConfigKeys",
+				"check": "output",
+				"reason": "ConfigKeys gained 'tenants', for config/tenants.ts. It names the config files appbee reads and no appbee function returns one, so only an app's own exhaustive switch over it would notice. appbee stays on v2: nobody uses it yet."
+			}
+		],
+		"tests": [
+			{
+				"name": "mongo-common.js reduceUnset should be defined",
+				"reason": "reduceUnset was internal (not exported from appbee) and nothing but this test called it, so it was removed as dead code."
+			},
+			{
+				"name": "mongo-common.js reduceUnset should return field and empty values from input",
+				"reason": "reduceUnset was internal (not exported from appbee) and nothing but this test called it, so it was removed as dead code."
+			}
+		]
 	}
 }

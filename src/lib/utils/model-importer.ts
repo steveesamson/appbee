@@ -31,8 +31,5 @@ const importModel = async (
 		addSchema(capitalize(modelName), model.schema);
 		makeModel(modelName, model, { store, models, useSource, multiTenant });
 	}
-	// else {
-	//     reject(`Unable to load model:${modelName}, FileNotFound:${modelFile}`)
-	// }
 };
 export default importModel;

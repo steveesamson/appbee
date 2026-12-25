@@ -2,7 +2,7 @@ import { existsSync as x } from 'fs';
 import { join } from 'path';
 import type { Params, WorkerApp } from '$lib/types.js';
 import { workerState } from '../tools/app-state.js';
-import { configureWorker, components, useJob } from '../utils/configurer.js';
+import { configureWorker, components, connectTenantBus, useJob } from '../utils/configurer.js';
 import objectIsEmpty from '../utils/object-is-empty.js';
 import { checkSecretStrength, normalizeSecurity } from '../tools/security.js';
 import { runShutdown } from '../tools/shutdown.js';
@@ -25,7 +25,7 @@ export const createWorker = async (
 ): Promise<void> => {
 	await configureWorker(base, extension);
 	const { configuration, models: model, modules } = components;
-	const { application, security, bus /*, smtp*/ } = configuration;
+	const { application, security, bus } = configuration;
 	const securityConfig = normalizeSecurity(security);
 	const coreSecurity = securityConfig.core;
 	checkSecretStrength(coreSecurity.secret);
@@ -35,10 +35,6 @@ export const createWorker = async (
 		throw Error('Sorry, am bailing; I cannot find working config for bus.');
 	}
 
-	// if (!objectIsEmpty(smtp)) {
-	// 	const { useMailer } = await import("../tools/mailer.js");
-	// 	workerState({ sendMail: useMailer(smtp) });
-	// }
 	workerState({
 		env: {
 			APP_NAME: appName,
@@ -64,6 +60,7 @@ export const createWorker = async (
 	}
 	const subscriber = await connectDuplicate(redisClient, `${profile}-subscriber`);
 	const useBus = initEventBus({ redisClient, subscriber, profile });
+	connectTenantBus(useBus);
 	const { useQueue, useWorker } = initQueue(redisClient);
 	workerState({
 		useQueue,

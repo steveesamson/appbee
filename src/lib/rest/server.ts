@@ -10,7 +10,8 @@ import {
 	components,
 	configureRealtimeRoutes,
 	configureRestRoutes,
-	configureRestServer
+	configureRestServer,
+	connectTenantBus
 } from '../utils/configurer.js';
 import { appState } from '../tools/app-state.js';
 import beeMultiparts from './multiparts.js';
@@ -31,7 +32,7 @@ export const createRestServer = async (
 
 	const { configuration, modules, models: model } = components;
 
-	const { view, application, security, bus /*, smtp*/ } = configuration;
+	const { view, application, security, bus } = configuration;
 	const securityConfig = normalizeSecurity(security);
 	const coreSecurity = securityConfig.core;
 	checkSecretStrength(coreSecurity.secret);
@@ -59,11 +60,6 @@ export const createRestServer = async (
 		}));
 
 	resources.push({ name: 'Core', value: 'core', id: resources.length + 1 });
-
-	// if (!objectIsEmpty(smtp)) {
-	// 	const { useMailer } = await import('../tools/mailer.js');
-	// 	appState({ sendMail: useMailer(smtp) });
-	// }
 
 	appState({
 		env: {
@@ -99,6 +95,7 @@ export const createRestServer = async (
 		}
 		const subscriber = await connectDuplicate(redisClient, `${profile}-subscriber`);
 		const useBus = initEventBus({ redisClient, subscriber, profile });
+		connectTenantBus(useBus);
 		const { useQueue, useWorker } = initQueue(redisClient);
 		appState({
 			useQueue,

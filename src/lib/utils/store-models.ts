@@ -59,7 +59,6 @@ export const makeModel = (
 	}
 	const emblished = Object.assign({}, ancestor, defaultModel);
 	emblished['uniqueKeys'] = union(baseKeys, defaultKeys);
-	// models[storeName] = emblished;
 	models[stringToModelKeyType(storeName)] = ((mdl: AppModel) => {
 		return (req?: DBAware): AppModel => {
 			const copy = clone(mdl);

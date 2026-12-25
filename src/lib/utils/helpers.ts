@@ -10,7 +10,8 @@ import type {
 	SMTPConfig,
 	CronConfig,
 	SecretConfig,
-	SecurityCore
+	SecurityCore,
+	TenantsConfig
 } from '../types.ts';
 import type { ModelSchema } from './valibot/schema.ts';
 
@@ -19,6 +20,8 @@ export const defineApp = (appConfig: AppConfig) => appConfig;
 export const defineBus = (busConfig: RedisStoreConfig) => busConfig;
 export const definePolicy = (policies: PolicyConfig) => policies;
 export const defineStore = (storeConfig: StoreConfigMap) => storeConfig;
+/** config/tenants.ts: how to find the tenants that config/store.ts doesn't name. */
+export const defineTenants = (tenantsConfig: TenantsConfig) => tenantsConfig;
 export const defineView = (viewConfig: ViewConfig) => viewConfig;
 /**
  * config/security.ts. `core` is required and holds `secret`; tenants hold only your own settings.

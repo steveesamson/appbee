@@ -42,34 +42,13 @@ describe('session-user.js', () => {
 		it('should have currentUser on request', async () => {
 			const { sign } = await useToken();
 			const jwt = await sign({ a: 'a' });
-			const req = {
-				// _query: {},
-				// headers: {
-				// 	'authorization': `Bearer ${jwt}`
-				// }
-			} as Request;
-			// const next = vi.fn(() => {
-			// 	expect(req.currentUser).toBe('verified');
-			// });
-			await decodeToken(jwt!, req); //(req, {} as Response, next);
+			const req = {} as Request;
+			await decodeToken(jwt!, req);
 			expect(req.currentUser).toBe('verified');
 		});
 		it('should have undefined currentUser on request', async () => {
-			// const { sign } = await useToken();
-			// const jwt = await sign({ a: 'a' });
-			const req = {
-				// _query: {
-				// 	sid: 'sid'
-				// },
-				// headers: {
-				// 	'authorization': `Bearer ${jwt}`
-				// }
-			} as Request;
+			const req = {} as Request;
 			await decodeToken('', req);
-			// const next = vi.fn(() => {
-			// 	expect(req.currentUser).toBeUndefined();
-			// });
-			// await realtimeSessionUser()(req, {} as Response, next);
 			expect(req.currentUser).toBeUndefined();
 		});
 	});

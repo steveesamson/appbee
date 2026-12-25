@@ -11,7 +11,14 @@ import resolveAsyncAwait from '$lib/tools/resolve-asyn-await.js';
 import { useDataLoader } from '$lib/tools/data-loader.js';
 import { useDataPager } from '$lib/tools/data-pager.js';
 import { useCronMaster } from '$lib/tools/cron-master.js';
-import { useConfig, usePlugin, useSource } from '$lib/utils/configurer.js';
+import {
+	listTenants,
+	refreshTenant,
+	useConfig,
+	usePlugin,
+	useSource,
+	useTenant
+} from '$lib/utils/configurer.js';
 import { useEncrypt, useSecurity, useToken } from '$lib/tools/security.js';
 import { asArray } from '$lib/utils/as-array.js';
 import type { Use, Utils } from '$lib/types.js';
@@ -23,6 +30,7 @@ export {
 	defineApp,
 	defineStore,
 	defineSecret,
+	defineTenants,
 	defineView,
 	defineBus,
 	definePolicy,
@@ -118,6 +126,9 @@ export type {
 	SqlUpdateOptions,
 	StoreConfig,
 	StoreConfigMap,
+	TenantConfig,
+	TenantContext,
+	TenantsConfig,
 	ToObjectId,
 	Token,
 	UpdateData,
@@ -145,6 +156,9 @@ export const utils: Utils = {
 	useCronMaster,
 	useFetch,
 	useSource,
+	useTenant,
+	refreshTenant,
+	listTenants,
 	usePlugin,
 	useConfig,
 	useToken,

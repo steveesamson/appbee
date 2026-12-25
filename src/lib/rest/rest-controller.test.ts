@@ -32,7 +32,6 @@ type UploadType = MultiPartFile & {
 configure('http://localhost:8000', {});
 
 let inserteID = 3;
-// let socket: Socket;
 
 const Transport = {} as TTransport;
 
@@ -96,7 +95,6 @@ describe('rest-controller.js', async () => {
 	});
 
 	afterAll(async () => {
-		// clearMocks();
 		await stopServer();
 	});
 
@@ -192,7 +190,6 @@ describe('rest-controller.js', async () => {
 		it("expects put '/users/' to return  error with no id/where clause", async () => {
 			const res = await put<User>('/users/', { username: 'goldstar' });
 
-			// expect(res.status).toBe(StatusCodes.OK);
 			expect(res.error).toBeDefined();
 		});
 
@@ -292,7 +289,6 @@ describe('rest-controller.js', async () => {
 			});
 			const res = await response.json();
 			expect(res.error).toBeDefined();
-			// console.log({ data })
 		});
 
 		it("expects uploadFile '/users/upload' to return 'success' response ", async () => {
@@ -484,7 +480,6 @@ describe('rest-controller.js', async () => {
 
 describe('IO Sessions & Policies', async () => {
 	beforeAll(async () => {
-		// mockModules();
 		await startServer({
 			bus: null,
 			policies: {

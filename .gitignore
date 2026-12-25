@@ -26,3 +26,6 @@ vite.config.ts.timestamp-*
 
 # Release check scratch folder
 /.release-tmp
+
+# Written by the integration test app when it starts
+/integration/tenant-app/types

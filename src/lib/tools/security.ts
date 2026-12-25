@@ -68,6 +68,32 @@ export const CORE_ONLY_SECURITY_KEYS = ['secret', 'tokenExpiresIn'] as const;
 const isSettings = (value: unknown): value is Params =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
 
+/** Stops a tenant's settings that aren't an object, or that hold settings only `core` may. */
+export const assertTenantSecurity = (key: string, entry: unknown, source = `security.${key}`) => {
+	if (!isSettings(entry)) {
+		throw new Error(`${source} must be an object of settings.`);
+	}
+	const misplaced = CORE_ONLY_SECURITY_KEYS.filter((name) => name in entry);
+	if (misplaced.length) {
+		throw new Error(
+			`${source}: ${misplaced.join(' and ')} belong on core only; tokens use core's for every tenant.`
+		);
+	}
+};
+
+/** Settings of tenants found through config/tenants.ts, kept from their last lookup. */
+const tenantSecurity = new Map<string, Params>();
+
+export const setTenantSecurity = (tenant: string, settings: Params | undefined) => {
+	if (settings) {
+		tenantSecurity.set(tenant, settings);
+	} else {
+		tenantSecurity.delete(tenant);
+	}
+};
+
+export const clearTenantSecurity = () => tenantSecurity.clear();
+
 /**
  * Reads config/security.ts into settings by key. The keyed form, `{ core: {...}, acme: {...} }`,
  * is kept as it is. A flat file, `{ secret, ... }`, is read as `core` and logs a deprecation
@@ -88,15 +114,7 @@ export const normalizeSecurity = (config: unknown): Record<string, Params> => {
 	}
 	for (const [key, entry] of Object.entries(config)) {
 		if (key === 'core') continue;
-		if (!isSettings(entry)) {
-			throw new Error(`security.${key} must be an object of settings.`);
-		}
-		const misplaced = CORE_ONLY_SECURITY_KEYS.filter((name) => name in entry);
-		if (misplaced.length) {
-			throw new Error(
-				`security.${key}: ${misplaced.join(' and ')} belong on core only; tokens use core's for every tenant.`
-			);
-		}
+		assertTenantSecurity(key, entry);
 	}
 	return config;
 };
@@ -104,7 +122,8 @@ export const normalizeSecurity = (config: unknown): Record<string, Params> => {
 /**
  * Your settings from config/security.ts. A single-tenant app always gets `core`, whatever the
  * tenant. A multi-tenant app gets the named tenant's entry, never `core`'s in its place: it throws
- * when no tenant is given or config/security.ts has none for it.
+ * when no tenant is given or it has no settings. What config/tenants.ts gave for a tenant comes
+ * before its entry in config/security.ts.
  */
 export const useSecurity = <T extends object = Params>(tenant?: string): T => {
 	const { securityConfig, isMultitenant } = securityEnv();
@@ -121,9 +140,11 @@ export const useSecurity = <T extends object = Params>(tenant?: string): T => {
 			'useSecurity: a multi-tenant app must name the tenant, e.g. useSecurity(req.context.tenant).'
 		);
 	}
-	const entry = securityConfig[tenant];
+	const entry = tenantSecurity.get(tenant) ?? securityConfig[tenant];
 	if (!entry) {
-		throw new Error(`useSecurity: config/security.ts has no settings for tenant "${tenant}".`);
+		throw new Error(
+			`useSecurity: config/security.ts has no settings for tenant "${tenant}". For one found through config/tenants.ts, return its settings as security, and outside a request await useTenant first.`
+		);
 	}
 	return entry as T;
 };

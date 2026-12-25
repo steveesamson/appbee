@@ -35,10 +35,6 @@ describe('cron-master.js', () => {
 					};
 				})
 			),
-			// utils: {
-			//     useSource: vi.fn(),
-			//     useConfig: vi.fn(),
-			// },
 			model: { Service: () => model } as unknown as Models
 		});
 		const schema = v.object({

@@ -12,7 +12,6 @@ import {
 } from './sql-common.js';
 import type { AppModel, FindOptions, Params } from '$lib/types.js';
 import { Db, data, fixture } from '@testapp/index.js';
-// import { extractOptions } from "../mongodb/mongo-common.js";
 
 describe('sql-common.js', () => {
 	describe('getRowCounter', () => {
@@ -269,7 +268,6 @@ describe('sql-common.js', () => {
 		});
 
 		it('should return a valid db instance object with no prefixed model name', () => {
-			// const db = new Db("user");
 			const model = fixture<AppModel>({
 				instanceName: 'User',
 				schema: {
@@ -287,7 +285,6 @@ describe('sql-common.js', () => {
 			expect(output.modelName).toEqual('user');
 		});
 		it('should return a valid db instance object with prefixed model name', () => {
-			// const db = new Db("user");
 			const model = fixture<AppModel>({
 				instanceName: 'User',
 				schema: {

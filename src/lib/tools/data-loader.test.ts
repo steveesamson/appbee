@@ -179,7 +179,6 @@ describe('data-loader.js', () => {
 					}
 				]
 			};
-			// await expect(async () => await dloader(options)).rejects.toThrowError(/pipeline must return a single object/);
 			expect(dloader(options)).toBeDefined();
 		});
 	});

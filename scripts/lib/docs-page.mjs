@@ -30,16 +30,37 @@ const ANCHOR_LINK = /\[([^\]]+)\]\(#[^)]*\)/g;
 const REPO_FILE_LINK = /\]\((?![a-z][a-z0-9+.-]*:|#|\/)([^)\s]+)\)/gi;
 const REPO_URL = 'https://github.com/steveesamson/appbee/blob/main/';
 
+// Diagrams are files in diagrams/. Each docs version has its own copy next to its page, so the page
+// imports them, and an older version keeps the diagrams it was released with.
+const DIAGRAM = /!\[([^\]]*)\]\(diagrams\/([a-z0-9-]+)\.svg\)/g;
+
+/** @param {string} name e.g. `add-tenant` */
+const diagramVariable = (name) =>
+	name.replace(/-([a-z0-9])/g, (_, char) => char.toUpperCase()) + 'Diagram';
+
+/** @param {string} text */
+const escapeAttribute = (text) =>
+	text.replace(/[&"<>{}]/g, (char) => `&#${char.charCodeAt(0)};`).replace(/\s+/g, ' ');
+
 /**
  * The docs page content for a README.
  * @param {string} readme
  * @returns {string}
  */
 export const toDocsPage = (readme) => {
+	const diagrams = new Set([...readme.matchAll(DIAGRAM)].map(([, , name]) => name));
+	const imports = [...diagrams].map(
+		(name) => `\timport ${diagramVariable(name)} from './diagrams/${name}.svg';\n`
+	);
+	const script = imports.length ? `<script>\n${imports.join('')}</script>\n\n` : '';
 	const body = readme
+		.replace(
+			DIAGRAM,
+			(_, alt, name) => `<img src={${diagramVariable(name)}} alt="${escapeAttribute(alt)}" />`
+		)
 		.replace(SITE_LINK, '')
 		.replace(/\n{3,}/g, '\n\n')
 		.replace(ANCHOR_LINK, '$1')
 		.replace(REPO_FILE_LINK, `](${REPO_URL}$1)`);
-	return HEAD + NOTICE + body;
+	return script + HEAD + NOTICE + body;
 };

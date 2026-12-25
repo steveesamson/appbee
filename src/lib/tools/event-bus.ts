@@ -73,8 +73,6 @@ class DevBus implements EventBusType {
 		} else {
 			IO?.emit('comets', load);
 		}
-		// const { verb, room, data } = load;
-		// this.emit(`${verb}::${room}`, data);
 	}
 }
 

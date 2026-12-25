@@ -12,7 +12,8 @@ import type {
 	Source,
 	DataSource,
 	PolicyConfig,
-	RequestHandler
+	RequestHandler,
+	EventBusType
 } from '$lib/types.js';
 import { Router } from 'express';
 import { routes } from '$lib/rest/route.js';
@@ -28,6 +29,9 @@ import { useGlobals } from './use-globals.js';
 import { appState } from '$lib/tools/app-state.js';
 import { decodeToken } from '$lib/rest/middlewares/session-user.js';
 import { AUTHENTICATED_ROOM, tenantRoom } from './model-types/index.js';
+
+import { clearTenantSecurity } from '$lib/tools/security.js';
+import { createTenantRegistry, type TenantRegistry } from '$lib/tools/tenants.js';
 
 import { log } from '$lib/tools/logger.js';
 
@@ -50,7 +54,12 @@ const components: Components = {
 	ioRoutes
 } as const;
 
+/** Set when the app has config/tenants.ts. */
+let tenantRegistry: TenantRegistry | undefined;
+
 const clearComponents = (base: string) => {
+	tenantRegistry = undefined;
+	clearTenantSecurity();
 	baseTrap.base = base;
 	components.configuration = {} as Configuration;
 	components.modules = {} as Modules;
@@ -59,10 +68,54 @@ const clearComponents = (base: string) => {
 	components.ioRoutes = { ...ioRoutes };
 };
 
+/**
+ * A connection named in config/store.ts. It never gives a tenant found through config/tenants.ts,
+ * even an open one: whether that is open depends on what ran before, so code relying on it would
+ * fail now and then. `useTenant` gives both.
+ */
 const useSource = (source: string): Source => {
 	const { dataSources } = components;
 	return dataSources[source];
 };
+
+/** Whether tenants outside config/store.ts can be found (config/tenants.ts). */
+const findsTenants = () => tenantRegistry !== undefined;
+
+/** A tenant's connection: the one in config/store.ts, else the one config/tenants.ts finds. */
+const useTenant = async (tenant: string): Promise<Source | undefined> => {
+	const { dataSources } = components;
+	if (Object.hasOwn(dataSources, tenant)) return dataSources[tenant];
+	return tenantRegistry?.use(tenant);
+};
+
+/** Looks a tenant up again in every process. One in config/store.ts never changes. */
+const refreshTenant = async (tenant: string): Promise<void> => {
+	if (Object.hasOwn(components.dataSources, tenant)) return;
+	await tenantRegistry?.refresh(tenant);
+};
+
+const listTenants = async (): Promise<string[]> => {
+	if (!tenantRegistry) {
+		throw new Error('listTenants: the app has no config/tenants.ts, or is not multi-tenant.');
+	}
+	return tenantRegistry.list();
+};
+
+const configureTenants = ({ tenants, application, store }: Configuration) => {
+	if (!tenants) return;
+	if (application?.useMultiTenant !== true) {
+		log.warn('config/tenants.ts is ignored: useMultiTenant is not true in config/application.ts.');
+		return;
+	}
+	tenantRegistry = createTenantRegistry({
+		config: tenants,
+		coreType: store?.core?.type,
+		context: () => ({ model: components.models })
+	});
+};
+
+/** Shares `refreshTenant` with the app's other processes over Redis. */
+const connectTenantBus = (useBus: () => EventBusType) => tenantRegistry?.connectBus(useBus());
 
 const useConfig = <T extends keyof Configuration>(config: T): Configuration[T] => {
 	const { configuration } = components;
@@ -169,8 +222,6 @@ export const joinVerifiedRooms = async (socket: Socket, token: string) => {
 };
 
 const configureRealtimeRoutes = (app: Application) => {
-	// app.io?.engine.use(realtimeSessionUser());
-
 	app.io?.sockets.on('connection', (socket: Socket) => {
 		socket.once('disconnect', () => {
 			socket.disconnect();
@@ -224,6 +275,7 @@ const configureRestServer = async (base: string, extension: Params = {}) => {
 	}
 	components.configuration = configuration;
 	components.dataSources = await configureSources(configuration.store);
+	configureTenants(configuration);
 
 	// Load models
 	components.models = await loadModels({
@@ -253,6 +305,7 @@ const configureWorker = async (base: string, extension: Params = {}) => {
 	}
 	components.configuration = configuration;
 	components.dataSources = await configureSources(configuration.store);
+	configureTenants(configuration);
 
 	// Load models
 	components.models = await loadModels({
@@ -273,6 +326,11 @@ export {
 	usePlugin,
 	useJob,
 	useSource,
+	useTenant,
+	refreshTenant,
+	listTenants,
+	findsTenants,
+	connectTenantBus,
 	useConfig,
 	components
 };

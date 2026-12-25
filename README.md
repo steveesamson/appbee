@@ -135,6 +135,7 @@ my-app/
     application.ts   defineApp: name, host, port, CORS origins, limits
     store.ts         defineStore: named database connections ("core" is the default)
     security.ts      defineSecret: the token secret and lifetime, and your own settings per tenant
+    tenants.ts       defineTenants: finds tenants while a multi-tenant app runs (optional)
     policy.ts        definePolicy: which policies guard which routes
     bus.ts           defineBus: Redis, for the worker, job queues and scaled sockets (optional)
     view.ts          defineView: the static files folder (optional)
@@ -156,6 +157,8 @@ loads the `.ts` files directly; otherwise it loads the compiled `.js` files, so 
 build output in production.
 
 ## Server and worker
+
+![The server handles clients, the worker runs jobs and crons. They exchange jobs and events through Redis, and both use the databases.](diagrams/server-and-worker.svg)
 
 The server loads `config/`, the models, middlewares, policies, controllers and plugins, then
 serves every route over HTTP and Socket.IO:
@@ -240,8 +243,9 @@ export default defineApp({
 
 ### config/store.ts
 
-Name each connection; a model picks one with `store`, and `core` is the default. SQL stores use
-knex, so install the driver for each type you use.
+Name each connection; a model picks one with `store`, and `core` is the default. `core` is the only
+one an app needs: add others for models that name them, or for tenants you list here (see
+Multi-tenancy). SQL stores use knex, so install the driver for each type you use.
 
 ```ts
 import { defineStore } from 'appbee';
@@ -322,7 +326,8 @@ post('/pay', async (req, res) => {
   `utils.useSecurity()`. Other keys are ignored.
 - A multi-tenant app gets the named tenant's settings, never `core`'s in their place. It throws when
   no tenant is passed, or when `config/security.ts` has no key for it. A tenant only needs a key if
-  your code reads its settings.
+  your code reads its settings. One found through `config/tenants.ts` can bring its settings with
+  it (see Adding tenants without a restart).
 - `secret` or `tokenExpiresIn` on a tenant stops the app at start-up: tokens use `core`'s.
 - Call it inside handlers, jobs and functions, after `serve` or `work` has loaded the
   configuration; before that it throws.
@@ -423,8 +428,8 @@ Read them where you need them: `const smtp = utils.useConfig('smtp')`.
 ### Reading configuration
 
 `utils.useConfig(name)` returns the default export of `config/<name>.ts`, as written, in the server
-and the worker alike. It's typed for appbee's files: `application`, `store`, `security`, `policy`,
-`bus`, `view`, `smtp` and `ldap`.
+and the worker alike. It's typed for appbee's files: `application`, `store`, `tenants`,
+`security`, `policy`, `bus`, `view`, `smtp` and `ldap`.
 
 ```ts
 // jobs/welcome.ts
@@ -778,12 +783,14 @@ declare global {
 ```
 
 - Pass `{ source: utils.useSource(name) }` to use another connection.
-- A multi-tenant app has no default: outside a request, pass the tenant's connection, or the model
-  throws when called (`context.db is not a function`). See Multi-tenancy.
+- A multi-tenant app has no default: outside a request, pass the tenant's connection, from
+  `await utils.useTenant(tenant)`, or the model throws when called (`context.db is not a function`).
+  See Multi-tenancy.
 - A model with its own `store` (see Models) always uses that connection and ignores the one you
   pass, so `model.Plans({})` works anywhere. It doesn't change the request either:
   `model.Plans(req)` followed by `model.Posts(req)` still gives `Posts` the tenant's connection.
-- `useSource` with a name that isn't in `config/store.ts` returns `undefined`.
+- `useSource` is for the fixed connections in `config/store.ts`, such as `core` or `archive`, and
+  returns `undefined` for any other name. For a tenant, use `useTenant`, wherever the tenant is set up.
 
 The same model can read another connection of the same kind. With an `archive` database beside
 `core`:
@@ -829,7 +836,7 @@ connection of the same kind: a MongoDB connection given to a SQL model throws
 `context.db is not a function`.
 
 For what the filters can't say, such as joins, extra columns or grouping, give the model a
-`pipeline` (see Pipelines). In a multi-tenant app, `useSource(tenant)` is the tenant's connection
+`pipeline` (see Pipelines). In a multi-tenant app, `await utils.useTenant(tenant)` is the tenant's connection
 (see Multi-tenancy).
 
 ## Routes
@@ -837,6 +844,11 @@ For what the filters can't say, such as joins, extra columns or grouping, give t
 Each `modules/<module>/controller.ts` declares its routes with `Route(module, mountPoint)`. The
 module name finds the model (`modules/users/model.ts` for `'Users'`) and the mount point prefixes
 every path.
+
+A request passes these steps in order, over HTTP and Socket.IO alike. Any of them can answer and end
+it there:
+
+![The path of a request: token, connection, middlewares, policies, guards and validation, model, answer.](diagrams/request.svg)
 
 ### Default handlers
 
@@ -1163,6 +1175,8 @@ type Comet = {
 };
 ```
 
+![A client writes over the socket, its server saves the change and sends it to the sockets in the room, and through Redis to those on other servers.](diagrams/realtime.svg)
+
 - Default `post`, `put`, `patch` and `destroy` routes broadcast when the request came over the
   socket. The same request over HTTP runs `postCreate`, `postUpdate` or `postDestroy` but
   broadcasts nothing.
@@ -1296,26 +1310,37 @@ the server's sockets. See [Jobs](#jobs) for an example.
 
 ## Multi-tenancy
 
-With `useMultiTenant: true` in `config/application.ts`, each tenant has its own database. A tenant
-is a connection in `config/store.ts`, and the `tenant` claim of the request's token names it:
+With `useMultiTenant: true` in `config/application.ts`, each tenant has its own database. The `tenant`
+claim of the request's token names the tenant, and there are two places to set tenants up:
+
+|                       | `config/store.ts`                 | `config/tenants.ts`                                |
+| --------------------- | --------------------------------- | -------------------------------------------------- |
+| Suits                 | a few tenants that rarely change  | tenants that come and go while the app runs        |
+| To add one            | add its connection and restart    | add its record; its next request works             |
+| Its connection opens  | at start-up                       | on first use                                       |
+| `config/store.ts` has | `core` and a key for every tenant | only `core`, and any other shared connections      |
+| Its own settings      | its key in `config/security.ts`   | `security` from `resolve`, or its key in that file |
+
+An app can use both. In either case:
 
 - Every request, over HTTP or the socket, needs a token with a `tenant` claim. Without one it
-  answers 401, and with a tenant that `config/store.ts` doesn't name, 403. The tenant comes only from
-  the verified token, never from the body or query.
+  answers 401, and with a tenant that neither `config/store.ts` nor `config/tenants.ts` knows, 403.
+  The tenant comes only from the verified token, never from the body or query.
 - That includes sign-in: a route that hands out tokens answers 401 too when the caller has none.
   Issue tokens from a service outside the multi-tenant app, such as a separate single-tenant appbee
   app, with the same `secret`.
-- A tenant's own settings, such as its API keys, go under its key in `config/security.ts` and are
-  read with `utils.useSecurity(req.context.tenant)` (see config/security.ts).
-- Every tenant connection is opened at start-up. Adding a tenant means adding a connection and
-  restarting.
+- A tenant's own settings, such as its API keys, are read with
+  `utils.useSecurity(req.context.tenant)` (see config/security.ts).
+- Outside a request, `await utils.useTenant(tenant)` gives the tenant's connection (see Outside a
+  request).
 
 ### Tenant stores
 
 `core` decides whether models are SQL or MongoDB, so every tenant connection must be the same kind
-as `core`. Keep data all tenants share in `core`.
+as `core`. Keep data all tenants share in `core`. It is required even when every tenant comes from
+`config/tenants.ts`: without a SQL or MongoDB `core`, that app stops at start-up.
 
-On SQL, here one PostgreSQL database per tenant:
+Tenants in `config/store.ts` each have a key there. On SQL, here one PostgreSQL database per tenant:
 
 ```ts
 // config/store.ts
@@ -1353,7 +1378,9 @@ export default defineStore({
 });
 ```
 
-A token's tenant can be any connection name, `core` included, so sign only tenant names you mean.
+A token's tenant can be any connection name, `core` included. Never sign a token with
+`tenant: 'core'`: it reaches the data all tenants share, which may include every tenant's record and
+credentials.
 
 ### Tenant and shared models
 
@@ -1409,12 +1436,395 @@ In your own handlers, `appState().model.Posts(req)` is already the tenant's mode
 `req.context.tenant` holds the tenant's name. Schema validation keeps it, so a model's schema
 doesn't declare `tenant`, and a `tenant` sent in the body or query is ignored.
 
+### Adding tenants without a restart
+
+`config/tenants.ts` tells appbee how to find a tenant that `config/store.ts` doesn't name. On the
+tenant's first request appbee calls `resolve`, opens the connection it gives and keeps it. Each
+server and worker process does this for itself, so nothing has to be restarted or told about a new
+tenant.
+
+Keep the tenants wherever you like. Here they are a model of your own on `core`, which you can extend
+with any fields you need (see Extending the Tenants model):
+
+```ts
+// modules/tenants/model.ts
+import { defineModel, v } from 'appbee';
+
+const schema = v.object({
+	id: v.number(), // MongoDB: x.objectId()
+	name: v.string(),
+	active: v.boolean(),
+	database: v.string(),
+	paymentsKey: v.string()
+});
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'core',
+	insertKey: 'id',
+	uniqueKeys: ['id', 'name']
+});
+```
+
+```ts
+// modules/tenants/controller.ts: no routes, since the model holds credentials
+export {};
+```
+
+```ts
+// config/tenants.ts
+import { defineTenants } from 'appbee';
+
+const pg = (database: string) =>
+	({
+		type: 'pg',
+		host: process.env.DB_HOST,
+		user: 'shop',
+		password: process.env.DB_PASSWORD,
+		database
+	}) as const;
+
+export default defineTenants({
+	async resolve(name, { model }) {
+		// name is a unique key, so find gives the one record
+		const { data: tenant, error } = await model.Tenants({}).find({ query: { name } });
+		if (error) throw new Error(error);
+		if (!tenant?.active) return undefined;
+		return {
+			store: pg(tenant.database),
+			security: { payments: { apiKey: tenant.paymentsKey } }
+		};
+	},
+	async list({ model }) {
+		const { data, error } = await model.Tenants({}).find({ query: { active: true } });
+		if (error) throw new Error(error);
+		return data.map((tenant: { name: string }) => tenant.name);
+	}
+});
+```
+
+On MongoDB, give `{ type: 'mongodb', connectionString: process.env.MONGO_URL, database }` as `store`.
+
+To add a tenant, do these in order. Its next request works:
+
+![Adding a tenant: create the database, run your migrations, create the Tenants record, then issue tokens. On the first request appbee checks the token, calls resolve, opens the connection and answers.](diagrams/add-tenant.svg)
+
+1. Create its database.
+2. Run your migrations on it.
+3. Create its `Tenants` record. The tenant is live from here, so keep this after the first two: a
+   request must not reach a database that isn't ready.
+4. Issue tokens with its name as the `tenant` claim, signed with the same `secret`. Do this outside
+   the multi-tenant app, where every request already needs a tenant's token.
+
+appbee doesn't create databases or run migrations; do both with the tools you already use. A worker
+job suits the first three steps, since it needs no tenant's token and can be run again when it fails:
+
+```ts
+// jobs/add-tenant.ts
+import { workerState } from 'appbee';
+import { createDatabase, migrate } from '../lib/provision.js'; // your own; safe to run twice
+
+type NewTenant = { name: string; paymentsKey: string };
+
+export const addTenant = async ({ name, paymentsKey }: NewTenant): Promise<void> => {
+	if (!/^[a-z][a-z0-9]{2,30}$/.test(name) || name === 'core') {
+		throw new Error(`'${name}' can't be a tenant's name.`);
+	}
+	const database = `shop_${name}`;
+	await createDatabase(database);
+	await migrate(database);
+
+	const { model } = workerState();
+	const { error } = await model.Tenants({}).create({
+		data: { name, database, paymentsKey, active: true }
+	});
+	if (error) throw new Error(error);
+};
+
+declare global {
+	interface Jobs {
+		addTenant: (tenant: NewTenant) => Promise<void>;
+	}
+}
+```
+
+Check the name before you use it. It becomes part of a database's name, and a tenant named like a
+connection in `config/store.ts` would get that connection instead of its own. Give the `Tenants`
+table a unique index on `name`, so the same tenant can't be added twice.
+
+#### How a tenant is found
+
+![How appbee finds a tenant: a connection in config/store.ts is used first, then one that is open and was checked lately. Otherwise resolve is called: a store is opened, nothing answers 403, and a failure answers 503 unless the tenant is already open.](diagrams/find-tenant.svg)
+
+What `resolve` does decides the answer:
+
+| `resolve`                    | A request gets            | On the next request         |
+| ---------------------------- | ------------------------- | --------------------------- |
+| gives `{ store, security? }` | the tenant's data         | the open connection is used |
+| gives `undefined` or `null`  | 403 `Unknown tenant.`     | it is called again          |
+| throws, or takes over 10 s   | 503 `Tenant unavailable.` | it is called again          |
+
+So throw when the lookup fails, and give `undefined` only when there is no such tenant. The cause of
+a 503 is logged, not sent.
+
+- `store` must be the same kind as `core`, SQL or MongoDB. Anything else answers 503.
+- `security` is what `utils.useSecurity(tenant)` returns for the tenant. It comes before the
+  tenant's key in `config/security.ts`, and can't hold `secret` or `tokenExpiresIn`.
+- A name in `config/store.ts` always means that connection; `resolve` isn't called for it.
+- `resolve` runs once for requests that arrive together, however many they are.
+- `config/tenants.ts` needs `useMultiTenant: true`, and is ignored with a warning without it.
+
+Send a request with the tenant's token to check that it works. When it doesn't, the answer says where
+to look:
+
+| Answer                    | Likely cause                                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| 401                       | The token is missing, expired or signed with another secret, or has no `tenant`                                      |
+| 403 `Unknown tenant.`     | `resolve` gave nothing: no record with that name, or it isn't active                                                 |
+| 503 `Tenant unavailable.` | `resolve` failed, its `store` is of the wrong kind, or MongoDB refused the connection; see the log                   |
+| 500                       | On SQL, a wrong login or missing tables: a SQL connection is only made at the first query, after the tenant is found |
+
+#### Where the connection settings come from
+
+appbee opens exactly the `store` that `resolve` gives. It adds nothing from `config/store.ts`, so give
+every setting: `type`, `host`, `user`, `password` and `database`. When the tenants are on `core`'s
+server and use its login, take them from there:
+
+```ts
+import { defineTenants, utils } from 'appbee';
+
+export default defineTenants({
+	async resolve(name, { model }) {
+		const { data: tenant, error } = await model.Tenants({}).find({ query: { name } });
+		if (error) throw new Error(error);
+		if (!tenant?.active) return undefined;
+		const { core } = utils.useConfig('store'); // here, not at the top of the file
+		return { store: { ...core, database: tenant.database } };
+	}
+});
+```
+
+On SQL, do this only when `core` is set up with `host`, `user` and `password`. A `connectionString`
+comes before the other settings, `database` included, so every tenant would use `core`'s database. On
+MongoDB, `database` is used either way.
+
+#### A login for each tenant
+
+A login that can only reach its own database limits what a mistake or a leaked password exposes. Add
+`user` and `password` to the `Tenants` model, create the login along with the database, and give both
+in `resolve`:
+
+```ts
+import { defineTenants } from 'appbee';
+import { decrypt } from '../lib/crypto.js'; // your own
+
+export default defineTenants({
+	async resolve(name, { model }) {
+		const { data: tenant, error } = await model.Tenants({}).find({ query: { name } });
+		if (error) throw new Error(error);
+		if (!tenant?.active) return undefined;
+		return {
+			store: {
+				type: 'pg',
+				host: process.env.DB_HOST, // or tenant.host, for tenants on different servers
+				user: tenant.user,
+				password: decrypt(tenant.password),
+				database: tenant.database
+			}
+		};
+	}
+});
+```
+
+- Store the password encrypted, with the key kept outside the database. Don't hash it with
+  `utils.useEncrypt`: the database needs the password itself, and a hash can't be turned back.
+- Give the `Tenants` model no routes, and name the login's fields in its `excludes`, so that only
+  `resolve` reads them (see Extending the Tenants model).
+- To change a password, change it in the database, update the record and call
+  `utils.refreshTenant(name)`. New connections with the old password fail in between, so to avoid a
+  gap, create a second login, switch the record to it, refresh, and remove the first one later.
+- On MongoDB, `user` and `password` are checked against the `admin` database. For a user created in
+  the tenant's own database, give a `connectionString` that ends in `?authSource=<database>`, and
+  `database` as well.
+
+#### Extending the Tenants model
+
+The `Tenants` model is part of your app, not of appbee. appbee never reads its fields, only what
+`resolve` returns, so name them as you like and add any your app needs. Here it gains a plan, a limit
+and the tenant's own login:
+
+```ts
+// modules/tenants/model.ts
+import { defineModel, v, type Infer } from 'appbee';
+
+const schema = v.object({
+	id: v.number(), // MongoDB: x.objectId()
+	name: v.string(),
+	active: v.boolean(),
+	database: v.string(),
+	user: v.string(),
+	password: v.string(), // encrypted
+	plan: v.picklist(['free', 'pro']),
+	maxUsers: v.optional(v.number())
+});
+export type Tenant = Infer<typeof schema>;
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'core',
+	insertKey: 'id',
+	uniqueKeys: ['id', 'name'],
+	excludes: ['user', 'password'] // left out of every find that doesn't ask for them
+});
+```
+
+On SQL, add the columns to the table on `core` before you deploy code that uses them, with a default
+for the tenants you already have. On MongoDB, existing records don't have the new fields until you
+update them, so declare those with `v.optional` or fill them in first.
+
+`resolve` asks for the excluded fields with `relaxExclude`, and passes on what the app needs under
+`security`. Despite its name, it can hold any of the tenant's settings:
+
+```ts
+// config/tenants.ts
+import { defineTenants } from 'appbee';
+import { decrypt } from '../lib/crypto.js'; // your own
+import type { Tenant } from '../modules/tenants/model.js';
+
+export type TenantSettings = Pick<Tenant, 'plan' | 'maxUsers'>;
+
+export default defineTenants({
+	async resolve(name, { model }) {
+		const { data, error } = await model.Tenants({}).find({ query: { name }, relaxExclude: true });
+		if (error) throw new Error(error);
+		const tenant = data as Tenant | undefined;
+		if (!tenant?.active) return undefined;
+		const { database, user, password, plan, maxUsers } = tenant;
+		const settings: TenantSettings = { plan, maxUsers };
+		return {
+			store: { type: 'pg', host: process.env.DB_HOST, database, user, password: decrypt(password) },
+			security: settings
+		};
+	}
+});
+```
+
+Read them anywhere with `utils.useSecurity`, which takes them from memory without a query. This
+policy keeps a route for tenants on the `pro` plan:
+
+```ts
+// policies/isPro.ts
+import { StatusCodes, utils, type NextFunction, type Request, type Response } from 'appbee';
+import type { TenantSettings } from '../config/tenants.js';
+
+export default (req: Request, res: Response, next: NextFunction) => {
+	const { plan } = utils.useSecurity<TenantSettings>(req.context.tenant);
+	if (plan !== 'pro') {
+		return res.status(StatusCodes.FORBIDDEN).json({ error: 'This needs the pro plan.' });
+	}
+	next();
+};
+```
+
+- After changing a field that `resolve` passes on, call `utils.refreshTenant(name)`. Otherwise
+  requests see the old value until the next check, 60 seconds by default.
+- For fields that `resolve` doesn't pass on, read the record: `model.Tenants({}).find({ query: { name } })`.
+  It comes from `core`, whatever the request's tenant.
+- Your own `create` and `update` calls don't run the schema, so check the values first, as with
+  `plan` here. A default in the schema isn't filled in either; set it in the call or in the database.
+- Data that belongs to one tenant, such as its users or orders, goes in models without `store`, in the
+  tenant's own database. Keep `Tenants` for what appbee and your app need to know about the tenant.
+
+#### Moving tenants out of config/store.ts
+
+1. Add `config/tenants.ts` and the `Tenants` model, and create a record for each existing tenant with
+   the connection it has now. Nothing changes yet: a name in `config/store.ts` still comes first.
+2. Replace `utils.useSource(tenant)` with `await utils.useTenant(tenant)` in jobs, crons and plugins,
+   and take the names from `await utils.listTenants()` instead of the store's keys.
+3. Remove the tenants' keys from `config/store.ts`, keep `core`, and restart one last time.
+
+Keys in `config/security.ts` can stay: they are used for a tenant whose `resolve` gives no `security`.
+
+#### Suspending or changing a tenant
+
+appbee calls `resolve` again for a tenant in use once 60 seconds have passed since the last time. If
+it gives nothing, the tenant's requests answer 403 from then on. If it gives another connection, new
+requests use that one. To apply a change at once, call `utils.refreshTenant`:
+
+```ts
+// jobs/suspend-tenant.ts
+import { utils, workerState } from 'appbee';
+
+export const suspendTenant = async ({ name }: { name: string }): Promise<void> => {
+	const { model } = workerState();
+	const { error } = await model.Tenants({}).update({ query: { name }, data: { active: false } });
+	if (error) throw new Error(error);
+	await utils.refreshTenant(name);
+};
+
+declare global {
+	interface Jobs {
+		suspendTenant: (input: { name: string }) => Promise<void>;
+	}
+}
+```
+
+- With `config/bus.ts`, `refreshTenant` reaches every server and worker on that Redis. Without it,
+  only the process that calls it. A process that misses the message still notices at its next check.
+- It rejects when `resolve` fails in the process that calls it.
+- It does nothing for a tenant in `config/store.ts`, which only changes with a restart.
+- If `resolve` fails for a tenant that is already open, the tenant stays in use and is checked again
+  about 5 seconds later. An outage of your registry doesn't stop open tenants, but it does delay a
+  suspension.
+- The old connection closes once nothing has used it for 30 seconds, so running requests and jobs
+  can finish.
+- A socket that is already connected stays in the tenant's room until its token expires. Its
+  requests answer 403 like any other.
+
+#### Options
+
+```ts
+export default defineTenants({
+	resolve,
+	list,
+	recheckEvery: 30, // seconds before a tenant in use is looked up again. Default: 60
+	idleTimeout: 900 // seconds unused before a tenant's connection closes. Default: 0, never
+});
+```
+
+On SQL, every open tenant has its own connection pool in every process. With many tenants, set
+`idleTimeout` so the ones that go quiet don't hold connections; the next request opens the tenant
+again. Set it longer than any pause your jobs make between two calls on the same source.
+`recheckEvery: 0` calls `resolve` on every use.
+
+On MongoDB, tenants found through `config/tenants.ts` whose `store` has the same server and login (the
+same connection string, or the same `host`, `port`, `user` and `password`) share one client, and so
+one pool, in each process. Each still has its own database.
+
+- The shared client closes once none of its tenants has used it for the times above.
+- The pool allows 100 connections to a server unless the connection string sets `maxPoolSize`. A
+  tenant with many slow queries can make the others on its client wait; raise it, or give that
+  tenant its own login.
+- Connections in `config/store.ts`, `core` included, are never shared.
+
 ### Outside a request
 
 Code that runs outside a request (the worker, crons, plugins) has no token, so give the model the
-tenant's connection with `utils.useSource(tenant)`. Without a connection, a tenant model's calls
-throw. Put the tenant in each job's data, and broadcast to the tenant's sockets, which are in the
-room `` `tenant:${tenant}` ``:
+tenant's connection with `await utils.useTenant(tenant)`. It gives a tenant in `config/store.ts` and
+one found through `config/tenants.ts` alike, opening the connection if it needs to, and `undefined`
+when there is no such tenant or it was suspended. Without a connection, a tenant model's calls throw.
+
+`utils.useSource` is for fixed connections, not for tenants:
+
+|                                   | `utils.useSource(name)`                        | `await utils.useTenant(name)`    |
+| --------------------------------- | ---------------------------------------------- | -------------------------------- |
+| Use it for                        | `core`, `archive` and other shared connections | any tenant                       |
+| A name in `config/store.ts`       | its connection                                 | its connection                   |
+| A tenant from `config/tenants.ts` | `undefined`, even while it's open              | its connection, opened if needed |
+| Any other name                    | `undefined`                                    | `undefined`                      |
+
+Put the tenant in each job's data, and broadcast to the tenant's sockets, which are in the room
+`` `tenant:${tenant}` ``:
 
 ```ts
 // modules/posts/controller.ts: the server queues the job with its tenant
@@ -1442,7 +1852,9 @@ await work(import.meta.dirname, () => {
 	const postSummariesWorker = useWorker('post-summaries');
 	postSummariesWorker.processJob(async (job) => {
 		const { tenant, id } = job.data as { tenant: string; id: number };
-		const Posts = model.Posts({ source: utils.useSource(tenant) });
+		const source = await utils.useTenant(tenant);
+		if (!source) return; // gone or suspended since the job was queued
+		const Posts = model.Posts({ source });
 		const { data, error } = await Posts.update({ query: { id }, data: { summarised: true } });
 		if (error) throw new Error(error);
 		bus.broadcast({ verb: 'update', room: 'posts', data }, `tenant:${tenant}`);
@@ -1452,7 +1864,9 @@ await work(import.meta.dirname, () => {
 	const noteSummariesWorker = useWorker('note-summaries');
 	noteSummariesWorker.processJob(async (job) => {
 		const { tenant, id } = job.data as { tenant: string; id: string };
-		const Notes = model.Notes({ source: utils.useSource(tenant) });
+		const source = await utils.useTenant(tenant);
+		if (!source) return; // gone or suspended since the job was queued
+		const Notes = model.Notes({ source });
 		const { data, error } = await Notes.update({
 			query: { id: new ObjectId(id) },
 			data: { summarised: true }
@@ -1463,16 +1877,30 @@ await work(import.meta.dirname, () => {
 });
 ```
 
-A cron that visits every tenant loops over the connection names, leaving out shared ones:
+A cron that visits every tenant loops over the names that `list` in `config/tenants.ts` gives:
 
 ```ts
-const tenants = Object.keys(utils.useConfig('store')).filter((name) => name !== 'core');
 const { model } = workerState();
-for (const tenant of tenants) {
-	const Posts = model.Posts({ source: utils.useSource(tenant) });
+for (const tenant of await utils.listTenants()) {
+	const source = await utils.useTenant(tenant);
+	if (!source) continue;
+	const Posts = model.Posts({ source });
 	await Posts.destroy({ query: { 'created <': cutoff } });
 }
 ```
+
+When the tenants are in `config/store.ts` instead, take the names from there, leaving out shared
+connections. The loop stays the same:
+
+```ts
+const tenants = Object.keys(utils.useConfig('store')).filter((name) => name !== 'core');
+```
+
+- Call `useTenant` in each job, and before `useSecurity(tenant)`, rather than keeping a source
+  between jobs: the tenant may have been suspended or moved since.
+- It throws when the tenant can't be looked up or opened, so a job fails and can be retried.
+- `listTenants` throws when `config/tenants.ts` has no `list`. It gives only what `list` gives, so a
+  tenant in `config/store.ts` is missing unless `list` names it too.
 
 ### Realtime
 

@@ -39,7 +39,6 @@ describe('bull-queue.js', () => {
 			const onPost = useWorker('post');
 			await postQueue.addJob(job);
 			const processor = vi.fn();
-			// vi.mocked(onPost.processJob).mockReturnValue({})
 			onPost.processJob(processor);
 
 			expect(processor).toHaveBeenCalled();

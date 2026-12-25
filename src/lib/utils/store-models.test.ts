@@ -23,7 +23,6 @@ const user = fixture<Model>({
 		account_no: 'string',
 		created_time: 'string'
 	},
-	// store: 'people',
 	searchPath: ['username', 'account_name'],
 	insertKey: 'id',
 	uniqueKeys: ['id']

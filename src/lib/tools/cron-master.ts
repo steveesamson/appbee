@@ -54,7 +54,6 @@ const createCronMaster = (): CronMaster => {
 			if (task) {
 				task.runner.stop();
 				task.status = 'stopped';
-				// delete cronStack[cronKey];
 				log.debug(`Stopped Job:${task.name}.`);
 				return true;
 			}

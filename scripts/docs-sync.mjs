@@ -1,4 +1,4 @@
-// Writes the newest docs version's page from README.md, formatted with the repo's Prettier config.
+// Writes the newest docs version's page from README.md, and copies diagrams/ next to it, formatted with the repo's Prettier config.
 //   node scripts/docs-sync.mjs                     write src/doc-versions/v<newest>/docs.md
 //   node scripts/docs-sync.mjs --check             exit 1 if it is out of date
 //   node scripts/docs-sync.mjs --released <x.y.z>  the last release, when package.json is already
@@ -6,7 +6,8 @@
 //
 // A released version's page is never rewritten: README.md changes after a release go into a
 // draft folder for the coming release, started with scripts/docs-version.mjs.
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import * as prettier from 'prettier';
 import pkg from '../package.json' with { type: 'json' };
@@ -25,7 +26,21 @@ const options = (await prettier.resolveConfig(path)) ?? {};
 const page = await prettier.format(toDocsPage(readme), { ...options, filepath: path });
 const current = await readFile(path, 'utf8').catch(() => '');
 
-if (current === page) {
+/**
+ * The diagrams in a folder, by file name.
+ * @param {string} dir
+ */
+const readDiagrams = async (dir) => {
+	const names = (await readdir(dir).catch(() => [])).filter((name) => name.endsWith('.svg')).sort();
+	return Promise.all(
+		names.map(async (name) => ({ name, svg: await readFile(join(dir, name), 'utf8') }))
+	);
+};
+const diagramsDir = join(dirname(path), 'diagrams');
+const diagrams = await readDiagrams('diagrams');
+const currentDiagrams = await readDiagrams(diagramsDir);
+
+if (current === page && JSON.stringify(currentDiagrams) === JSON.stringify(diagrams)) {
 	console.log(`${path} matches ${README_PATH}.`);
 } else if (!draft) {
 	console.error(
@@ -38,5 +53,8 @@ if (current === page) {
 	process.exit(1);
 } else {
 	await writeFile(path, page);
+	await rm(diagramsDir, { recursive: true, force: true });
+	await mkdir(diagramsDir, { recursive: true });
+	for (const { name, svg } of diagrams) await writeFile(join(diagramsDir, name), svg);
 	console.log(`Wrote ${path} from ${README_PATH}.`);
 }

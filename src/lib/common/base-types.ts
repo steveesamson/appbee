@@ -2,7 +2,6 @@
 export type { Socket, Server } from 'socket.io';
 export type { Server as HTTPServer } from 'http';
 export type Params<K = any> = Record<string, K>;
-// export
 export type DBType =
 	| 'pg'
 	| 'mysql'

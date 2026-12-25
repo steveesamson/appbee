@@ -7,7 +7,6 @@ import {
 	validOptionsExtractor,
 	normalizeIncludes,
 	prepWhere,
-	reduceUnset,
 	replaceMongoId
 } from './mongo-common.js';
 import { type AppModel, type FindOptions, type Params } from '$lib/types.js';
@@ -122,17 +121,6 @@ describe('mongo-common.js', () => {
 				user: 'name, address, age, gender',
 				account: 'balance, openingDate'
 			});
-		});
-	});
-	describe('reduceUnset', () => {
-		it('should be defined', () => {
-			expect(reduceUnset).toBeDefined();
-			expect(reduceUnset).toBeTypeOf('function');
-		});
-		it('should return field and empty values from input', () => {
-			const input = ['a', 'b', '', 'd'];
-			const output = reduceUnset(input);
-			expect(output).toEqual({ a: '', b: '', d: '' });
 		});
 	});
 	describe('getMongoParams', () => {

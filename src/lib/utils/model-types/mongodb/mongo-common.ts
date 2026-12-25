@@ -15,8 +15,6 @@ import {
 	getUniqueKeyChecker,
 	removeModelExcludes
 } from '../common.js';
-// import { createConverter } from "$lib/utils/converter.js";
-// import { ObjectId } from "mongodb";
 
 export const toProjection = (list: string[] = []) => {
 	const cleanList = list.filter((n: string) => n.trim().length > 0);
@@ -78,14 +76,6 @@ export const normalizeIncludes = (includes: string = '', context: AppModel): Par
 		: { [modelName]: 1 };
 };
 
-export const reduceUnset = (list: string[]) => {
-	return list
-		.map((s: string) => s.trim())
-		.filter((s: string) => !!s)
-		.reduce((acc: Params, field: string) => {
-			return { ...acc, [field]: '' };
-		}, {});
-};
 export const getMongoParams = (opts: Params) => {
 	const whereReducer = (wheres: Params, [key, value]: [string, any]) => {
 		const { operator, field } = getOperator(key);
@@ -112,7 +102,6 @@ export const validOptionsExtractor =
 	(opts: Params = {}) => {
 		const optsCopy: Params = clone(opts);
 		const { transients = [] } = context;
-		// const convert = createConverter(optsCopy, (x:string) => new ObjectId(x));
 
 		for (const keyWithOperator of Object.keys(optsCopy)) {
 			const key = cleanDataKey(keyWithOperator);
@@ -120,7 +109,6 @@ export const validOptionsExtractor =
 				delete optsCopy[keyWithOperator];
 			}
 			if (key === 'id') {
-				// convert('objectId', keyWithOperator, val);
 				const newKey = keyWithOperator.replace('id', '_id');
 				optsCopy[newKey] = optsCopy[keyWithOperator];
 				delete optsCopy[keyWithOperator];
@@ -128,21 +116,6 @@ export const validOptionsExtractor =
 		}
 		return optsCopy;
 	};
-
-// export const extractOptions = (opts: Params = {}) => {
-
-// 	const optsCopy: Params = clone(opts);
-
-// 	for (const keyWithOperator of Object.keys(optsCopy)) {
-// 		const key = cleanDataKey(keyWithOperator);
-// 		if (key === "id") {
-// 			const newKey = keyWithOperator.replace("id", "_id");
-// 			optsCopy[newKey] = optsCopy[keyWithOperator];
-// 			delete optsCopy[keyWithOperator];
-// 		}
-// 	}
-// 	return optsCopy;
-// };
 
 export const prepWhere = (context: AppModel, options: FindOptions) => {
 	const collection = context.db.collection(context.collection);

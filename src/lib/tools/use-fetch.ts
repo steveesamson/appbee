@@ -39,8 +39,6 @@ const readBody = async (response: Response): Promise<Params> => {
 	}
 };
 
-// export type UseFetchReturn = Params<(path: string, params?: Params) => Promise<Result>>;
-
 const transport = async <T>(
 	path: string,
 	method: HTTP_METHODS | 'upload',

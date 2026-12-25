@@ -101,10 +101,6 @@ export const useDataLoader: DataLoader = <T>() => {
 
 		const loadedData = data.map((next: T) => {
 			for (const { from, to, jobData = {}, jobMap = {}, selects = undefined } of jobs) {
-				// if (Array.isArray(jobData) && ![1, data.length].includes(jobData.length)) {
-				//     throw Error("Data loader pipeline must return a single object, not an array of objects.");
-				// }
-
 				const nextDatas = Array.isArray(jobData) ? jobData : [jobData];
 				const match = nextDatas.find((nextData) => {
 					const keyOnData = `${(next as Params)[from]}`;
