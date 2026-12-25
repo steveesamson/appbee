@@ -19,7 +19,7 @@ import objectIsEmpty from '../utils/object-is-empty.js';
 import { jsonErrorHandler } from './error-handler.js';
 import { resolvePublicDir } from './static-dir.js';
 import { runShutdown } from '../tools/shutdown.js';
-import { checkSecretStrength } from '../tools/security.js';
+import { checkSecretStrength, normalizeSecurity } from '../tools/security.js';
 
 import { log } from '$lib/tools/logger.js';
 
@@ -32,7 +32,9 @@ export const createRestServer = async (
 	const { configuration, modules, models: model } = components;
 
 	const { view, application, security, bus /*, smtp*/ } = configuration;
-	checkSecretStrength(security?.secret);
+	const securityConfig = normalizeSecurity(security);
+	const coreSecurity = securityConfig.core;
+	checkSecretStrength(coreSecurity.secret);
 	const { staticDir = '', viewDir = '' } = view ?? {};
 	// Fails fast on a staticDir that would expose the app folder; undefined means no static files.
 	const publicDir = resolvePublicDir(base, staticDir);
@@ -75,8 +77,9 @@ export const createRestServer = async (
 			VIEW_DIR: join(base, viewDir),
 			STATIC_DIR: staticDir,
 			TEMPLATE_DIR: join(base, templateDir),
-			SECRET: security.secret,
-			security,
+			SECRET: coreSecurity.secret,
+			security: coreSecurity,
+			securityConfig,
 			isMultitenant: useMultiTenant === true,
 			publicBroadcasts: application.publicBroadcasts === true,
 			resources

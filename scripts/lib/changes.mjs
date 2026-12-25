@@ -72,3 +72,14 @@ export const breakingCommits = (commits) =>
 		if (!line && !conventional) return [];
 		return [{ sha, subject, note: line ? line[1].trim() : subject }];
 	});
+
+/**
+ * The exception that accepts a breaking commit: one whose `sha` (at least 7 characters) starts the
+ * commit's full sha.
+ * @template {{ sha: string }} T
+ * @param {T[]} exceptions
+ * @param {string} sha
+ * @returns {T | undefined}
+ */
+export const commitException = (exceptions, sha) =>
+	exceptions.find((e) => typeof e.sha === 'string' && e.sha.length >= 7 && sha.startsWith(e.sha));

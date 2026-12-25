@@ -293,6 +293,24 @@ export type Encrypt = {
 	verify: (plain: string, hash: string) => Promise<boolean>;
 	hash: (plain: string) => Promise<string | undefined>;
 };
+/** The settings appbee itself reads from config/security.ts. They belong on `core` only. */
+export type SecurityCore = {
+	/** Signs and checks every token, for every tenant. At least 32 random characters. */
+	secret: string;
+	/** Seconds, a duration such as '2h', or false for tokens that never expire. Default: '1d'. */
+	tokenExpiresIn?: number | string | false;
+};
+
+/**
+ * config/security.ts: `core` holds the token settings and, in a single-tenant app, your own
+ * settings; in a multi-tenant app each tenant has its own key, named as in config/store.ts.
+ * `T` is the shape of your own settings, which appbee hands back through `utils.useSecurity`.
+ */
+export type SecretConfig<T extends object = Params> = { core: T & SecurityCore } & Record<
+	string,
+	T & Partial<SecurityCore>
+>;
+
 export type Token = {
 	verify: (token: string) => Promise<Params | string | number | undefined>;
 	sign: (load: Params) => Promise<string | undefined>;
@@ -510,6 +528,7 @@ export type Utils = {
 	useConfig: <T extends keyof Configuration>(config: T) => Configuration[T];
 	useSource: (source: string) => Source;
 	useToken: () => Promise<Token>;
+	useSecurity: <T extends object = Params>(tenant?: string) => T;
 	useEncrypt: () => Promise<Encrypt>;
 	asArray: <T = any>(input: T | T[]) => T[];
 };
@@ -533,6 +552,8 @@ export type WorkerState = {
 		TEMPLATE_DIR: string;
 		isMultitenant: BoolType;
 		SECRET: string;
+		/** config/security.ts by key (`core`, then tenants); a flat file is read as `core`. */
+		securityConfig?: Record<string, Params>;
 	};
 	model: Models;
 	plugin: Plugins;
@@ -552,6 +573,8 @@ export type AppState = {
 		TEMPLATE_DIR: string;
 		isMultitenant: BoolType;
 		SECRET: string;
+		/** config/security.ts by key (`core`, then tenants); a flat file is read as `core`. */
+		securityConfig?: Record<string, Params>;
 		resources: Resource[];
 		IO?: Server;
 		APP_PORT: number;

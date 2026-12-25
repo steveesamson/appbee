@@ -11,7 +11,12 @@ const scryptAsync = promisify(scrypt);
 const DEFAULT_TOKEN_TTL = '1d';
 const ALGORITHM = 'HS256';
 
-type SecurityEnv = { SECRET?: string; security?: Params };
+type SecurityEnv = {
+	SECRET?: string;
+	security?: Params;
+	isMultitenant?: boolean;
+	securityConfig?: Record<string, Params>;
+};
 
 /**
  * The security settings of this process: the server keeps them in appState(), the worker in
@@ -55,6 +60,72 @@ export const checkSecretStrength = (
 		}
 		log.warn(`security: ${message}`);
 	}
+};
+
+/** Settings only `core` may hold: tokens use core's for every tenant. */
+export const CORE_ONLY_SECURITY_KEYS = ['secret', 'tokenExpiresIn'] as const;
+
+const isSettings = (value: unknown): value is Params =>
+	!!value && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Reads config/security.ts into settings by key. The keyed form, `{ core: {...}, acme: {...} }`,
+ * is kept as it is. A flat file, `{ secret, ... }`, is read as `core` and logs a deprecation
+ * warning. A tenant holding `secret` or `tokenExpiresIn` stops the app, since the server would
+ * otherwise ignore it without a word.
+ */
+export const normalizeSecurity = (config: unknown): Record<string, Params> => {
+	if (!isSettings(config)) {
+		return { core: {} };
+	}
+	if (!isSettings(config.core)) {
+		if (Object.keys(config).length) {
+			log.warn(
+				'security: a flat config/security.ts is deprecated; put its settings under core: defineSecret({ core: { secret, ... } }).'
+			);
+		}
+		return { core: config };
+	}
+	for (const [key, entry] of Object.entries(config)) {
+		if (key === 'core') continue;
+		if (!isSettings(entry)) {
+			throw new Error(`security.${key} must be an object of settings.`);
+		}
+		const misplaced = CORE_ONLY_SECURITY_KEYS.filter((name) => name in entry);
+		if (misplaced.length) {
+			throw new Error(
+				`security.${key}: ${misplaced.join(' and ')} belong on core only; tokens use core's for every tenant.`
+			);
+		}
+	}
+	return config;
+};
+
+/**
+ * Your settings from config/security.ts. A single-tenant app always gets `core`, whatever the
+ * tenant. A multi-tenant app gets the named tenant's entry, never `core`'s in its place: it throws
+ * when no tenant is given or config/security.ts has none for it.
+ */
+export const useSecurity = <T extends object = Params>(tenant?: string): T => {
+	const { securityConfig, isMultitenant } = securityEnv();
+	if (!securityConfig) {
+		throw new Error(
+			'useSecurity: configuration is not loaded yet; call it inside handlers, jobs and functions, after serve or work.'
+		);
+	}
+	if (!isMultitenant) {
+		return securityConfig.core as T;
+	}
+	if (!tenant) {
+		throw new Error(
+			'useSecurity: a multi-tenant app must name the tenant, e.g. useSecurity(req.context.tenant).'
+		);
+	}
+	const entry = securityConfig[tenant];
+	if (!entry) {
+		throw new Error(`useSecurity: config/security.ts has no settings for tenant "${tenant}".`);
+	}
+	return entry as T;
 };
 
 const useToken = async (): Promise<Token> => {

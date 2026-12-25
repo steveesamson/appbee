@@ -1,5 +1,6 @@
 import type {
 	AppConfig,
+	Params,
 	Model,
 	RedisStoreConfig,
 	PolicyConfig,
@@ -7,7 +8,9 @@ import type {
 	ViewConfig,
 	LdapConfig,
 	SMTPConfig,
-	CronConfig
+	CronConfig,
+	SecretConfig,
+	SecurityCore
 } from '../types.ts';
 import type { ModelSchema } from './valibot/schema.ts';
 
@@ -17,7 +20,18 @@ export const defineBus = (busConfig: RedisStoreConfig) => busConfig;
 export const definePolicy = (policies: PolicyConfig) => policies;
 export const defineStore = (storeConfig: StoreConfigMap) => storeConfig;
 export const defineView = (viewConfig: ViewConfig) => viewConfig;
-export const defineSecret = <T>(secretConfig: T) => secretConfig;
+/**
+ * config/security.ts. `core` is required and holds `secret`; tenants hold only your own settings.
+ * The flat form, `defineSecret({ secret, ... })`, still works and is read as `core`.
+ */
+export function defineSecret<T extends object = Params>(
+	secretConfig: SecretConfig<T>
+): SecretConfig<T>;
+/** @deprecated Put the settings under `core`: `defineSecret({ core: { secret, ... } })`. */
+export function defineSecret<T extends SecurityCore>(secretConfig: T): T;
+export function defineSecret(secretConfig: unknown) {
+	return secretConfig;
+}
 export const defineLDAP = (ldapConfig: LdapConfig) => ldapConfig;
 export const defineSmtp = (smtpConfig: SMTPConfig) => smtpConfig;
 export const defineCron = (cronConfig: CronConfig) => cronConfig;

@@ -63,7 +63,10 @@ If the check reports a change you have decided is not breaking in practice, reco
 {
 	"2.0.0": {
 		"api": [{ "export": "AppConfig", "check": "input", "reason": "Why this is safe" }],
-		"tests": [{ "name": "Full test name from the report", "reason": "Why this is safe" }]
+		"tests": [{ "name": "Full test name from the report", "reason": "Why this is safe" }],
+		"commits": [
+			{ "sha": "Commit marked breaking (7 characters or more)", "reason": "Why this is safe" }
+		]
 	}
 }
 ```

@@ -117,6 +117,28 @@
 			{
 				"name": "rest-controller.js IO Controller expects delete '/users/3' to delete record with id 3 ",
 				"reason": "Deletes the record the socket create test above inserts, so it fails with it. Delete itself is unchanged: it has no body. Socket requests now carry the request body as body: socket.emit('post', { path, body: { data: record } }). The message's data key, which held the body before, is no longer read, so a create sent as { path, data: { data: record } } has no body. Clients rename data to body (README, Upgrading from 2.0). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"name": "store-models.js makeModel functionality should return model with ReqAware and no db",
+				"reason": "The test pins that a single-tenant model built outside a request ({}) has no db. d12de5a makes such a model fall back to core instead, so workerState().model.Posts({}) works rather than throwing 'context.db is not a function'; code that relied on the throw has nothing to lose. Multi-tenant models still get no default (the current test 'should return model with ReqAware and no db in a multi-tenant app'). appbee stays on v2: nobody uses it yet."
+			}
+		],
+		"api": [
+			{
+				"export": "Use",
+				"check": "input",
+				"reason": "Use gained media (use.media, the server routes for svesta's S3 uploads). Use is the type of appbee's own use object, which apps call but never build, so no app code constructs one. Callers are unaffected."
+			},
+			{
+				"export": "Utils",
+				"check": "input",
+				"reason": "Utils gained useSecurity. Utils is the type of appbee's own utils object, which apps call but never build, so no app code constructs one. Callers are unaffected."
+			}
+		],
+		"commits": [
+			{
+				"sha": "d6b3f56a8ab8a0310394d8f5812e9dd719aed326",
+				"reason": "Socket.IO requests carry their body as body instead of data. Its two 2.0.2 socket tests are already accepted above, and the README's Upgrading from 2.0 tells clients to rename data to body. appbee stays on v2: nobody uses it yet."
 			}
 		]
 	}

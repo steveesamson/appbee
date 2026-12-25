@@ -38,8 +38,8 @@ Install the drivers for the stores you use:
 
 ## Upgrading from 2.0
 
-2.1.0 moves Redis to node-redis 5 and BullMQ 6. Apps without `config/bus.ts` only need the last
-point.
+2.1.0 moves Redis to node-redis 5 and BullMQ 6, and keys `config/security.ts` by tenant. Apps
+without `config/bus.ts` can skip the first three points.
 
 - Install `redis` 5.1 or later; node-redis 4 no longer works. `config/bus.ts` takes the same fields
   as before.
@@ -52,6 +52,10 @@ point.
 - A Socket.IO request sends its body as `body` instead of `data`:
   `socket.emit('post', { path: '/posts', body: { data: { title: 'Hello' } } })`. A message's `data`
   is no longer read, so clients that sent `{ path, data: { data: ... } }` rename `data` to `body`.
+- `config/security.ts` puts its settings under `core`: `defineSecret({ core: { secret, ... } })`.
+  A multi-tenant app can add a key per tenant for its own settings, read with `utils.useSecurity`
+  (see config/security.ts). A flat file, `defineSecret({ secret, ... })`, still works as `core` and
+  logs a deprecation warning at start-up.
 
 ## Upgrading from 1.x
 
@@ -82,8 +86,8 @@ group below against your app.
 
 **Security**
 
-- Tokens expire after a day. Set `tokenExpiresIn` in `config/security.ts` (`'7d'`, a number of
-  seconds, or `false` for tokens that never expire).
+- Tokens expire after a day. Set `tokenExpiresIn` on `core` in `config/security.ts` (`'7d'`, a
+  number of seconds, or `false` for tokens that never expire).
 - Tokens are signed and checked with HS256 only. A secret shorter than 32 characters stops the
   server when `NODE_ENV` is `production`, and logs a warning otherwise.
 - The tenant comes only from a verified token, never from the request body or query.
@@ -130,7 +134,7 @@ my-app/
   config/            one file per setting, each exporting a define* call
     application.ts   defineApp: name, host, port, CORS origins, limits
     store.ts         defineStore: named database connections ("core" is the default)
-    security.ts      defineSecret: the token secret and token lifetime
+    security.ts      defineSecret: the token secret and lifetime, and your own settings per tenant
     policy.ts        definePolicy: which policies guard which routes
     bus.ts           defineBus: Redis, for the worker, job queues and scaled sockets (optional)
     view.ts          defineView: the static files folder (optional)
@@ -269,13 +273,61 @@ export default defineStore({
 import { defineSecret } from 'appbee';
 
 export default defineSecret({
-	secret: process.env.APP_SECRET!, // at least 32 random characters; shorter stops production
-	tokenExpiresIn: '2h' // seconds, a duration such as '2h', or false. Default: '1d'
+	core: {
+		secret: process.env.APP_SECRET!, // at least 32 random characters; shorter stops production
+		tokenExpiresIn: '2h' // seconds, a duration such as '2h', or false. Default: '1d'
+	}
 });
 ```
 
-Any other keys you add are available as `appState().env.security` on the server and
-`workerState().env.security` in the worker.
+`core` is required, and it alone holds `secret` and `tokenExpiresIn`: one secret signs and checks
+the tokens of every tenant. Add your own settings next to them, and in a multi-tenant app give each
+tenant a key of its own, named as in `config/store.ts`. appbee doesn't read your settings; it hands
+them back with `utils.useSecurity`. Give their shape as the type argument, leaving out `secret`:
+
+```ts
+import { defineSecret } from 'appbee';
+
+type Settings = { payments: { apiKey: string } };
+
+export default defineSecret<Settings>({
+	core: {
+		secret: process.env.APP_SECRET!,
+		payments: { apiKey: process.env.CORE_PAYMENTS_KEY! }
+	},
+	acme: { payments: { apiKey: process.env.ACME_PAYMENTS_KEY! } },
+	globex: { payments: { apiKey: process.env.GLOBEX_PAYMENTS_KEY! } }
+});
+```
+
+`utils.useSecurity<Settings>(tenant)` returns one key's settings, on the server and in the worker:
+
+```ts
+// modules/orders/controller.ts
+import { Route, StatusCodes, utils } from 'appbee';
+import { chargeCard } from '../../lib/payments.js'; // your own payments client
+
+type Settings = { payments: { apiKey: string } };
+
+const { post } = Route('Orders', '/orders');
+
+post('/pay', async (req, res) => {
+	const { payments } = utils.useSecurity<Settings>(req.context.tenant);
+	const receipt = await chargeCard(payments.apiKey, req.context.data);
+	res.status(StatusCodes.OK).json({ data: receipt });
+});
+```
+
+- A single-tenant app always gets `core`, whatever tenant is passed, or with none:
+  `utils.useSecurity()`. Other keys are ignored.
+- A multi-tenant app gets the named tenant's settings, never `core`'s in their place. It throws when
+  no tenant is passed, or when `config/security.ts` has no key for it. A tenant only needs a key if
+  your code reads its settings.
+- `secret` or `tokenExpiresIn` on a tenant stops the app at start-up: tokens use `core`'s.
+- Call it inside handlers, jobs and functions, after `serve` or `work` has loaded the
+  configuration; before that it throws.
+- The flat form of 2.0, `defineSecret({ secret, tokenExpiresIn, ... })`, still works: it is read as
+  `core`, and logs a deprecation warning at start-up.
 
 ### config/policy.ts
 
@@ -398,17 +450,19 @@ declare global {
 
 ```ts
 const { appName } = utils.useConfig('application'); // 'Shop'
-const { tokenExpiresIn } = utils.useConfig('security'); // '2h'
+const { tokenExpiresIn } = utils.useConfig('security').core; // '2h'
 const tenants = Object.keys(utils.useConfig('store')); // ['core', 'acme', 'globex']
 ```
 
 - A file that doesn't exist gives `undefined`: check `smtp`, `ldap`, `view` and `bus` before use.
 - The configuration is loaded by `serve` and `work`. Call `useConfig` inside handlers, jobs, crons and
   functions, not at the top of a module, where it runs before loading and gives `undefined`.
-- It returns the settings with their secrets (`security.secret`, store passwords, SMTP credentials).
+- It returns the settings with their secrets (`security.core.secret`, store passwords, SMTP
+  credentials).
   Send clients only the fields they need, never a whole configuration.
-- Extra keys in a config file are kept: `defineSecret({ secret, supportEmail: 'help@shop.example.com' })`
-  makes `utils.useConfig('security').supportEmail` available.
+- Extra keys in a config file are kept and returned as written. Read your own settings in
+  `config/security.ts` with `utils.useSecurity` instead, which picks the tenant's (see
+  config/security.ts).
 
 Every file in `config/` is loaded, your own included, so `config/payments.ts` is
 `utils.useConfig('payments')` at run time. TypeScript only knows appbee's names; for your own
@@ -1251,6 +1305,8 @@ is a connection in `config/store.ts`, and the `tenant` claim of the request's to
 - That includes sign-in: a route that hands out tokens answers 401 too when the caller has none.
   Issue tokens from a service outside the multi-tenant app, such as a separate single-tenant appbee
   app, with the same `secret`.
+- A tenant's own settings, such as its API keys, go under its key in `config/security.ts` and are
+  read with `utils.useSecurity(req.context.tenant)` (see config/security.ts).
 - Every tenant connection is opened at start-up. Adding a tenant means adding a connection and
   restarting.
 
@@ -1453,7 +1509,7 @@ A model change published without a tenant is dropped, so it never reaches anothe
 ## Tokens
 
 `utils.useToken()` resolves to `{ sign, verify }`, which issue and check the tokens appbee reads on
-every request: JWTs signed with `security.secret` (HS256). It works on the server and in the
+every request: JWTs signed with `core.secret` from `config/security.ts` (HS256), for every tenant. It works on the server and in the
 worker, which can sign a token for a link in an e-mail. Sign the claims you want in
 `req.currentUser` when a user signs in:
 
@@ -1512,7 +1568,7 @@ GET /users/me     Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
 
 - A missing, altered, expired or foreign token leaves `req.currentUser` undefined; it doesn't answer
   401 by itself. Refuse such requests with a policy (see Policies).
-- Tokens expire after `security.tokenExpiresIn`: a day by default, seconds, a duration such as
+- Tokens expire after `core.tokenExpiresIn`: a day by default, seconds, a duration such as
   `'2h'`, or `false` for no expiry. Claims with their own `exp` keep it.
 - A token can't be withdrawn before it expires, so keep the expiry short for powerful claims.
 - Anyone holding a token can read its claims: they are signed, not encrypted. Put ids and roles in
@@ -1530,7 +1586,7 @@ if (!claims) {
 }
 ```
 
-Without `security.secret`, `sign` and `verify` both resolve to `undefined` and log an error.
+Without `core.secret`, `sign` and `verify` both resolve to `undefined` and log an error.
 
 ## Password hashes
 
