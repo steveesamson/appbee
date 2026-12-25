@@ -107,5 +107,17 @@
 				"reason": "Contains the request context, so it follows from GetContext.includes accepting 1 (see the GetContext entry)."
 			}
 		]
+	},
+	"2.0.2": {
+		"tests": [
+			{
+				"name": "rest-controller.js IO Controller expects post '/users' to return 'create' response ",
+				"reason": "The test sends its socket create as data. Socket requests now carry the request body as body: socket.emit('post', { path, body: { data: record } }). The message's data key, which held the body before, is no longer read, so a create sent as { path, data: { data: record } } has no body. Clients rename data to body (README, Upgrading from 2.0). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"name": "rest-controller.js IO Controller expects delete '/users/3' to delete record with id 3 ",
+				"reason": "Deletes the record the socket create test above inserts, so it fails with it. Delete itself is unchanged: it has no body. Socket requests now carry the request body as body: socket.emit('post', { path, body: { data: record } }). The message's data key, which held the body before, is no longer read, so a create sent as { path, data: { data: record } } has no body. Clients rename data to body (README, Upgrading from 2.0). appbee stays on v2: nobody uses it yet."
+			}
+		]
 	}
 }

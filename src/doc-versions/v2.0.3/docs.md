@@ -60,6 +60,9 @@ point.
   retry for about 6 seconds and then fail with the cause, instead of waiting forever.
 - On GET, `req.context.includes` can be `1` (every field) as well as a string. Code that treats it
   as a string, such as `includes.split(',')`, needs a `typeof` check first.
+- A Socket.IO request sends its body as `body` instead of `data`:
+  `socket.emit('post', { path: '/posts', body: { data: { title: 'Hello' } } })`. A message's `data`
+  is no longer read, so clients that sent `{ path, data: { data: ... } }` rename `data` to `body`.
 
 ## Upgrading from 1.x
 
@@ -485,7 +488,10 @@ returns a list.
   `$unset`, `$setOnInsert` and `$currentDate`; SQL models take values in `data` only.
 - **destroy** returns the deleted records, or 404 when nothing matches.
 - **pipeline** customises every find: a MongoDB model returns extra aggregation stages, a SQL model
-  receives the knex query builder. See Pipelines.
+  receives the knex query builder. It is mostly used on SQL. See Pipelines.
+- **resolveResult** receives the records every find returns, before they are sent, and adds
+  fields from related records with the data loader. It is the usual way to load related records on
+  MongoDB. See Loading related records.
 
 On MongoDB, declare the key, and any field that holds an ObjectId, with `x.objectId()`. Request
 values are strings, and the schema turns them into ObjectIds, in route parameters too: with
@@ -557,6 +563,11 @@ declare global {
 A model's `pipeline` adds to the query of every find: joins, computed fields, extra conditions.
 Both examples below return each post with its author's `username` as `author`, and hide posts
 marked `deleted`.
+
+The pipeline is mostly used on SQL, where a join is the natural way to read related rows. On
+MongoDB, load related records in the model's `resolveResult` with the data loader instead (see
+Loading related records), and keep a `$lookup` pipeline for when a
+request must filter or sort on a related field.
 
 On a SQL store, `pipeline(q)` receives the knex query builder:
 
@@ -1080,14 +1091,16 @@ put('/:id');
 ### Over Socket.IO
 
 Every route also answers on the socket, through the same middlewares and policies. Send the method
-as the event name, and the path and body; the reply has `status` and `data` or `error`:
+as the event name, the `path` (with any query string), and for `post`, `put` and `patch` the
+request `body`, the same as over HTTP: `{ data: record }`. The reply has `status` and `data` or
+`error`:
 
 ```ts
 // in the browser, with socket.io-client
 const socket = io('https://api.example.com', { auth: { token } });
 
 socket.emit('get', { path: '/users?limit=10' }, ({ status, data, error }) => {});
-socket.emit('post', { path: '/users', data: { data: { name: 'Ann' } } }, (reply) => {});
+socket.emit('post', { path: '/users', body: { data: { name: 'Ann' } } }, (reply) => {});
 socket.on('comets', (change) => {}); // model changes the server broadcasts
 ```
 
@@ -1124,10 +1137,10 @@ type Comet = {
 // in the browser, with socket.io-client
 const socket = io('https://api.example.com', { auth: { token } });
 
-socket.emit('post', { path: '/posts', data: { data: { title: 'Hello' } } }, ({ status, data }) => {
+socket.emit('post', { path: '/posts', body: { data: { title: 'Hello' } } }, ({ status, data }) => {
 	// status 201, data { id: 12, title: 'Hello' }
 });
-socket.emit('put', { path: '/posts/12', data: { data: { title: 'Hello again' } } }, () => {});
+socket.emit('put', { path: '/posts/12', body: { data: { title: 'Hello again' } } }, () => {});
 socket.emit('delete', { path: '/posts/12' }, () => {});
 
 // Every signed-in client, the sender included, then receives:
@@ -1144,7 +1157,7 @@ Pipelines, so ids are strings and records carry `author`:
 ```ts
 socket.emit(
 	'post',
-	{ path: '/notes', data: { data: { title: 'Hello', author_id: '6650c1f2a1b2c3d4e5f60718' } } },
+	{ path: '/notes', body: { data: { title: 'Hello', author_id: '6650c1f2a1b2c3d4e5f60718' } } },
 	({ status, data }) => {
 		// status 201, data { id: '6650c2...', title: 'Hello', author_id: '6650c1...', author: 'ann' }
 	}
@@ -1435,7 +1448,7 @@ globex.on('comets', () => {
 	// never called for acme's changes
 });
 
-acme.emit('post', { path: '/posts', data: { data: { title: 'Q3' } } }, () => {});
+acme.emit('post', { path: '/posts', body: { data: { title: 'Q3' } } }, () => {});
 ```
 
 In your own handlers, `publishCreate(req.aware(), data)` and the others send the change to the
@@ -1769,7 +1782,7 @@ await fetch(`/users/7?${query}`, { method: 'DELETE' });
 // 200 { data: { id: 7, email: 'ann@example.com', name: 'Ann B' } }
 ```
 
-Over the socket, the same: `socket.emit('put', { path: '/users/7', data: { data: { ... } } })` and
+Over the socket, the same: `socket.emit('put', { path: '/users/7', body: { data: { ... } } })` and
 ``socket.emit('delete', { path: `/users/7?${query}` })``.
 
 A default create can't take a captcha: functions passed to `post` replace the default create, so
@@ -2178,66 +2191,161 @@ A completed job is removed from Redis at once; the last 5000 failed jobs are kep
 
 ## Loading related records
 
-`utils.useDataLoader()` adds fields from related records to records you already have, on MongoDB
-models. It runs one `find` per related model, however many records you pass, instead of one per
-record. On SQL models, join the related table in the model's `pipeline` instead (see Pipelines).
+A model's `resolveResult` receives the records each find returns, and returns them with fields
+from related records added. `utils.useDataLoader()` does the loading: it runs one `find` per
+related model, however many records there are, instead of one per record. This is the usual way
+to load related records on MongoDB. On SQL, join the related table in the model's `pipeline`
+instead (see Pipelines).
 
-Here each post carries its author's id in `authorId`, and the loader adds the author's `name` and
-`email`:
+Here each post carries its author's id in `authorId` and its team's in `teamId`:
 
 ```ts
-// modules/posts/model.ts and modules/users/model.ts (MongoDB)
-const posts = v.object({ id: x.objectId(), title: v.string(), authorId: x.objectId() });
-const users = v.object({ id: x.objectId(), name: v.string(), email: v.string() });
+// modules/users/model.ts and modules/teams/model.ts (MongoDB)
+const users = v.object({
+	id: x.objectId(),
+	name: v.string(),
+	email: v.string(),
+	avatar: v.string()
+});
+const teams = v.object({ id: x.objectId(), title: v.string() });
 ```
 
 ```ts
-// modules/posts/controller.ts
-import { Route, StatusCodes, appState, utils } from 'appbee';
+// modules/posts/model.ts (MongoDB)
+import {
+	defineModel,
+	appState,
+	utils,
+	v,
+	x,
+	type Infer,
+	type IncludeMap,
+	type ResolveData
+} from 'appbee';
 
-const { get } = Route('Posts', '/posts');
+const schema = v.object({
+	id: x.objectId(),
+	title: v.string(),
+	authorId: x.objectId(),
+	teamId: x.objectId()
+});
+type Post = Infer<typeof schema>;
 
-get('/with-authors', async (req, res) => {
-	const { model } = appState();
-	const Posts = model.Posts(req);
-	const Users = model.Users(req);
-
-	const { data: posts, error } = await Posts.find({ query: {} });
-	if (error || !posts) {
-		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+export default defineModel<typeof schema>({
+	schema,
+	store: 'blog',
+	insertKey: 'id',
+	uniqueKeys: ['id'],
+	async resolveResult(input: ResolveData<Post>, includeMap: IncludeMap) {
+		const { model } = appState();
+		const aware = this.aware!(); // the connection this find used: the request's tenant, say
+		const load = utils.useDataLoader<Post>();
+		return load({
+			name: 'posts', // shown in errors and debug logs
+			input,
+			pipeline: [
+				{
+					model: model.Users(aware),
+					from: 'authorId',
+					to: 'id',
+					includes: includeMap['users'] ?? 'name,avatar',
+					map: 'name=>authorName'
+				},
+				{
+					model: model.Teams(aware),
+					from: 'teamId',
+					to: 'id',
+					includes: includeMap['teams'] ?? 'title',
+					map: 'title=>team' // a post has a title of its own
+				}
+			]
+		});
 	}
-	const load = utils.useDataLoader();
-	const data = await load({
-		name: 'post authors', // shown in errors and debug logs
-		input: posts,
-		pipeline: [{ model: Users, from: 'authorId', to: 'id', includes: 'name,email' }]
-	});
-	res.status(StatusCodes.OK).json({ data });
 });
 ```
 
 ```
-GET /posts/with-authors
+GET /posts
   200 { data: [
-    { id: '6650…923', title: 'Hello', authorId: '6650…921', name: 'Ann', email: 'ann@example.com' },
-    { id: '6650…924', title: 'Again', authorId: '6650…922', name: 'Bo', email: 'bo@example.com' }
-  ] }
+    { id: '6650…923', title: 'Hello', authorId: '6650…921', teamId: '6650…901',
+      authorName: 'Ann', avatar: 'ann.png', team: 'Platform' }
+  ], recordCount: 1 }
 ```
+
+- `resolveResult` runs on every find of the model: `GET` routes, your own handlers, the pager,
+  and the results of `create`, `update` and `destroy` (which answer through `find`), so socket
+  broadcasts carry the loaded fields too.
+- Write it as a method, not an arrow function: `this` is the model, and `this.aware!()` builds the
+  related models on the same connection.
+- `input` is one record or a list, and the loader returns the same shape. Without a
+  `resolveResult`, a model returns its records as they are.
+- The related models run their own `resolveResult`, so a user's model can load further records
+  in turn.
+
+### What a request includes
+
+`includeMap` comes from the find's `includes`, split per model. `includes` lists fields as
+`model:fields`, with `|` between models; fields without a model are the model's own:
+
+```ts
+// includes                         includeMap
+// (none) or 1                      { posts: 1 }
+// 'title,authorId'                 { posts: 'title,authorId' }
+// 'title,authorId|users:name'      { posts: 'title,authorId', users: 'name' }
+// 'users:!'                        { users: '!' }
+```
+
+So the model above lets a request choose the related fields, as in
+`GET /posts?includes=users:name,email|teams:title`, and falls back to its own defaults when the
+request says nothing. A related model's entry set to `!` skips that loader, and `1` loads every
+field. When `includes` lists the model's own fields, list each loader's `from` field as well
+(`authorId` above): a record without it makes the find fail with an error naming the loader.
+
+### The loader's options
 
 Each entry of `pipeline` loads one related model:
 
 - `model`: the related model. `from`: the field on your records that holds the related key.
   `to`: the field on the related model that the key matches, usually `id`.
 - `includes`: `'name,email'` adds those fields only, and `1` adds every field except the related
-  record's `id`. An entry without `includes` is skipped.
+  record's `id`. An entry without `includes`, or with `'!'`, is skipped.
 - `map`: renames the added fields, as `'from=>to'` pairs:
   `map: 'name=>authorName,email=>authorEmail'` adds `authorName` and `authorEmail`.
-- Several entries load several models, all at once:
-  `[{ model: Users, from: 'authorId', ... }, { model: Teams, from: 'teamId', ... }]`.
+- Several entries load several models, all at once.
 
-Pass an array of records to get an array back, or one record to get one record back. Your records'
-own fields win: a loaded field whose name a record already has is dropped, so use `map` to rename
-it. A record whose key matches nothing comes back unchanged. `debug: true` logs each step.
+Your records' own fields win: a loaded field whose name a record already has is dropped (without
+its `map`, the team's `title` above would be), so use `map` to rename it. A record whose key
+matches nothing comes back unchanged. `debug: true` logs each step.
+
+### In your own handlers
+
+The loader also works on records you already have, outside `resolveResult`. Here comments carry
+their author's id in `authorId`, and the comments model has no `resolveResult` of its own:
+
+```ts
+// modules/comments/controller.ts
+import { Route, StatusCodes, appState, utils } from 'appbee';
+
+const { get } = Route('Comments', '/comments');
+
+get('/with-authors', async (req, res) => {
+	const { model } = appState();
+	const Comments = model.Comments(req);
+	const Users = model.Users(req);
+
+	const { data: comments, error } = await Comments.find({ query: {} });
+	if (error || !comments) {
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	const load = utils.useDataLoader();
+	const data = await load({
+		name: 'comment authors',
+		input: comments,
+		pipeline: [{ model: Users, from: 'authorId', to: 'id', includes: 'name', map: 'name=>author' }]
+	});
+	res.status(StatusCodes.OK).json({ data });
+});
+```
 
 ## Paging through records
 

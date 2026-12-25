@@ -183,13 +183,13 @@ const configureRealtimeRoutes = (app: Application) => {
 
 		['get', 'post', 'delete', 'put', 'patch', 'options'].forEach((method: string) => {
 			socket.on(method, (req: IOSocketRequest, cb: (re: Params) => void) => {
-				// Only the path and payload come from the client. Anything else on the socket
-				// message (currentUser, context, source, headers...) would let a client forge
-				// identity, so it is dropped here.
+				// Only the path and body come from the client. Anything else on the socket message
+				// (currentUser, context, source, headers...) would let a client forge identity, so
+				// it is dropped here.
 				const request: IORequest = {
 					req: {
 						path: req?.path,
-						data: req?.data,
+						body: req?.body,
 						headers: authToken
 							? {
 									authorization: `Bearer ${authToken}`

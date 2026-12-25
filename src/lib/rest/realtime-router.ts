@@ -36,7 +36,8 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 	req.io = socket;
 	req.url = req.path;
 
-	const { data, path } = req;
+	// The message's `body` is the request body, as an HTTP client would send it: { data: record }.
+	const { body, path } = req;
 	const parts = path.split(/\?/);
 	if (parts.length > 1) {
 		const _path = parts[0];
@@ -45,10 +46,10 @@ const ioRouter = async ({ req, method, cb, socket, ioRoutes }: IORequest) => {
 		req.query = Object.fromEntries(searchParams.entries());
 	}
 
-	delete req.data;
+	delete req.body;
 	req.method = mtd;
 	if (['post', 'put', 'patch'].includes(mtd)) {
-		req.body = data;
+		req.body = body;
 	}
 
 	const url = Object.keys(routes).find((p: string) => {
