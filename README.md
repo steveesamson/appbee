@@ -1867,6 +1867,114 @@ POST /uploads/remove     {}
   schema doesn't need to declare `files`: `destroy('/remove', use.unlink())` takes
   `DELETE /uploads/remove?files=7.png`.
 
+## Uploads to S3
+
+`use.media()` gives the routes that [svesta](https://steveesamson.github.io/svesta)'s S3 uploads
+call. With them, a svesta store's `.s3` sends files straight from the browser to an S3 bucket, or
+any S3-compatible store. Your server only signs, checks and finishes the uploads; the files never
+pass through it. Install the AWS SDK:
+
+```sh
+npm install @aws-sdk/client-s3 @aws-sdk/s3-request-presigner
+```
+
+Mount the routes under the path you give svesta's `s3`:
+
+```ts
+// modules/uploads/controller.ts
+import { Route, use } from 'appbee';
+
+const { post } = Route('Uploads', '/uploads');
+
+use.media({
+	bucket: 'my-bucket',
+	publicBaseUrl: 'https://cdn.example.com',
+	// Each user's files under their own prefix; false answers 403.
+	authorize: (req) => (req.currentUser ? { keyPrefix: `users/${req.currentUser.id}/` } : false)
+})(post);
+```
+
+```ts
+// in the browser, with svesta
+Transport.configure({ BASE_URL: 'https://api.example.com', s3: '/uploads' });
+```
+
+`use.media({ ... })` returns a function that takes the route's `post` and adds five `POST` routes
+under the mount point:
+
+| Route                  | What it does                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `/multipart/presign`   | Checks the file's type and size, makes its key, and signs one `PUT`, or starts a multipart one. |
+| `/multipart/signparts` | Signs the `PUT` of each part asked for.                                                         |
+| `/multipart/complete`  | Finishes a multipart upload, then removes the file if it is larger than allowed.                |
+| `/multipart/abort`     | Aborts a multipart upload, freeing its parts.                                                   |
+| `/multipart/delete`    | Deletes uploaded files by URL: the ones a form took out, once the record is saved.              |
+
+These are the paths svesta 1.2.2 and later call; svesta 1.2.1 calls `/presign`,
+`/multipart/sign-parts` and `/delete`.
+
+Guard them with a policy, as any route: `post: { '/uploads/multipart/presign': 'isSignedIn', ... }`.
+`authorize` runs after the policies.
+
+| Option               | Default                             | What it does                                                                                                |
+| -------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `bucket`             | required                            | The bucket files go to.                                                                                     |
+| `s3`                 | a client from the environment       | An `S3Client`, or the config to make one (`region`, `credentials`, `endpoint` for S3-compatibles).          |
+| `authorize`          | every caller under `uploads/`       | `(req) => ({ keyPrefix }) \| false`, sync or async. A thrown error with a 4xx `status` answers with it.     |
+| `publicBaseUrl`      | none                                | Answers carry `publicUrl`: this, `/`, then the key. Without it svesta puts the key in the record.           |
+| `rules`              | `DEFAULT_MEDIA_RULES`               | What may be uploaded: `{ category, mimeTypes, maxSize }` each. `mimeTypes` takes `image/*`.                 |
+| `multipartThreshold` | 16 MiB                              | Files up to this size go up in one `PUT`, larger ones in parts.                                             |
+| `partSize`           | 8 MiB                               | The size of each part, at least 5 MiB. Raised for files that would need over 10,000 parts.                  |
+| `presignExpiresIn`   | `900`                               | How long a signed URL lasts, in seconds.                                                                    |
+| `keyFromUrl`         | `publicBaseUrl` taken off, or a key | `(url) => key`: how `/multipart/delete` reads a key back from a URL, if svesta's `resolveUrl` makes others. |
+
+`DEFAULT_MEDIA_RULES` allows images (JPEG, PNG, GIF, WebP and AVIF, no SVG) up to 25 MiB, MP4,
+WebM and QuickTime videos up to 5 GiB, and PDF, text, CSV and Office documents up to 512 MiB.
+Import it to build on it:
+
+```ts
+import { DEFAULT_MEDIA_RULES, use } from 'appbee';
+
+use.media({
+	bucket: 'my-bucket',
+	rules: [
+		...DEFAULT_MEDIA_RULES,
+		{ category: 'audio', mimeTypes: ['audio/*'], maxSize: 100 * 1024 * 1024 }
+	]
+});
+```
+
+- Keys are made by the server only: `<keyPrefix><category>/<yyyy>/<mm>/<uuid>.<ext>`. Every route
+  that takes a key or URL back refuses (403) one that isn't under the caller's prefix or not of
+  that shape, so nobody can sign, finish or delete someone else's file. `/multipart/delete` refuses
+  the whole request if any URL is not the caller's, and deletes nothing.
+- A single `PUT` is signed with the file's type and size, so S3 refuses any other file. Parts are
+  not, so `/multipart/complete` checks the finished file's size and removes it if it is too large.
+- Errors answer `{ error, code }` with their status: 400 for a bad body, 403, 413 `FILE_TOO_LARGE`,
+  415 `UNSUPPORTED_MEDIA_TYPE`, 404 `UPLOAD_NOT_FOUND`, 422, 502 for a storage error (its details
+  are only logged) and 503 when S3 asks to slow down.
+- Finishing or aborting an upload twice is fine: a retry after a lost answer succeeds.
+
+The bucket needs some setup of its own:
+
+- CORS that allows `PUT` from your site and exposes the `ETag` header, which multipart uploads
+  need:
+  ```json
+  [
+  	{
+  		"AllowedOrigins": ["https://your-app.example"],
+  		"AllowedMethods": ["PUT"],
+  		"AllowedHeaders": ["*"],
+  		"ExposeHeaders": ["ETag"],
+  		"MaxAgeSeconds": 3000
+  	}
+  ]
+  ```
+- A lifecycle rule that deletes incomplete multipart uploads after a day, for uploads left behind
+  when a tab closes.
+- For the server's credentials: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and
+  `s3:AbortMultipartUpload` on `arn:aws:s3:::my-bucket/*`.
+
 ## Plugins
 
 A plugin is a function exported from a file in `plugins/`, shared by the server and the worker.
