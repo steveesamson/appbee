@@ -2,7 +2,7 @@ import { existsSync as x } from 'fs';
 import { join } from 'path';
 import type { Params, WorkerApp } from '$lib/types.js';
 import { workerState } from '../tools/app-state.js';
-import { configureWorker, components, connectTenantBus, useJob } from '../utils/configurer.js';
+import { configureWorker, components, connectTenantBus } from '../utils/configurer.js';
 import objectIsEmpty from '../utils/object-is-empty.js';
 import { normalizeSecurity, readTokenSecret } from '../tools/security.js';
 import { runShutdown } from '../tools/shutdown.js';
@@ -30,7 +30,7 @@ export const createWorker = async (
 	const coreSecurity = securityConfig.core;
 	const tokenSecret = readTokenSecret(coreSecurity);
 	const { useMultiTenant, uploadDir = '', templateDir = '', appName = '' } = application;
-	const { plugins: plugin } = modules;
+	const { plugins: plugin, jobs: job } = modules;
 	if (objectIsEmpty(bus)) {
 		throw Error('Sorry, am bailing; I cannot find working config for bus.');
 	}
@@ -47,7 +47,8 @@ export const createWorker = async (
 			securityConfig
 		},
 		model,
-		plugin
+		plugin,
+		job
 	});
 	const brel = '../tools/event-bus.js';
 	const profile = 'worker';
@@ -65,7 +66,6 @@ export const createWorker = async (
 	workerState({
 		useQueue,
 		useWorker,
-		useJob,
 		useBus,
 		useRedis: closedOverRedis(redisClient)
 	});

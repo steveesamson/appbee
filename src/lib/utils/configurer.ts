@@ -122,19 +122,6 @@ const useConfig = <T extends keyof Configuration>(config: T): Configuration[T] =
 	return configuration[config];
 };
 
-const usePlugin = <T extends keyof Plugins>(name: T): Plugins[T] => {
-	const {
-		modules: { plugins }
-	} = components;
-	return plugins[name];
-};
-
-const useJob = <T extends keyof Jobs>(name: T): Jobs[T] => {
-	const {
-		modules: { jobs }
-	} = components;
-	return jobs[name];
-};
 const configureRestRoutes = async (): Promise<Router> => {
 	const { middlewares = [], policies: policiesMap } = components.modules;
 	const { loadPolicy } = loader(baseTrap.base);
@@ -323,8 +310,6 @@ export {
 	configureRestRoutes,
 	configureRestServer,
 	configureWorker,
-	usePlugin,
-	useJob,
 	useSource,
 	useTenant,
 	refreshTenant,

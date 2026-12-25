@@ -7,7 +7,6 @@ import {
 	configureRestServer,
 	configureWorker,
 	useConfig,
-	usePlugin,
 	useSource
 } from './configurer.js';
 import { closeRestServer, createRestServer } from '../rest/server.js';
@@ -43,8 +42,6 @@ describe('configurer-rest-server.js', () => {
 			expect(useConfig).toBeTypeOf('function');
 			expect(useSource).toBeDefined();
 			expect(useSource).toBeTypeOf('function');
-			expect(usePlugin).toBeDefined();
-			expect(usePlugin).toBeTypeOf('function');
 			expect(components).toBeDefined();
 		});
 	});

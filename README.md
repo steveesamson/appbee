@@ -36,6 +36,13 @@ Install the drivers for the stores you use:
 | Oracle     | `oracledb`             |
 | Redis bus  | `redis` (5.1 or later) |
 
+## Upgrading from 2.2
+
+- `utils.usePlugin` is gone. Take `plugin` from `appState()` on the server, or from `workerState()` in
+  the worker: `utils.usePlugin('acl')` becomes `plugin.acl`.
+- `workerState().useJob` is gone. Take `job` from `workerState()`: `useJob('sendSms')` becomes
+  `job.sendSms`.
+
 ## Upgrading from 2.1
 
 - `secret` in `config/security.ts` is now `tokenSecret`. Rename it and keep its value, so tokens already
@@ -200,14 +207,13 @@ import { work, workerState, closeWorker, utils } from 'appbee';
 import nightlyReport from './crons/nightly-report.js';
 
 await work(import.meta.dirname, () => {
-	const { useWorker, useJob } = workerState();
+	const { useWorker, job } = workerState();
 	const { add } = utils.useCronMaster;
 
 	// Run jobs from the "sms" queue with the sendSms function in jobs/.
 	const smsWorker = useWorker('sms');
-	const sendSms = useJob('sendSms');
-	smsWorker.processJob(async (job) => {
-		await sendSms(job.data);
+	smsWorker.processJob(async ({ data }) => {
+		await job.sendSms(data);
 	});
 
 	// Schedules are added here; appbee does not load crons/ on its own.
@@ -221,7 +227,7 @@ process.on('SIGTERM', async () => {
 ```
 
 Each process has its own state. On the server, `appState()` holds the models, plugins, queues,
-bus and settings. In the worker, take them from `workerState()`: `appState()` belongs to the server
+bus and settings. In the worker, take them, and the jobs, from `workerState()`: `appState()` belongs to the server
 and is empty there. Jobs, crons and anything else the worker runs use `workerState()`.
 
 ## Configuration
@@ -2650,8 +2656,6 @@ declare global {
 }
 ```
 
-`utils.usePlugin(name)` returns the same function in either process.
-
 A plugin can also be a plain helper. Declare its parameters and result the same way:
 
 ```ts
@@ -2728,8 +2732,8 @@ get('/:id/label', async (req, res) => {
 
 A job is a function exported from a file in `jobs/`, which the worker runs from a Redis queue
 (BullMQ), so slow work leaves the request. Every named export in `jobs/` becomes a job. Extend the
-global `Jobs` interface with each job's name and its function type; that type is what
-`workerState().useJob(name)` gives back:
+global `Jobs` interface with each job's name and its function type; that type is what `job` from
+`workerState()` holds under that name. The server doesn't load jobs, so `appState()` has no `job`:
 
 ```ts
 // jobs/send-sms.ts
@@ -3279,8 +3283,7 @@ export default defineCron({
 import { utils, workerState } from 'appbee';
 
 const { add, has, stop, start, evict } = utils.useCronMaster;
-const { useJob } = workerState();
-const cleanUpSessions = useJob('cleanUpSessions'); // a function in jobs/, declared on Jobs
+const { job } = workerState();
 
 const cancel = add({
 	key: 'cleanup',
@@ -3290,7 +3293,7 @@ const cancel = add({
 	enabled: true,
 	immediate: false,
 	task: async () => {
-		await cleanUpSessions();
+		await job.cleanUpSessions(); // a function in jobs/, declared on Jobs
 	}
 });
 if (!cancel) {
@@ -3328,8 +3331,7 @@ year, so it matches again every year. For a single run, evict the cron from its 
 ```ts
 // inside the work() callback
 const { add, evict, dateToCronExpression } = utils.useCronMaster;
-const { useJob } = workerState();
-const sendReminder = useJob('sendReminder');
+const { job } = workerState();
 
 const at = new Date(Date.now() + 2 * 60 * 60 * 1000); // two hours from now
 const key = `reminder-${invoiceId}`;
@@ -3342,7 +3344,7 @@ add({
 	immediate: false,
 	task: async () => {
 		evict(key);
-		await sendReminder({ invoiceId });
+		await job.sendReminder({ invoiceId });
 	}
 });
 ```
@@ -3377,14 +3379,14 @@ export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys:
 import { work, workerState, utils } from 'appbee';
 
 await work(import.meta.dirname, () => {
-	const { useWorker, useJob } = workerState();
+	const { useWorker, job } = workerState();
 	const { add, init } = utils.useCronMaster;
 
 	const cronJobsWorker = useWorker('cronJobs');
-	cronJobsWorker.processJob(async (job) => {
-		const { id, name, action, cronExpression, timeZone, params, command } = job.data;
+	cronJobsWorker.processJob(async ({ data }) => {
+		const { id, name, action, cronExpression, timeZone, params, command } = data;
 		if (command === 'start') {
-			const run = useJob(action);
+			const run = job[action as keyof Jobs];
 			add({
 				key: `service-${id}`,
 				name,

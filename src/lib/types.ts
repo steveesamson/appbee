@@ -559,7 +559,6 @@ export type Utils = {
 	useDataPager: DataPager;
 	useCronMaster: CronMaster;
 	useFetch: () => typeof useFetch;
-	usePlugin: <T extends keyof Plugins>(name: T) => Plugins[T];
 	useConfig: <T extends keyof Configuration>(config: T) => Configuration[T];
 	useSource: (source: string) => Source;
 	/** A tenant's connection, opened if needed; undefined when there is no such tenant. */
@@ -601,11 +600,11 @@ export type WorkerState = {
 	};
 	model: Models;
 	plugin: Plugins;
+	job: Jobs;
 	useBus: () => EventBusType;
 	useQueue: (queueName: string) => BeeQueueType;
 	useWorker: (queueName: string) => BeeQueueType;
 	useRedis: () => import('redis').RedisClientType;
-	useJob: <T extends keyof Jobs>(name: T) => Jobs[T];
 };
 export type AppState = {
 	env: {

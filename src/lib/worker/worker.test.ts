@@ -52,6 +52,17 @@ describe('worker.js', async () => {
 				expect(configure).toBeDefined();
 				expect(workerApp).toHaveBeenCalled();
 			});
+			it('expects the plugins and jobs on the state when the app is called', async () => {
+				const workerApp = vi.fn(() => {
+					const { plugin, job } = workerState();
+					expect(plugin.listFolders('any')).toBe('listFolders');
+					expect(job).toHaveProperty('loadSMS', expect.any(Function));
+				});
+				await work(base, workerApp);
+				expect(workerApp).toHaveBeenCalledOnce();
+				expect(workerState()).not.toHaveProperty('useJob');
+				expect(utils).not.toHaveProperty('usePlugin');
+			});
 			it('expects to throw error ', async () => {
 				const workerApp = vi.fn();
 				await expect(async () => await work('non-existent-dir', workerApp)).rejects.toThrowError();
