@@ -1,0 +1,3492 @@
+<script>
+	import serverAndWorkerDiagram from './diagrams/server-and-worker.svg';
+	import requestDiagram from './diagrams/request.svg';
+	import realtimeDiagram from './diagrams/realtime.svg';
+	import addTenantDiagram from './diagrams/add-tenant.svg';
+	import findTenantDiagram from './diagrams/find-tenant.svg';
+</script>
+
+<svelte:head>
+
+<title>appbee docs</title>
+<meta property="og:type" content="website" />
+<meta property="og:title" content="appbee docs" />
+<meta
+	name="description"
+	content="A TypeScript framework for REST and Socket.IO APIs on Express, with MongoDB and SQL models."
+/>
+</svelte:head>
+
+<!-- Generated from README.md by `pnpm docs:sync`. Edit README.md instead. -->
+
+# appbee
+
+appbee (Application Back-End Engine) is a TypeScript framework for REST and Socket.IO APIs on
+Express. You describe modules (a model and a controller each) and configuration files; appbee
+loads them, connects the databases, and serves validated CRUD routes with real-time change
+broadcasts.
+
+- **Models** for MongoDB and SQL (PostgreSQL, MySQL, SQLite, SQL Server, Oracle via knex) with one
+  shared interface: `find`, `create`, `update`, `destroy`.
+- **Routes** with default CRUD handlers, schema validation ([valibot](https://valibot.dev)) and
+  read/write guards against operator injection and table-wide updates.
+- **Real time**: model changes are broadcast over Socket.IO, scaled with a Redis adapter.
+- **Background work**: BullMQ job queues, cron jobs and a worker process.
+- **Security helpers**: JWT tokens (HS256), scrypt password hashes, captchas, policies and
+  multi-tenancy.
+
+Requires Node.js 20.19 or later.
+
+## Installation
+
+```sh
+npm install appbee
+```
+
+Install the drivers for the stores you use:
+
+| Store      | Package                |
+| ---------- | ---------------------- |
+| MongoDB    | `mongodb`              |
+| PostgreSQL | `pg`                   |
+| MySQL      | `mysql2`               |
+| SQLite     | `sqlite3`              |
+| SQL Server | `tedious`              |
+| Oracle     | `oracledb`             |
+| Redis bus  | `redis` (5.1 or later) |
+
+## Upgrading from 2.1
+
+- `secret` in `config/security.ts` is now `tokenSecret`. Rename it and keep its value, so tokens already
+  issued stay valid. `secret` still works, with a deprecation warning at start-up. Don't leave both with
+  different values: the app stops rather than pick one.
+- `utils.useEncrypt` is now `utils.useHash`, with the same `hash` and `verify`; rename it where you hash
+  passwords. Stored hashes still verify. The type `Encrypt` is now `Hash`.
+- `utils.useEncrypt` is a new function, with `encrypt` and `decrypt` (see Encrypted fields). Code that
+  isn't renamed fails with `hash is not a function` or `verify is not a function`.
+- appbee now reads `tokenSecret` and `encryptionKey` in `config/security.ts`. If you had a setting of
+  your own with either name, rename it.
+
+## Upgrading from 2.0
+
+2.1.0 moves Redis to node-redis 5 and BullMQ 6, and keys `config/security.ts` by tenant. Apps
+without `config/bus.ts` can skip the first three points.
+
+- Install `redis` 5.1 or later; node-redis 4 no longer works. `config/bus.ts` takes the same fields
+  as before.
+- Job queues and workers run on the app's `redis` client (each opens its own connection from it),
+  so `ioredis` is no longer installed with appbee.
+- If Redis can't be reached at start-up (a wrong password, an unknown host), `serve` and `work`
+  retry for about 6 seconds and then fail with the cause, instead of waiting forever.
+- On GET, `req.context.includes` can be `1` (every field) as well as a string. Code that treats it
+  as a string, such as `includes.split(',')`, needs a `typeof` check first.
+- A Socket.IO request sends its body as `body` instead of `data`:
+  `socket.emit('post', { path: '/posts', body: { data: { title: 'Hello' } } })`. A message's `data`
+  is no longer read, so clients that sent `{ path, data: { data: ... } }` rename `data` to `body`.
+- `config/security.ts` puts its settings under `core`: `defineSecret({ core: { tokenSecret, ... } })`.
+  A multi-tenant app can add a key per tenant for its own settings, read with `utils.useSecurity`
+  (see config/security.ts). A flat file, `defineSecret({ secret, ... })`, still works as `core` and
+  logs a deprecation warning at start-up.
+
+## Upgrading from 1.x
+
+2.0.0 changes what clients receive and tightens defaults that used to leave apps open. Check each
+group below against your app.
+
+**Responses**
+
+- Errors are answered with a real HTTP status code instead of 200: 400 for bad input, 401 or 403
+  from policies (`false`, the built-in deny, now answers 403), 404 when nothing matched, 409 for a
+  duplicate key and 500 otherwise. The body is still `{ error }`, so clients that branch on
+  `status === 200` need to look at the status instead.
+- A 500 carries a generic message unless `NODE_ENV` is `development`. Invalid JSON answers 400 and
+  an unknown path answers a JSON 404.
+
+**Models**
+
+- `find` returns at most 1000 records unless you pass `limit` (`limit: 0` for all), sorted by the
+  key. REST requests are capped at 1000 records.
+- `update` answers 400 when `data` is empty and 404 when nothing matches. SQL models take values in
+  `data` only: `$set`, `$inc` and the other MongoDB operators answer 400. Both models accept
+  `upsert: true`.
+- `destroy` returns the deleted records, or 404 when nothing matches, on both MongoDB and SQL.
+- Update and delete refuse an empty filter; REST update and delete also need an equality condition
+  and may not filter on object values.
+- A SQL model's `pipeline(q)` receives the knex query builder, and runs on the count as well.
+- `search` ignores case and treats `%`, `_` and other wildcard characters literally.
+
+**Security**
+
+- Tokens expire after a day. Set `tokenExpiresIn` on `core` in `config/security.ts` (`'7d'`, a
+  number of seconds, or `false` for tokens that never expire).
+- Tokens are signed and checked with HS256 only. A `tokenSecret` shorter than 32 characters stops the
+  server when `NODE_ENV` is `production`, and logs a warning otherwise.
+- The tenant comes only from a verified token, never from the request body or query.
+- Model changes reach only sockets that connected with a valid token, and in a multi-tenant app only
+  sockets of the same tenant. `publicBroadcasts: true` in `config/application.ts` sends
+  single-tenant changes to every socket again.
+- `use.captcha()` answers `{ data, token }` instead of exposing the answer; check it with
+  `use.verifyCaptcha()` (see Captchas).
+
+**Server defaults**
+
+- CORS is off: list the browser origins that may call the API in `allowedOrigins`, or `'*'` for any.
+- Static files are served only from `staticDir` in `config/view.ts`, which must be inside the app.
+  Without `view.ts` nothing is served; 1.x served the app folder itself, config included.
+- `trustProxy` (Express's "trust proxy") is off, and `methodOverride: true` turns
+  `X-HTTP-Method-Override` back on.
+- Request bodies are limited to 1 MiB and uploads to 10 files of 10 MiB; raise them with
+  `bodyLimit` and `uploadLimits`.
+- The server listens on the configured `host` only.
+
+**Routes and workers**
+
+- `post` sorts its functions explicitly: `(req, res, next)` middleware is no longer dropped, and
+  unclear argument lists throw at start-up. Mark pre-create routines with `definePreCreate`.
+- Crons with `enabled: false` no longer run.
+
+**Dependencies**
+
+- Node.js 20.19 or later.
+- `mongodb` (7.8 or later) and `redis` (5.1 or later, since 2.1.0) are optional peer dependencies:
+  install them when you use MongoDB or `config/bus.ts`. Queues (bullmq 6) use the same `redis`
+  client.
+
+**New in 2.0.0**: the `define*` helpers for config files, `definePreCreate`, `close(app)` and
+`closeWorker()` for a clean shutdown, SQL `upsert`, and `log`, `setLogger` and `APPBEE_LOG_LEVEL`
+for logging.
+
+## Application layout
+
+```
+my-app/
+  index.ts           the REST and Socket.IO server: serve()
+  worker.ts          the background worker: work() (optional)
+  config/            one file per setting, each exporting a define* call
+    application.ts   defineApp: name, host, port, CORS origins, limits
+    store.ts         defineStore: named database connections ("core" is the default)
+    security.ts      defineSecret: token and encryption secrets, and your own settings per tenant
+    tenants.ts       defineTenants: finds tenants while a multi-tenant app runs (optional)
+    policy.ts        definePolicy: which policies guard which routes
+    bus.ts           defineBus: Redis, for the worker, job queues and scaled sockets (optional)
+    view.ts          defineView: the static files folder (optional)
+    smtp.ts          defineSmtp: mail server settings for your code (optional)
+    ldap.ts          defineLDAP: directory settings for your code (optional)
+  modules/
+    users/
+      model.ts       defineModel: schema, store, keys, search paths, excludes
+      controller.ts  Route('Users', '/users') and its handlers
+  policies/          request guards named in config/policy.ts
+  middlewares/       handlers that run before every route
+  plugins/           shared helpers, available to the server and the worker
+  jobs/              job functions the worker runs from a queue
+  crons/             defineCron schedules that the worker adds
+```
+
+Every folder is optional except `config/` and `modules/`. When `NODE_ENV` is `development` appbee
+loads the `.ts` files directly; otherwise it loads the compiled `.js` files, so run it from your
+build output in production.
+
+## Server and worker
+
+<img src={serverAndWorkerDiagram} alt="The server handles clients, the worker runs jobs and crons. They exchange jobs and events through Redis, and both use the databases." />
+
+The server loads `config/`, the models, middlewares, policies, controllers and plugins, then
+serves every route over HTTP and Socket.IO:
+
+```ts
+// index.ts
+import { serve, close } from 'appbee';
+
+const app = await serve(import.meta.dirname);
+
+process.on('SIGTERM', async () => {
+	await close(app); // stops accepting requests, then closes sockets, queues and database pools
+	process.exit(0);
+});
+```
+
+`serve(base, { port })` overrides the configured port, which helps in tests (`port: 0` picks a free
+one).
+
+The worker is a separate process for queued jobs and cron schedules. It loads `config/`, the
+models, plugins and jobs (not the routes) and needs `config/bus.ts`. It calls your function once
+everything is connected:
+
+```ts
+// worker.ts
+import { work, workerState, closeWorker, utils } from 'appbee';
+import nightlyReport from './crons/nightly-report.js';
+
+await work(import.meta.dirname, () => {
+	const { useWorker, useJob } = workerState();
+	const { add } = utils.useCronMaster;
+
+	// Run jobs from the "sms" queue with the sendSms function in jobs/.
+	const smsWorker = useWorker('sms');
+	const sendSms = useJob('sendSms');
+	smsWorker.processJob(async (job) => {
+		await sendSms(job.data);
+	});
+
+	// Schedules are added here; appbee does not load crons/ on its own.
+	add(nightlyReport);
+});
+
+process.on('SIGTERM', async () => {
+	await closeWorker(); // running jobs finish first
+	process.exit(0);
+});
+```
+
+Each process has its own state. On the server, `appState()` holds the models, plugins, queues,
+bus and settings. In the worker, take them from `workerState()`: `appState()` belongs to the server
+and is empty there. Jobs, crons and anything else the worker runs use `workerState()`.
+
+## Configuration
+
+Each file in `config/` default-exports a `define*` call. The `define*` functions only add types;
+read any configuration at run time with `utils.useConfig('store')`, `utils.useConfig('smtp')` and so
+on.
+
+### config/application.ts
+
+```ts
+import { defineApp } from 'appbee';
+
+export default defineApp({
+	appName: 'Shop',
+	host: '0.0.0.0',
+	port: 8000,
+	spa: false,
+	ioTransport: ['websocket', 'polling'],
+	useMultiTenant: false, // a database per tenant: see Multi-tenancy
+	mountRestOn: '/api', // optional prefix for every route: /api/users
+	allowedOrigins: ['https://shop.example.com'], // CORS for browsers; '*' for any. Default: none
+	trustProxy: 1, // trust one proxy's X-Forwarded-* headers. Default: none
+	methodOverride: false, // accept X-HTTP-Method-Override on POST. Default: false
+	publicBroadcasts: false, // broadcast model changes to sockets without a token. Default: false
+	bodyLimit: 1024 * 1024, // largest JSON or form body, in bytes. Default: 1 MiB
+	uploadDir: 'uploads', // inside view.staticDir
+	uploadLimits: { fileSize: 10 * 1024 * 1024, files: 5 }
+});
+```
+
+### config/store.ts
+
+Name each connection; a model picks one with `store`, and `core` is the default. `core` is the only
+one an app needs: add others for models that name them, or for tenants you list here (see
+Multi-tenancy). SQL stores use knex, so install the driver for each type you use.
+
+```ts
+import { defineStore } from 'appbee';
+
+export default defineStore({
+	core: {
+		type: 'pg', // or 'mysql', 'mysql2', 'mssql', 'oracledb', 'sqlite3'
+		host: 'localhost',
+		port: 5432,
+		user: 'shop',
+		password: process.env.DB_PASSWORD,
+		database: 'shop'
+	},
+	catalog: {
+		type: 'mongodb',
+		connectionString: process.env.MONGO_URL, // or host, port, user and password
+		database: 'catalog'
+	},
+	cache: {
+		type: 'sqlite3',
+		database: './data/cache.db' // the file name; ':memory:' when left out
+	}
+});
+```
+
+### config/security.ts
+
+```ts
+import { defineSecret } from 'appbee';
+
+export default defineSecret({
+	core: {
+		tokenSecret: process.env.APP_SECRET!, // at least 32 random characters; shorter stops production
+		tokenExpiresIn: '2h', // seconds, a duration such as '2h', or false. Default: '1d'
+		encryptionKey: process.env.APP_ENCRYPTION_KEY // only for utils.useEncrypt; also 32 or more
+	}
+});
+```
+
+`core` is required, and it alone holds `tokenSecret`, `tokenExpiresIn` and `encryptionKey`: one secret
+signs and checks the tokens of every tenant, and one key encrypts for all of them (see Encrypted
+fields). Add your own settings next to them, and in a multi-tenant app give each tenant a key of its
+own, named as in `config/store.ts`. appbee doesn't read your settings; it hands them back with
+`utils.useSecurity`. Give their shape as the type argument, leaving out appbee's own:
+
+```ts
+import { defineSecret } from 'appbee';
+
+type Settings = { payments: { apiKey: string } };
+
+export default defineSecret<Settings>({
+	core: {
+		tokenSecret: process.env.APP_SECRET!,
+		payments: { apiKey: process.env.CORE_PAYMENTS_KEY! }
+	},
+	acme: { payments: { apiKey: process.env.ACME_PAYMENTS_KEY! } },
+	globex: { payments: { apiKey: process.env.GLOBEX_PAYMENTS_KEY! } }
+});
+```
+
+`utils.useSecurity<Settings>(tenant)` returns one key's settings, on the server and in the worker:
+
+```ts
+// modules/orders/controller.ts
+import { Route, StatusCodes, utils } from 'appbee';
+import { chargeCard } from '../../lib/payments.js'; // your own payments client
+
+type Settings = { payments: { apiKey: string } };
+
+const { post } = Route('Orders', '/orders');
+
+post('/pay', async (req, res) => {
+	const { payments } = utils.useSecurity<Settings>(req.context.tenant);
+	const receipt = await chargeCard(payments.apiKey, req.context.data);
+	res.status(StatusCodes.OK).json({ data: receipt });
+});
+```
+
+- A single-tenant app always gets `core`, whatever tenant is passed, or with none:
+  `utils.useSecurity()`. Other keys are ignored.
+- A multi-tenant app gets the named tenant's settings, never `core`'s in their place. It throws when
+  no tenant is passed, or when `config/security.ts` has no key for it. A tenant only needs a key if
+  your code reads its settings. One found through `config/tenants.ts` can bring its settings with
+  it (see Adding tenants without a restart).
+- `tokenSecret`, `tokenExpiresIn` or `encryptionKey` on a tenant stops the app at start-up: appbee uses
+  `core`'s.
+- Call it inside handlers, jobs and functions, after `serve` or `work` has loaded the
+  configuration; before that it throws.
+- `secret`, the name of `tokenSecret` before 2.2, still works and logs a deprecation warning at
+  start-up. With both, their values must be the same, or the app stops.
+- The flat form of 2.0, `defineSecret({ secret, tokenExpiresIn, ... })`, still works: it is read as
+  `core`, and logs a deprecation warning at start-up.
+
+### config/policy.ts
+
+```ts
+import { definePolicy } from 'appbee';
+
+export default definePolicy({
+	'*': 'isSignedIn', // every route that no rule below covers
+	get: {
+		'*': true, // every GET is open...
+		'/users/me': 'isSignedIn' // ...except this one
+	},
+	post: {
+		'/auth/login': true,
+		'/users': ['isSignedIn', 'isAdmin']
+	},
+	delete: {
+		'*': 'isSignedIn, isAdmin'
+	}
+});
+```
+
+- A value is a policy name, a comma-separated list or an array of names from `policies/`, `true`
+  (allow) or `false` (deny).
+- The most specific rule wins: the route's own entry, then its method's `'*'`, then the top-level
+  `'*'`. Without a top-level `'*'`, every route without a rule is denied.
+- Route keys are written as the controller declares them, mount point included and `mountRestOn`
+  left out: `'/users/:id?'`.
+
+### config/bus.ts
+
+Redis for the worker, job queues, cross-process events and Socket.IO across several servers:
+
+```ts
+import { defineBus } from 'appbee';
+
+export default defineBus({
+	host: '127.0.0.1',
+	port: 6379,
+	password: process.env.REDIS_PASSWORD
+}); // or { url: 'redis://user:password@host:6379' }
+```
+
+Install `redis` 5.1 or later. The bus, job queues, captchas and the Socket.IO adapter share this one
+client; each queue, worker and event stream opens its own connection from it. If Redis can't be
+reached at start-up (a wrong password, an unknown host), `serve` and `work` retry for about 6
+seconds, then fail with the cause. Once connected, they reconnect after a Redis restart.
+
+### config/view.ts
+
+```ts
+import { defineView } from 'appbee';
+
+export default defineView({
+	staticDir: 'public', // served as static files; it may not be the app folder itself
+	viewDir: 'views' // available as appState().env.VIEW_DIR
+});
+```
+
+Without `view.ts` no static files are served.
+
+### config/smtp.ts and config/ldap.ts
+
+appbee keeps these settings for your own code; it does not send mail or query a directory itself.
+
+```ts
+// config/smtp.ts
+import { defineSmtp } from 'appbee';
+
+export default defineSmtp({
+	sender: 'Shop <no-reply@shop.example.com>',
+	host: 'smtp.example.com',
+	port: 465,
+	secure: true,
+	auth: { user: 'no-reply@shop.example.com', pass: process.env.SMTP_PASSWORD! }
+});
+```
+
+```ts
+// config/ldap.ts
+import { defineLDAP } from 'appbee';
+
+export default defineLDAP({
+	host: 'ldap.example.com',
+	port: 389,
+	user: 'cn=reader,dc=example,dc=com',
+	password: process.env.LDAP_PASSWORD
+});
+```
+
+Read them where you need them: `const smtp = utils.useConfig('smtp')`.
+
+### Reading configuration
+
+`utils.useConfig(name)` returns the default export of `config/<name>.ts`, as written, in the server
+and the worker alike. It's typed for appbee's files: `application`, `store`, `tenants`,
+`security`, `policy`, `bus`, `view`, `smtp` and `ldap`.
+
+```ts
+// jobs/welcome.ts
+import { log, utils } from 'appbee';
+import { mailer } from '../lib/mailer.js'; // your own mail client
+
+export const sendWelcome = async ({ email }: { email: string }): Promise<void> => {
+	const smtp = utils.useConfig('smtp');
+	if (!smtp) {
+		log.warn('config/smtp.ts is missing: no welcome e-mail sent.');
+		return;
+	}
+	const { appName } = utils.useConfig('application');
+	await mailer.send({ from: smtp.sender, to: email, subject: `Welcome to ${appName}` });
+};
+
+declare global {
+	interface Jobs {
+		sendWelcome: (input: { email: string }) => Promise<void>;
+	}
+}
+```
+
+```ts
+const { appName } = utils.useConfig('application'); // 'Shop'
+const { tokenExpiresIn } = utils.useConfig('security').core; // '2h'
+const tenants = Object.keys(utils.useConfig('store')); // ['core', 'acme', 'globex']
+```
+
+- A file that doesn't exist gives `undefined`: check `smtp`, `ldap`, `view` and `bus` before use.
+- The configuration is loaded by `serve` and `work`. Call `useConfig` inside handlers, jobs, crons and
+  functions, not at the top of a module, where it runs before loading and gives `undefined`.
+- It returns the settings with their secrets (`tokenSecret` and `encryptionKey` in `security.core`,
+  store passwords, SMTP credentials). Send clients only the fields they need, never a whole
+  configuration.
+- Extra keys in a config file are kept and returned as written. Read your own settings in
+  `config/security.ts` with `utils.useSecurity` instead, which picks the tenant's (see
+  config/security.ts).
+
+Every file in `config/` is loaded, your own included, so `config/payments.ts` is
+`utils.useConfig('payments')` at run time. TypeScript only knows appbee's names; for your own
+files, import the file instead, which keeps its type:
+
+```ts
+// config/payments.ts
+export default { currency: 'NGN', provider: 'paystack' };
+```
+
+```ts
+// modules/orders/controller.ts
+import payments from '../../config/payments.js';
+
+const currency = payments.currency; // 'NGN', typed
+```
+
+## Models
+
+```ts
+// modules/users/model.ts
+import { defineModel, v } from 'appbee';
+
+const schema = v.object({
+	id: v.number(),
+	email: v.pipe(v.string(), v.email()),
+	name: v.string(),
+	password: v.string()
+});
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'core', // a key of config/store.ts
+	insertKey: 'id',
+	uniqueKeys: ['id', 'email'],
+	searchPath: ['name', 'email'],
+	excludes: ['password'], // never returned to clients
+	transients: ['confirm'] // accepted but never stored or used in filters
+});
+```
+
+Use a model from a handler through the `model` that `appState()` holds:
+
+```ts
+const { model } = appState();
+const Users = model.Users(req);
+
+await Users.find({ query: { 'age >=': 18 }, search: 'ann', limit: 20, orderBy: 'name' });
+await Users.create({ data: { email: 'a@x.com', name: 'Ann' } });
+await Users.update({ query: { email: 'a@x.com' }, data: { name: 'Anne' } });
+await Users.destroy({ query: { id: 7 } });
+```
+
+Every call returns `{ data, recordCount?, error?, status? }`, where `status` is the HTTP status
+of an error (400, 404, 409...). A filter on a unique key returns one record; any other filter
+returns a list.
+
+- **Filters** take operators as key suffixes: `>`, `>=`, `<`, `<=`, `!=` (or `<>`), and `~` for
+  "not in". An array value means "in".
+- **find** returns 1000 records unless `limit` says otherwise (`limit: 0` for all), sorted by the
+  key. `search` matches any word on any `searchPath`, ignoring case. `includes: "name,email"`
+  selects columns (the key is always included). `relaxExclude: true` returns the `excludes` fields
+  as well, for that call only, such as a password hash to check at sign-in; requests can't set it.
+- **update** returns the updated records, or 404 when nothing matches. With `upsert: true` a
+  filter that matches nothing inserts a new record. MongoDB models also take `$set`, `$inc`,
+  `$unset`, `$setOnInsert` and `$currentDate`; SQL models take values in `data` only.
+- **destroy** returns the deleted records, or 404 when nothing matches.
+- **pipeline** customises every find: a MongoDB model returns extra aggregation stages, a SQL model
+  receives the knex query builder. It is mostly used on SQL. See Pipelines.
+- **resolveResult** receives the records every find returns, before they are sent, and adds
+  fields from related records with the data loader. It is the usual way to load related records on
+  MongoDB. See Loading related records.
+
+On MongoDB, declare the key, and any field that holds an ObjectId, with `x.objectId()`. Request
+values are strings, and the schema turns them into ObjectIds, in route parameters too: with
+`v.string()`, `GET`, `PUT`, `PATCH` and `DELETE /notes/:id` match nothing. Your own model calls (in handlers that skip validation, jobs, plugins) get values
+as you pass them, so convert ids there with `new ObjectId(id)` from `mongodb`:
+
+```ts
+// modules/notes/model.ts, on a MongoDB store
+import { defineModel, v, x } from 'appbee';
+
+const schema = v.object({
+	id: x.objectId(),
+	title: v.string(),
+	author_id: v.optional(x.objectId()),
+	summary: v.optional(v.string())
+});
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'docs',
+	insertKey: 'id',
+	uniqueKeys: ['id']
+});
+```
+
+Records come back with `id` as a string on MongoDB and as the column's value (usually a number) on
+SQL.
+
+`x.objectId()` accepts only a 24-character hex string and gives an `ObjectId`. Pass it a message to
+replace valibot's own, which reads `Invalid objectId: Expected unknown but received "nope"`:
+
+```ts
+author_id: x.objectId('author_id must be a user id'),
+```
+
+### Record types with `Infer`
+
+`Infer<typeof schema>` is the type of one record, for your own functions, jobs and plugins:
+
+```ts
+// modules/users/model.ts
+import { defineModel, v, type Infer } from 'appbee';
+
+const schema = v.object({
+	id: v.number(),
+	email: v.pipe(v.string(), v.email()),
+	name: v.string()
+});
+export type User = Infer<typeof schema>; // { id: number; email: string; name: string }
+
+export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys: ['id', 'email'] });
+```
+
+```ts
+// plugins/greeting.ts
+import type { User } from '../modules/users/model.js';
+
+export const greeting = (user: Pick<User, 'name'>): string => `Hello, ${user.name}`;
+
+declare global {
+	interface Plugins {
+		greeting: (user: Pick<User, 'name'>) => string;
+	}
+}
+```
+
+### Pipelines
+
+A model's `pipeline` adds to the query of every find: joins, computed fields, extra conditions.
+Both examples below return each post with its author's `username` as `author`, and hide posts
+marked `deleted`.
+
+The pipeline is mostly used on SQL, where a join is the natural way to read related rows. On
+MongoDB, load related records in the model's `resolveResult` with the data loader instead (see
+Loading related records), and keep a `$lookup` pipeline for when a
+request must filter or sort on a related field.
+
+On a SQL store, `pipeline(q)` receives the knex query builder:
+
+```ts
+// modules/posts/model.ts
+import { defineModel, v, type SqlPipeline } from 'appbee';
+
+const schema = v.object({
+	id: v.number(),
+	title: v.string(),
+	author_id: v.number(),
+	deleted: v.boolean()
+});
+
+const pipeline: SqlPipeline = (q) => {
+	q.leftJoin('users', 'users.id', 'posts.author_id')
+		.select('users.username as author') // added to posts.*, not instead of it
+		.where('posts.deleted', false);
+};
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'blog',
+	insertKey: 'id',
+	uniqueKeys: ['id'],
+	pipeline
+});
+```
+
+- It runs twice per find, on the records query and on the count, so it must do the same each time.
+- Leave `orderBy`, `limit` and `offset` to `find`, which applies them after the pipeline.
+- Prefer `leftJoin`: an inner join drops posts with no author. A one-to-many join (posts to
+  comments) repeats posts and inflates `recordCount`.
+- Name each column's table (`posts.deleted`). appbee does so for its own filters and sorting.
+- Request filters apply to the model's own table only: `?author=ann` does not filter on the
+  joined column. Put conditions on joined tables in the pipeline.
+- A selected alias is returned even when `includes` lists other columns.
+
+On a MongoDB store, `pipeline()` returns aggregation stages:
+
+```ts
+// modules/posts/model.ts
+import { defineModel, v, x, type MongoPipeline } from 'appbee';
+
+const schema = v.object({
+	id: x.objectId(),
+	title: v.string(),
+	author_id: x.objectId(), // stored as an ObjectId, so $lookup matches users._id
+	deleted: v.boolean()
+});
+
+const pipeline: MongoPipeline = () => [
+	{ $match: { deleted: false } },
+	{ $lookup: { from: 'users', localField: 'author_id', foreignField: '_id', as: 'authorDoc' } },
+	{ $unwind: { path: '$authorDoc', preserveNullAndEmptyArrays: true } },
+	{ $addFields: { author: '$authorDoc.username' } },
+	{ $project: { authorDoc: 0 } }
+];
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'blog',
+	insertKey: 'id',
+	uniqueKeys: ['id'],
+	pipeline
+});
+```
+
+- The stages run after the request's filter and before sorting, paging and counting, so a
+  `$match` here lowers `recordCount` too.
+- Leave `$sort`, `$skip` and `$limit` to `find`, which applies them after the pipeline.
+- Keep `preserveNullAndEmptyArrays: true` on `$unwind`, or posts with no author are dropped.
+- Unlike SQL, a field the pipeline adds is left out when `includes` lists columns: ask for it, as
+  in `includes=title,author`.
+
+#### Where the pipeline runs
+
+The pipeline shapes what `find` returns, wherever it is called from: `GET` routes, your own
+handlers, the data loader and the pager. `create`, `update` and `destroy` also answer through
+`find`, so their results carry the pipeline's fields (here `author`), and so do the socket
+broadcasts made from them. The pipeline never decides which records they write:
+
+| Call      | Records written                                 | Result                                     |
+| --------- | ----------------------------------------------- | ------------------------------------------ |
+| `create`  | the new records                                 | the new records, read again through `find` |
+| `update`  | those matching the filter, without the pipeline | those records, read again through `find`   |
+| `destroy` | those matching the filter, without the pipeline | those records, read through `find` first   |
+
+A condition in the pipeline, like `deleted = false` above, therefore hides records from reads
+only. When it hides a record a write touched, the write still happens but its result leaves the
+record out:
+
+```ts
+const { model } = appState();
+const Posts = model.Posts(req);
+
+await Posts.create({ data: { title: 'Draft', author_id: 1, deleted: true } });
+// The post is inserted, but the result has no data: POST /posts answers 500.
+
+await Posts.update({ query: { id: 7 }, data: { deleted: true } });
+// Post 7 is updated, but the result has no data: PUT /posts/7 answers 404 and nothing is broadcast.
+
+await Posts.destroy({ query: { id: 8 } }); // post 8 was already marked deleted
+// Post 8 is deleted from the store, but the result has no data: DELETE /posts/8 answers 404.
+```
+
+To keep writes away from the records the pipeline hides, give the writes the same condition. On
+default routes, a guard adds it to the filter and a pre-create routine sets it on new records:
+
+```ts
+// modules/posts/controller.ts
+import {
+	Route,
+	definePreCreate,
+	type RequestHandler,
+	type PutContext,
+	type DeleteContext
+} from 'appbee';
+
+const { post, put, destroy } = Route('Posts', '/posts');
+
+const liveOnly: RequestHandler = (req, _res, next) => {
+	const context = req.context as PutContext | DeleteContext;
+	context.query = { ...context.query, deleted: false };
+	next?.();
+};
+
+post(
+	'/',
+	definePreCreate(() => ({ deleted: false }))
+);
+put('/:id', liveOnly); // a deleted post answers 404 and is left as it is
+destroy('/:id', liveOnly);
+```
+
+In your own handlers, add the condition to the query:
+`Posts.update({ query: { id: 7, deleted: false }, data })`.
+
+A `PUT` that sets `deleted: true` still answers 404, because the pipeline hides the post once it is
+updated. To mark posts deleted, write a handler of its own that answers with the post as it was.
+
+## Connections
+
+appbee opens one connection for each entry in `config/store.ts` when it starts, and
+`utils.useSource(name)` returns it, to give to a model as `{ source }`. During a request appbee picks the
+connection itself (`core`, or the tenant's), which is why `appState().model.Posts(req)` just works.
+Outside a request, in the worker, a cron or a plugin, a single-tenant app's models use `core`:
+
+```ts
+// jobs/archive.ts
+import { workerState } from 'appbee';
+
+export const countPosts = async (): Promise<number | undefined> => {
+	const { model } = workerState();
+	const Posts = model.Posts({}); // core; the same as { source: utils.useSource('core') }
+	const { recordCount } = await Posts.find({ query: {}, limit: 1 });
+	return recordCount;
+};
+
+declare global {
+	interface Jobs {
+		countPosts: () => Promise<number | undefined>;
+	}
+}
+```
+
+- Pass `{ source: utils.useSource(name) }` to use another connection.
+- A multi-tenant app has no default: outside a request, pass the tenant's connection, from
+  `await utils.useTenant(tenant)`, or the model throws when called (`context.db is not a function`).
+  See Multi-tenancy.
+- A model with its own `store` (see Models) always uses that connection and ignores the one you
+  pass, so `model.Plans({})` works anywhere. It doesn't change the request either:
+  `model.Plans(req)` followed by `model.Posts(req)` still gives `Posts` the tenant's connection.
+- `useSource` is for the fixed connections in `config/store.ts`, such as `core` or `archive`, and
+  returns `undefined` for any other name. For a tenant, use `useTenant`, wherever the tenant is set up.
+
+The same model can read another connection of the same kind. With an `archive` database beside
+`core`:
+
+```ts
+// config/store.ts
+export default defineStore({
+	core: {
+		type: 'pg',
+		host: 'db',
+		database: 'shop',
+		user: 'shop',
+		password: process.env.DB_PASSWORD
+	},
+	archive: {
+		type: 'pg',
+		host: 'db',
+		database: 'shop_archive',
+		user: 'shop',
+		password: process.env.DB_PASSWORD
+	}
+});
+```
+
+```ts
+const live = model.Posts({ source: utils.useSource('core') });
+const old = model.Posts({ source: utils.useSource('archive') });
+const { data: oldPosts } = await old.find({ query: { year: 2019 } });
+```
+
+Query a connection through a model's `find`, `create`, `update` and `destroy`, which apply its
+schema, `excludes`, pipeline and broadcasts. To count records, read `recordCount`:
+
+```ts
+// Events has store: 'events' in its model, so it needs no source
+const { model } = workerState();
+const Events = model.Events({});
+const { recordCount: logins } = await Events.find({ query: { kind: 'login' }, limit: 1 });
+```
+
+A model is built for its store's kind, `core`'s when it has no `store`, so a `source` must be a
+connection of the same kind: a MongoDB connection given to a SQL model throws
+`context.db is not a function`.
+
+For what the filters can't say, such as joins, extra columns or grouping, give the model a
+`pipeline` (see Pipelines). In a multi-tenant app, `await utils.useTenant(tenant)` is the tenant's connection
+(see Multi-tenancy).
+
+## Routes
+
+Each `modules/<module>/controller.ts` declares its routes with `Route(module, mountPoint)`. The
+module name finds the model (`modules/users/model.ts` for `'Users'`) and the mount point prefixes
+every path.
+
+A request passes these steps in order, over HTTP and Socket.IO alike. Any of them can answer and end
+it there:
+
+<img src={requestDiagram} alt="The path of a request: token, connection, middlewares, policies, guards and validation, model, answer." />
+
+### Default handlers
+
+Declare a route without functions and appbee handles it with the module's model: requests are
+validated against the model's schema and model changes are broadcast to sockets.
+
+```ts
+// modules/users/controller.ts
+import { Route } from 'appbee';
+
+const { get, post, put, patch, destroy } = Route('Users', '/users');
+
+get('/:id?'); // GET /users?status=active&limit=20, GET /users/7: guarded, paged find
+post('/'); // POST /users { "data": { ... } }: validated create, answers 201
+put('/:id'); // PUT /users/7 { "data": { ... } }: update by key
+patch('/:id'); // PATCH /users/7 { "data": { ... } }
+destroy('/:id'); // DELETE /users/7: answers with the deleted record
+```
+
+- **POST** bodies carry the record in `data`; **PUT** and **PATCH** take `data` and an optional
+  `query` filter. GET and DELETE filter with the query string.
+- **GET** also reads `limit`, `offset`, `search`, `orderBy`, `orderDirection` and `includes` from
+  the query string: `/users?search=ann&orderBy=name&orderDirection=desc&includes=name,email`.
+- A path can be relative to the mount point or include it: `get('/:id?')` and
+  `get('/users/:id?')` declare the same route.
+
+### Guards before a default handler
+
+On `get`, `put`, `patch` and `destroy`, the functions you pass run before the default handler.
+Call `next?.()` to continue to it, or answer to stop:
+
+```ts
+import { Route, StatusCodes } from 'appbee';
+
+const { put } = Route('Users', '/users');
+
+put('/:id', (req, res, next) => {
+	if (`${req.currentUser?.id}` !== req.context.params.id) {
+		return res.status(StatusCodes.FORBIDDEN).json({ error: 'You can only edit your own account.' });
+	}
+	next?.(); // continue to the default update
+});
+```
+
+`req.currentUser` holds the claims of a valid `Authorization: Bearer <token>`, and `req.context`
+holds the request's `params`, `query`, `data` and paging options.
+
+### Adding fields before a default create
+
+`post` is different: functions you pass replace the default create. To keep the default create and
+add fields to the new record, pass a pre-create routine. It returns the fields to add:
+
+```ts
+import { Route, definePreCreate } from 'appbee';
+
+const { post } = Route('Posts', '/posts');
+
+post(
+	'/',
+	definePreCreate((req) => ({ authorId: req.currentUser?.id, createdAt: new Date() }))
+);
+```
+
+A single function with one parameter is also read as a pre-create routine:
+`post('/', (req) => ({ authorId: req.currentUser?.id }))`.
+
+### Your own handlers
+
+Any route can answer by itself. Use a model through `appState().model`, and answer errors as
+`{ error }` with a real status code:
+
+```ts
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { get, post } = Route('Users', '/users');
+
+// Declare fixed paths before parameterised ones: '/:id?' would match '/me' too.
+get('/me', async (req, res) => {
+	if (!req.currentUser) {
+		return res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Please sign in.' });
+	}
+	const { model } = appState();
+	const Users = model.Users(req);
+	const { data, error, status } = await Users.find({ query: { id: req.currentUser.id } });
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.OK).json({ data });
+});
+
+get('/:id?');
+
+post('/:id/avatar', async (req, res) => {
+	const [file] = req.files ?? []; // multipart uploads
+	if (!file) {
+		return res.status(StatusCodes.BAD_REQUEST).json({ error: 'Attach an image.' });
+	}
+	const { env } = appState();
+	const { error } = await file.renameTo(env.UPLOAD_DIR, `${req.context.params.id}${file.ext}`);
+	if (error) {
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.CREATED).json({ data: { avatar: `${req.context.params.id}${file.ext}` } });
+});
+```
+
+Errors thrown or rejected in a handler are answered with a 500 instead of hanging the request.
+`head` and `options` have no default handler: declare them with your own.
+
+### Validating a request with `use.schema`
+
+`use.schema(schema)` is a middleware that validates `req.context` against a valibot object schema,
+for routes whose input isn't a model's record: a contact form, a search, extra rules on an update.
+It answers 400 with every problem, or replaces `req.context` with the schema's output and continues:
+
+```ts
+// modules/contact/controller.ts
+import { Route, StatusCodes, use, v, type PostContext } from 'appbee';
+
+const { post } = Route('Contact', '/contact');
+
+const contactSchema = v.object({
+	data: v.object({
+		email: v.pipe(v.string(), v.email()),
+		message: v.pipe(v.string(), v.minLength(10))
+	})
+});
+
+post('/', use.schema(contactSchema), async (req, res) => {
+	const { email, message } = (req.context as PostContext<{ email: string; message: string }>).data;
+	// ...send the message
+	res.status(StatusCodes.ACCEPTED).json({ data: { email } });
+});
+```
+
+```
+POST /contact  { "data": { "email": "ann@example.com", "message": "Hello there, team" } }
+  202 { data: { email: 'ann@example.com' } }
+POST /contact  { "data": { "email": "nope", "message": "short" } }
+  400 { error: 'data.email: Invalid email: Received "nope"; data.message: Invalid length: Expected >=10 but received 5' }
+POST /contact  {}
+  400 { error: 'data: Invalid key: Expected "data" but received undefined' }
+```
+
+The schema describes the whole context, not just the body: `data` and the body's other fields,
+`params` for route parameters, and `query` for a GET or DELETE query string. Query values and route
+parameters arrive as strings, so convert them in the schema:
+
+```ts
+const { get } = Route('Search', '/search');
+
+const searchSchema = v.object({
+	query: v.object({
+		q: v.pipe(v.string(), v.minLength(2)),
+		page: v.optional(v.pipe(v.string(), v.toNumber(), v.integer()), '1')
+	})
+});
+
+get('/', use.schema(searchSchema), async (req, res) => {
+	const { q, page } = (req.context as unknown as v.InferOutput<typeof searchSchema>).query;
+	// GET /search?q=ab&page=3 gives { q: 'ab', page: 3 }; without page, page is 1
+	res.status(StatusCodes.OK).json({ data: { q, page } });
+});
+```
+
+**Everything the schema doesn't declare is removed** from `req.context`, at every level: extra
+fields in `data`, the body's other fields, `params`, `query`, and GET's `limit`, `offset` and the
+other paging options. Only the token's tenant is kept. So declare what later functions read:
+
+```ts
+// POST /contact/:topic: declare params, or req.context.params is gone in the handler
+const topicSchema = v.object({
+	params: v.object({ topic: v.picklist(['sales', 'support']) }),
+	data: v.object({ email: v.pipe(v.string(), v.email()) })
+});
+post('/:topic', use.schema(topicSchema), async (req, res) => {
+	/* ... */
+});
+```
+
+Before a default `put`, `patch` or `destroy` handler, `use.schema` adds rules on top of the model's
+schema, which has already run. The default handler finds the record through `params` and `query`,
+so pass them through with `v.any()`:
+
+```ts
+// modules/notes/controller.ts: titles of at least 3 characters on update
+const { put, destroy } = Route('Notes', '/notes');
+
+const keep = { params: v.any(), query: v.optional(v.any()) };
+
+put(
+	'/:id',
+	use.schema(v.object({ ...keep, data: v.object({ title: v.pipe(v.string(), v.minLength(3)) }) }))
+);
+```
+
+Without `params`, the update answers 400
+`Updates and deletes need at least one equality condition (for example id=3).`
+
+### The model's own schemas with `useSchema`
+
+`useSchema(schema)` gives the schemas the default handlers validate with, built from a model's
+schema, so your own routes and jobs can check input the same way:
+
+- `createSchema`: `{ data }`, where `data` is the record with `id` optional.
+- `readSchema`: `{ query, params, limit, offset, orderBy, orderDirection, search, includes }`,
+  where `query` is any part of the record.
+- `updateSchema`: `{ data, query, params }`, where `data` and `query` are any part of the record
+  (`query` may be `{}`), and `params` or `query` must have a value: otherwise
+  `Either params or query is required`.
+- `deleteSchema`: `{ query, params }`, with the same rule.
+
+Each strips fields the model doesn't declare. Export the schema from the model file to reuse it:
+
+```ts
+// modules/posts/model.ts
+import { defineModel, v } from 'appbee';
+
+export const schema = v.object({
+	id: v.number(),
+	title: v.pipe(v.string(), v.minLength(3)),
+	status: v.optional(v.string())
+});
+
+export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys: ['id'] });
+```
+
+A route that creates records on another path can then validate with the model's create rules:
+
+```ts
+// modules/posts/controller.ts
+import { Route, StatusCodes, appState, use, useSchema, type PostContext } from 'appbee';
+import { schema } from './model.js';
+
+const { post } = Route('Posts', '/posts');
+const { createSchema } = useSchema(schema);
+
+// POST /posts/drafts { "data": { "title": "Hello" } }: same rules as POST /posts
+//   201 { data: { id: 1, title: 'Hello', status: 'draft' } }
+// POST /posts/drafts { "data": { "title": "Hi" } }
+//   400 { error: 'data.title: Invalid length: Expected >=3 but received 2' }
+post('/drafts', use.schema(createSchema), async (req, res) => {
+	const { data } = req.context as PostContext<{ title: string }>;
+	const { model } = appState();
+	const Posts = model.Posts(req);
+	const result = await Posts.create({ data: { ...data, status: 'draft' } });
+	if (result.error) return res.status(result.status ?? 500).json({ error: result.error });
+	res.status(StatusCodes.CREATED).json({ data: result.data });
+});
+```
+
+Outside a request, parse with valibot directly:
+
+```ts
+// jobs/import-posts.ts
+import { useSchema, v, workerState } from 'appbee';
+import { schema } from '../modules/posts/model.js';
+
+const { createSchema } = useSchema(schema);
+
+export const importPosts = async (rows: unknown[]): Promise<void> => {
+	const { model } = workerState();
+	const Posts = model.Posts({});
+	for (const row of rows) {
+		const parsed = v.safeParse(createSchema, { data: row });
+		if (parsed.success) await Posts.create({ data: parsed.output.data });
+	}
+};
+
+declare global {
+	interface Jobs {
+		importPosts: (rows: unknown[]) => Promise<void>;
+	}
+}
+```
+
+`sanitizeRead` and `sanitizeParams` are the middlewares that turn query and route values into the
+schema's types (an id string into a number when the schema converts it, a hex string into an
+`ObjectId`) before a default handler runs. You rarely need them yourself.
+
+### Another module's model
+
+The third argument serves a module from another module's model:
+
+```ts
+// modules/admins/controller.ts: /admins, backed by the Users model
+import { Route } from 'appbee';
+
+const { get, put } = Route('Admins', '/admins', 'Users');
+
+get('/:id?');
+put('/:id');
+```
+
+### Over Socket.IO
+
+Every route also answers on the socket, through the same middlewares and policies. Send the method
+as the event name, the `path` (with any query string), and for `post`, `put` and `patch` the
+request `body`, the same as over HTTP: `{ data: record }`. The reply has `status` and `data` or
+`error`:
+
+```ts
+// in the browser, with socket.io-client
+const socket = io('https://api.example.com', { auth: { token } });
+
+socket.emit('get', { path: '/users?limit=10' }, ({ status, data, error }) => {});
+socket.emit('post', { path: '/users', body: { data: { name: 'Ann' } } }, (reply) => {});
+socket.on('comets', (change) => {}); // model changes the server broadcasts
+```
+
+The changes the server broadcasts are described under Realtime.
+
+## Realtime
+
+Clients connect with Socket.IO and pass their token as `auth.token`. Writes they send over the
+socket are broadcast as `comets` events, one per changed record, to every client in the room, the
+sender included:
+
+```ts
+type Comet = {
+	verb: 'create' | 'update' | 'destroy';
+	room: string; // the model's name in lower case: 'posts', 'notes'
+	data: Record<string, unknown>; // the record as the route answered it: excludes removed, pipeline fields added
+};
+```
+
+<img src={realtimeDiagram} alt="A client writes over the socket, its server saves the change and sends it to the sockets in the room, and through Redis to those on other servers." />
+
+- Default `post`, `put`, `patch` and `destroy` routes broadcast when the request came over the
+  socket. The same request over HTTP runs `postCreate`, `postUpdate` or `postDestroy` but
+  broadcasts nothing.
+- Only sockets that connected with a valid token receive changes, and in a multi-tenant app only
+  those of the tenant whose request made the change (see Multi-tenancy). A socket
+  stops receiving when its token expires.
+  `publicBroadcasts: true` in `config/application.ts` sends single-tenant changes to every socket.
+- With several servers, set `config/bus.ts`: changes then reach sockets on every server.
+
+### A SQL model
+
+`Posts` is on a SQL store, so ids are numbers:
+
+```ts
+// in the browser, with socket.io-client
+const socket = io('https://api.example.com', { auth: { token } });
+
+socket.emit('post', { path: '/posts', body: { data: { title: 'Hello' } } }, ({ status, data }) => {
+	// status 201, data { id: 12, title: 'Hello' }
+});
+socket.emit('put', { path: '/posts/12', body: { data: { title: 'Hello again' } } }, () => {});
+socket.emit('delete', { path: '/posts/12' }, () => {});
+
+// Every signed-in client, the sender included, then receives:
+// { verb: 'create', room: 'posts', data: { id: 12, title: 'Hello' } }
+// { verb: 'update', room: 'posts', data: { id: 12, title: 'Hello again' } }
+// { verb: 'destroy', room: 'posts', data: { id: 12, title: 'Hello again' } }
+```
+
+### A MongoDB model
+
+`Notes` is on a MongoDB store with `id: x.objectId()` and the author pipeline of
+Pipelines, so ids are strings and records carry `author`:
+
+```ts
+socket.emit(
+	'post',
+	{ path: '/notes', body: { data: { title: 'Hello', author_id: '6650c1f2a1b2c3d4e5f60718' } } },
+	({ status, data }) => {
+		// status 201, data { id: '6650c2...', title: 'Hello', author_id: '6650c1...', author: 'ann' }
+	}
+);
+
+// { verb: 'create', room: 'notes', data: { id: '6650c2...', title: 'Hello', author_id: '6650c1...', author: 'ann' } }
+```
+
+One listener can keep both lists current, since each record's `id` is its key:
+
+```ts
+const lists: Record<string, Map<unknown, Record<string, unknown>>> = {
+	posts: new Map(), // keyed by number
+	notes: new Map() // keyed by string
+};
+
+socket.on('comets', ({ verb, room, data }) => {
+	const list = lists[room];
+	if (!list) return;
+	if (verb === 'destroy') list.delete(data.id);
+	else list.set(data.id, data);
+});
+```
+
+### From your own handlers
+
+Handlers of your own broadcast with the model's `publishCreate`, `publishUpdate` and
+`publishDestroy`. Each runs the model's `post...` hook, then broadcasts if the request came over
+the socket:
+
+```ts
+// modules/posts/controller.ts (SQL)
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { post } = Route('Posts', '/posts');
+
+post('/:id/publish', async (req, res) => {
+	const { model } = appState();
+	const Posts = model.Posts(req);
+	const { data, error, status } = await Posts.update({
+		query: { id: Number(req.context.params.id) },
+		data: { published: true }
+	});
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	Posts.publishUpdate(req.aware(), data);
+	res.status(StatusCodes.OK).json({ data });
+});
+```
+
+```ts
+// modules/notes/controller.ts (MongoDB)
+import { ObjectId } from 'mongodb';
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { post } = Route('Notes', '/notes');
+
+post('/:id/archive', async (req, res) => {
+	const { model } = appState();
+	const Notes = model.Notes(req);
+	const { data, error, status } = await Notes.update({
+		// post handlers skip the schema, so the id is still a string here
+		query: { id: new ObjectId(`${req.context.params.id}`) },
+		data: { archived: true }
+	});
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	Notes.publishUpdate(req.aware(), data);
+	res.status(StatusCodes.OK).json({ data });
+});
+```
+
+### From anywhere else
+
+Outside a socket request (an HTTP handler, a plugin, a queue event, the worker), send the change
+yourself with the bus: `useBus()` from `appState()` on the server or `workerState()` in the
+worker. Name the room the sockets that may see it are in: `'authenticated'` for signed-in sockets,
+`` `tenant:${tenant}` `` for a tenant's sockets in a multi-tenant app. Without a room it goes to
+every socket, signed in or not.
+
+```ts
+const { useBus } = appState();
+const bus = useBus();
+
+bus.broadcast({ verb: 'update', room: 'posts', data: post }, 'authenticated');
+bus.broadcast({ verb: 'update', room: 'notes', data: note }, 'authenticated');
+```
+
+From the worker, this needs `config/bus.ts` on the server too: the change travels through Redis to
+the server's sockets. See Jobs for an example.
+
+## Multi-tenancy
+
+With `useMultiTenant: true` in `config/application.ts`, each tenant has its own database. The `tenant`
+claim of the request's token names the tenant, and there are two places to set tenants up:
+
+|                       | `config/store.ts`                 | `config/tenants.ts`                                |
+| --------------------- | --------------------------------- | -------------------------------------------------- |
+| Suits                 | a few tenants that rarely change  | tenants that come and go while the app runs        |
+| To add one            | add its connection and restart    | add its record; its next request works             |
+| Its connection opens  | at start-up                       | on first use                                       |
+| `config/store.ts` has | `core` and a key for every tenant | only `core`, and any other shared connections      |
+| Its own settings      | its key in `config/security.ts`   | `security` from `resolve`, or its key in that file |
+
+An app can use both. In either case:
+
+- Every request, over HTTP or the socket, needs a token with a `tenant` claim. Without one it
+  answers 401, and with a tenant that neither `config/store.ts` nor `config/tenants.ts` knows, 403.
+  The tenant comes only from the verified token, never from the body or query.
+- That includes sign-in: a route that hands out tokens answers 401 too when the caller has none.
+  Issue tokens from a service outside the multi-tenant app, such as a separate single-tenant appbee
+  app, with the same `tokenSecret`.
+- A tenant's own settings, such as its API keys, are read with
+  `utils.useSecurity(req.context.tenant)` (see config/security.ts).
+- Outside a request, `await utils.useTenant(tenant)` gives the tenant's connection (see Outside a
+  request).
+
+### Tenant stores
+
+`core` decides whether models are SQL or MongoDB, so every tenant connection must be the same kind
+as `core`. Keep data all tenants share in `core`. It is required even when every tenant comes from
+`config/tenants.ts`: without a SQL or MongoDB `core`, that app stops at start-up.
+
+Tenants in `config/store.ts` each have a key there. On SQL, here one PostgreSQL database per tenant:
+
+```ts
+// config/store.ts
+import { defineStore } from 'appbee';
+
+const pg = (database: string) =>
+	({
+		type: 'pg',
+		host: process.env.DB_HOST,
+		user: 'shop',
+		password: process.env.DB_PASSWORD,
+		database
+	}) as const;
+
+export default defineStore({
+	core: pg('shop_core'), // shared: plans, settings
+	acme: pg('shop_acme'),
+	globex: pg('shop_globex')
+});
+```
+
+On MongoDB, one database per tenant on the same server:
+
+```ts
+// config/store.ts
+import { defineStore } from 'appbee';
+
+const mongo = (database: string) =>
+	({ type: 'mongodb', connectionString: process.env.MONGO_URL, database }) as const;
+
+export default defineStore({
+	core: mongo('shop_core'),
+	acme: mongo('shop_acme'),
+	globex: mongo('shop_globex')
+});
+```
+
+A token's tenant can be any connection name, `core` included. Never sign a token with
+`tenant: 'core'`: it reaches the data all tenants share, which may include every tenant's record and
+credentials.
+
+### Tenant and shared models
+
+A model without `store` uses the tenant's connection. A model with `store` always uses that
+connection, whatever the tenant, which suits data every tenant shares:
+
+```ts
+// modules/posts/model.ts: each tenant's own posts (SQL: id: v.number(); MongoDB: id: x.objectId())
+import { defineModel, v } from 'appbee';
+
+const schema = v.object({ id: v.number(), title: v.string() });
+
+export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys: ['id'] });
+```
+
+```ts
+// modules/plans/model.ts: the same plans for every tenant
+import { defineModel, v } from 'appbee';
+
+const schema = v.object({ id: v.number(), name: v.string() });
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'core',
+	insertKey: 'id',
+	uniqueKeys: ['id']
+});
+```
+
+With default routes for both, tokens for `acme` and `globex` see different posts and the same
+plans:
+
+```text
+POST /posts  { "data": { "title": "Q3" } }   token { id: 1, tenant: 'acme' }
+  201 { data: { id: 1, title: 'Q3' } }         stored in shop_acme
+
+GET /posts                                   token { id: 2, tenant: 'globex' }
+  200 { data: [], recordCount: 0 }             read from shop_globex
+
+GET /plans                                   either token
+  200 { data: [{ id: 1, name: 'free' }, { id: 2, name: 'pro' }], recordCount: 2 }   from shop_core
+
+GET /posts                                   no token, or no tenant claim
+  401 { error: 'Unable to determine tenant in a multi tenant env.' }
+
+GET /posts                                   token { id: 3, tenant: 'initech' }
+  403 { error: 'Unknown tenant.' }
+```
+
+On MongoDB the answers are the same, with string ids such as `'6650c2f1a1b2c3d4e5f60719'`.
+
+In your own handlers, `appState().model.Posts(req)` is already the tenant's model, and
+`req.context.tenant` holds the tenant's name. Schema validation keeps it, so a model's schema
+doesn't declare `tenant`, and a `tenant` sent in the body or query is ignored.
+
+### Adding tenants without a restart
+
+`config/tenants.ts` tells appbee how to find a tenant that `config/store.ts` doesn't name. On the
+tenant's first request appbee calls `resolve`, opens the connection it gives and keeps it. Each
+server and worker process does this for itself, so nothing has to be restarted or told about a new
+tenant.
+
+Keep the tenants wherever you like. Here they are a model of your own on `core`, which you can extend
+with any fields you need (see Extending the Tenants model):
+
+```ts
+// modules/tenants/model.ts
+import { defineModel, v } from 'appbee';
+
+const schema = v.object({
+	id: v.number(), // MongoDB: x.objectId()
+	name: v.string(),
+	active: v.boolean(),
+	database: v.string(),
+	paymentsKey: v.string()
+});
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'core',
+	insertKey: 'id',
+	uniqueKeys: ['id', 'name']
+});
+```
+
+```ts
+// modules/tenants/controller.ts: no routes, since the model holds credentials
+export {};
+```
+
+```ts
+// config/tenants.ts
+import { defineTenants } from 'appbee';
+
+const pg = (database: string) =>
+	({
+		type: 'pg',
+		host: process.env.DB_HOST,
+		user: 'shop',
+		password: process.env.DB_PASSWORD,
+		database
+	}) as const;
+
+export default defineTenants({
+	async resolve(name, { model }) {
+		// name is a unique key, so find gives the one record
+		const { data: tenant, error } = await model.Tenants({}).find({ query: { name } });
+		if (error) throw new Error(error);
+		if (!tenant?.active) return undefined;
+		return {
+			store: pg(tenant.database),
+			security: { payments: { apiKey: tenant.paymentsKey } }
+		};
+	},
+	async list({ model }) {
+		const { data, error } = await model.Tenants({}).find({ query: { active: true } });
+		if (error) throw new Error(error);
+		return data.map((tenant: { name: string }) => tenant.name);
+	}
+});
+```
+
+On MongoDB, give `{ type: 'mongodb', connectionString: process.env.MONGO_URL, database }` as `store`.
+Store secrets such as `paymentsKey` encrypted, and decrypt them in `resolve` (see Encrypted fields).
+
+To add a tenant, do these in order. Its next request works:
+
+<img src={addTenantDiagram} alt="Adding a tenant: create the database, run your migrations, create the Tenants record, then issue tokens. On the first request appbee checks the token, calls resolve, opens the connection and answers." />
+
+1. Create its database.
+2. Run your migrations on it.
+3. Create its `Tenants` record. The tenant is live from here, so keep this after the first two: a
+   request must not reach a database that isn't ready.
+4. Issue tokens with its name as the `tenant` claim, signed with the same `tokenSecret`. Do this outside
+   the multi-tenant app, where every request already needs a tenant's token.
+
+appbee doesn't create databases or run migrations; do both with the tools you already use. A worker
+job suits the first three steps, since it needs no tenant's token and can be run again when it fails:
+
+```ts
+// jobs/add-tenant.ts
+import { workerState } from 'appbee';
+import { createDatabase, migrate } from '../lib/provision.js'; // your own; safe to run twice
+
+type NewTenant = { name: string; paymentsKey: string };
+
+export const addTenant = async ({ name, paymentsKey }: NewTenant): Promise<void> => {
+	if (!/^[a-z][a-z0-9]{2,30}$/.test(name) || name === 'core') {
+		throw new Error(`'${name}' can't be a tenant's name.`);
+	}
+	const database = `shop_${name}`;
+	await createDatabase(database);
+	await migrate(database);
+
+	const { model } = workerState();
+	const { error } = await model.Tenants({}).create({
+		data: { name, database, paymentsKey, active: true }
+	});
+	if (error) throw new Error(error);
+};
+
+declare global {
+	interface Jobs {
+		addTenant: (tenant: NewTenant) => Promise<void>;
+	}
+}
+```
+
+Check the name before you use it. It becomes part of a database's name, and a tenant named like a
+connection in `config/store.ts` would get that connection instead of its own. Give the `Tenants`
+table a unique index on `name`, so the same tenant can't be added twice.
+
+#### How a tenant is found
+
+<img src={findTenantDiagram} alt="How appbee finds a tenant: a connection in config/store.ts is used first, then one that is open and was checked lately. Otherwise resolve is called: a store is opened, nothing answers 403, and a failure answers 503 unless the tenant is already open." />
+
+What `resolve` does decides the answer:
+
+| `resolve`                    | A request gets            | On the next request         |
+| ---------------------------- | ------------------------- | --------------------------- |
+| gives `{ store, security? }` | the tenant's data         | the open connection is used |
+| gives `undefined` or `null`  | 403 `Unknown tenant.`     | it is called again          |
+| throws, or takes over 10 s   | 503 `Tenant unavailable.` | it is called again          |
+
+So throw when the lookup fails, and give `undefined` only when there is no such tenant. The cause of
+a 503 is logged, not sent.
+
+- `store` must be the same kind as `core`, SQL or MongoDB. Anything else answers 503.
+- `security` is what `utils.useSecurity(tenant)` returns for the tenant. It comes before the
+  tenant's key in `config/security.ts`, and can't hold `tokenSecret`, `tokenExpiresIn` or `encryptionKey`.
+- A name in `config/store.ts` always means that connection; `resolve` isn't called for it.
+- `resolve` runs once for requests that arrive together, however many they are.
+- `config/tenants.ts` needs `useMultiTenant: true`, and is ignored with a warning without it.
+
+Send a request with the tenant's token to check that it works. When it doesn't, the answer says where
+to look:
+
+| Answer                    | Likely cause                                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| 401                       | The token is missing, expired or signed with another `tokenSecret`, or has no `tenant`                               |
+| 403 `Unknown tenant.`     | `resolve` gave nothing: no record with that name, or it isn't active                                                 |
+| 503 `Tenant unavailable.` | `resolve` failed, its `store` is of the wrong kind, or MongoDB refused the connection; see the log                   |
+| 500                       | On SQL, a wrong login or missing tables: a SQL connection is only made at the first query, after the tenant is found |
+
+#### Where the connection settings come from
+
+appbee opens exactly the `store` that `resolve` gives. It adds nothing from `config/store.ts`, so give
+every setting: `type`, `host`, `user`, `password` and `database`. When the tenants are on `core`'s
+server and use its login, take them from there:
+
+```ts
+import { defineTenants, utils } from 'appbee';
+
+export default defineTenants({
+	async resolve(name, { model }) {
+		const { data: tenant, error } = await model.Tenants({}).find({ query: { name } });
+		if (error) throw new Error(error);
+		if (!tenant?.active) return undefined;
+		const { core } = utils.useConfig('store'); // here, not at the top of the file
+		return { store: { ...core, database: tenant.database } };
+	}
+});
+```
+
+On SQL, do this only when `core` is set up with `host`, `user` and `password`. A `connectionString`
+comes before the other settings, `database` included, so every tenant would use `core`'s database. On
+MongoDB, `database` is used either way.
+
+#### A login for each tenant
+
+A login that can only reach its own database limits what a mistake or a leaked password exposes. Add
+`user` and `password` to the `Tenants` model, create the login along with the database, and give both
+in `resolve`:
+
+```ts
+import { defineTenants, utils } from 'appbee';
+
+export default defineTenants({
+	async resolve(name, { model }) {
+		const { data: tenant, error } = await model.Tenants({}).find({
+			query: { name },
+			relaxExclude: true // the login is in the model's excludes
+		});
+		if (error) throw new Error(error);
+		if (!tenant?.active) return undefined;
+		const { decrypt } = await utils.useEncrypt();
+		return {
+			store: {
+				type: 'pg',
+				host: process.env.DB_HOST, // or tenant.host, for tenants on different servers
+				user: tenant.user,
+				password: await decrypt(tenant.password),
+				database: tenant.database
+			}
+		};
+	}
+});
+```
+
+- Encrypt the password with `utils.useEncrypt` before you create or update the record, as
+  `password: await encrypt(password)` (see Encrypted fields). Don't hash it with `utils.useHash`: the
+  database needs the password itself, and a hash can't be turned back.
+- Give the `Tenants` model no routes, and name the login's fields in its `excludes`, so that only
+  `resolve` reads them (see Extending the Tenants model).
+- To change a password, change it in the database, update the record and call
+  `utils.refreshTenant(name)`. New connections with the old password fail in between, so to avoid a
+  gap, create a second login, switch the record to it, refresh, and remove the first one later.
+- On MongoDB, `user` and `password` are checked against the `admin` database. For a user created in
+  the tenant's own database, give a `connectionString` that ends in `?authSource=<database>`, and
+  `database` as well.
+
+#### Extending the Tenants model
+
+The `Tenants` model is part of your app, not of appbee. appbee never reads its fields, only what
+`resolve` returns, so name them as you like and add any your app needs. Here it gains a plan, a limit
+and the tenant's own login:
+
+```ts
+// modules/tenants/model.ts
+import { defineModel, v, type Infer } from 'appbee';
+
+const schema = v.object({
+	id: v.number(), // MongoDB: x.objectId()
+	name: v.string(),
+	active: v.boolean(),
+	database: v.string(),
+	user: v.string(),
+	password: v.string(), // encrypted
+	plan: v.picklist(['free', 'pro']),
+	maxUsers: v.optional(v.number())
+});
+export type Tenant = Infer<typeof schema>;
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'core',
+	insertKey: 'id',
+	uniqueKeys: ['id', 'name'],
+	excludes: ['user', 'password'] // left out of every find that doesn't ask for them
+});
+```
+
+On SQL, add the columns to the table on `core` before you deploy code that uses them, with a default
+for the tenants you already have. On MongoDB, existing records don't have the new fields until you
+update them, so declare those with `v.optional` or fill them in first.
+
+`resolve` asks for the excluded fields with `relaxExclude`, and passes on what the app needs under
+`security`. Despite its name, it can hold any of the tenant's settings:
+
+```ts
+// config/tenants.ts
+import { defineTenants, utils } from 'appbee';
+import type { Tenant } from '../modules/tenants/model.js';
+
+export type TenantSettings = Pick<Tenant, 'plan' | 'maxUsers'>;
+
+export default defineTenants({
+	async resolve(name, { model }) {
+		const { data, error } = await model.Tenants({}).find({ query: { name }, relaxExclude: true });
+		if (error) throw new Error(error);
+		const tenant = data as Tenant | undefined;
+		if (!tenant?.active) return undefined;
+		const { database, user, password, plan, maxUsers } = tenant;
+		const settings: TenantSettings = { plan, maxUsers };
+		const { decrypt } = await utils.useEncrypt();
+		return {
+			store: {
+				type: 'pg',
+				host: process.env.DB_HOST,
+				database,
+				user,
+				password: await decrypt(password)
+			},
+			security: settings
+		};
+	}
+});
+```
+
+Read them anywhere with `utils.useSecurity`, which takes them from memory without a query. This
+policy keeps a route for tenants on the `pro` plan:
+
+```ts
+// policies/isPro.ts
+import { StatusCodes, utils, type NextFunction, type Request, type Response } from 'appbee';
+import type { TenantSettings } from '../config/tenants.js';
+
+export default (req: Request, res: Response, next: NextFunction) => {
+	const { plan } = utils.useSecurity<TenantSettings>(req.context.tenant);
+	if (plan !== 'pro') {
+		return res.status(StatusCodes.FORBIDDEN).json({ error: 'This needs the pro plan.' });
+	}
+	next();
+};
+```
+
+- After changing a field that `resolve` passes on, call `utils.refreshTenant(name)`. Otherwise
+  requests see the old value until the next check, 60 seconds by default.
+- For fields that `resolve` doesn't pass on, read the record: `model.Tenants({}).find({ query: { name } })`.
+  It comes from `core`, whatever the request's tenant.
+- Your own `create` and `update` calls don't run the schema, so check the values first, as with
+  `plan` here. A default in the schema isn't filled in either; set it in the call or in the database.
+- Data that belongs to one tenant, such as its users or orders, goes in models without `store`, in the
+  tenant's own database. Keep `Tenants` for what appbee and your app need to know about the tenant.
+
+#### Moving tenants out of config/store.ts
+
+1. Add `config/tenants.ts` and the `Tenants` model, and create a record for each existing tenant with
+   the connection it has now. Nothing changes yet: a name in `config/store.ts` still comes first.
+2. Replace `utils.useSource(tenant)` with `await utils.useTenant(tenant)` in jobs, crons and plugins,
+   and take the names from `await utils.listTenants()` instead of the store's keys.
+3. Remove the tenants' keys from `config/store.ts`, keep `core`, and restart one last time.
+
+Keys in `config/security.ts` can stay: they are used for a tenant whose `resolve` gives no `security`.
+
+#### Suspending or changing a tenant
+
+appbee calls `resolve` again for a tenant in use once 60 seconds have passed since the last time. If
+it gives nothing, the tenant's requests answer 403 from then on. If it gives another connection, new
+requests use that one. To apply a change at once, call `utils.refreshTenant`:
+
+```ts
+// jobs/suspend-tenant.ts
+import { utils, workerState } from 'appbee';
+
+export const suspendTenant = async ({ name }: { name: string }): Promise<void> => {
+	const { model } = workerState();
+	const { error } = await model.Tenants({}).update({ query: { name }, data: { active: false } });
+	if (error) throw new Error(error);
+	await utils.refreshTenant(name);
+};
+
+declare global {
+	interface Jobs {
+		suspendTenant: (input: { name: string }) => Promise<void>;
+	}
+}
+```
+
+- With `config/bus.ts`, `refreshTenant` reaches every server and worker on that Redis. Without it,
+  only the process that calls it. A process that misses the message still notices at its next check.
+- It rejects when `resolve` fails in the process that calls it.
+- It does nothing for a tenant in `config/store.ts`, which only changes with a restart.
+- If `resolve` fails for a tenant that is already open, the tenant stays in use and is checked again
+  about 5 seconds later. An outage of your registry doesn't stop open tenants, but it does delay a
+  suspension.
+- The old connection closes once nothing has used it for 30 seconds, so running requests and jobs
+  can finish.
+- A socket that is already connected stays in the tenant's room until its token expires. Its
+  requests answer 403 like any other.
+
+#### Options
+
+```ts
+export default defineTenants({
+	resolve,
+	list,
+	recheckEvery: 30, // seconds before a tenant in use is looked up again. Default: 60
+	idleTimeout: 900 // seconds unused before a tenant's connection closes. Default: 0, never
+});
+```
+
+On SQL, every open tenant has its own connection pool in every process. With many tenants, set
+`idleTimeout` so the ones that go quiet don't hold connections; the next request opens the tenant
+again. Set it longer than any pause your jobs make between two calls on the same source.
+`recheckEvery: 0` calls `resolve` on every use.
+
+On MongoDB, tenants found through `config/tenants.ts` whose `store` has the same server and login (the
+same connection string, or the same `host`, `port`, `user` and `password`) share one client, and so
+one pool, in each process. Each still has its own database.
+
+- The shared client closes once none of its tenants has used it for the times above.
+- The pool allows 100 connections to a server unless the connection string sets `maxPoolSize`. A
+  tenant with many slow queries can make the others on its client wait; raise it, or give that
+  tenant its own login.
+- Connections in `config/store.ts`, `core` included, are never shared.
+
+### Outside a request
+
+Code that runs outside a request (the worker, crons, plugins) has no token, so give the model the
+tenant's connection with `await utils.useTenant(tenant)`. It gives a tenant in `config/store.ts` and
+one found through `config/tenants.ts` alike, opening the connection if it needs to, and `undefined`
+when there is no such tenant or it was suspended. Without a connection, a tenant model's calls throw.
+
+`utils.useSource` is for fixed connections, not for tenants:
+
+|                                   | `utils.useSource(name)`                        | `await utils.useTenant(name)`    |
+| --------------------------------- | ---------------------------------------------- | -------------------------------- |
+| Use it for                        | `core`, `archive` and other shared connections | any tenant                       |
+| A name in `config/store.ts`       | its connection                                 | its connection                   |
+| A tenant from `config/tenants.ts` | `undefined`, even while it's open              | its connection, opened if needed |
+| Any other name                    | `undefined`                                    | `undefined`                      |
+
+Put the tenant in each job's data, and broadcast to the tenant's sockets, which are in the room
+`` `tenant:${tenant}` ``:
+
+```ts
+// modules/posts/controller.ts: the server queues the job with its tenant
+post('/:id/summarise', async (req, res) => {
+	const { useQueue } = appState();
+	const queue = useQueue!('post-summaries');
+	const job = await queue.addJob({
+		tenant: req.context.tenant,
+		id: Number(req.context.params.id)
+	});
+	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
+});
+```
+
+```ts
+// worker.ts
+import { ObjectId } from 'mongodb';
+import { work, workerState, utils } from 'appbee';
+
+await work(import.meta.dirname, () => {
+	const { useWorker, useBus, model } = workerState();
+	const bus = useBus();
+
+	// SQL
+	const postSummariesWorker = useWorker('post-summaries');
+	postSummariesWorker.processJob(async (job) => {
+		const { tenant, id } = job.data as { tenant: string; id: number };
+		const source = await utils.useTenant(tenant);
+		if (!source) return; // gone or suspended since the job was queued
+		const Posts = model.Posts({ source });
+		const { data, error } = await Posts.update({ query: { id }, data: { summarised: true } });
+		if (error) throw new Error(error);
+		bus.broadcast({ verb: 'update', room: 'posts', data }, `tenant:${tenant}`);
+	});
+
+	// MongoDB
+	const noteSummariesWorker = useWorker('note-summaries');
+	noteSummariesWorker.processJob(async (job) => {
+		const { tenant, id } = job.data as { tenant: string; id: string };
+		const source = await utils.useTenant(tenant);
+		if (!source) return; // gone or suspended since the job was queued
+		const Notes = model.Notes({ source });
+		const { data, error } = await Notes.update({
+			query: { id: new ObjectId(id) },
+			data: { summarised: true }
+		});
+		if (error) throw new Error(error);
+		bus.broadcast({ verb: 'update', room: 'notes', data }, `tenant:${tenant}`);
+	});
+});
+```
+
+A cron that visits every tenant loops over the names that `list` in `config/tenants.ts` gives:
+
+```ts
+const { model } = workerState();
+for (const tenant of await utils.listTenants()) {
+	const source = await utils.useTenant(tenant);
+	if (!source) continue;
+	const Posts = model.Posts({ source });
+	await Posts.destroy({ query: { 'created <': cutoff } });
+}
+```
+
+When the tenants are in `config/store.ts` instead, take the names from there, leaving out shared
+connections. The loop stays the same:
+
+```ts
+const tenants = Object.keys(utils.useConfig('store')).filter((name) => name !== 'core');
+```
+
+- Call `useTenant` in each job, and before `useSecurity(tenant)`, rather than keeping a source
+  between jobs: the tenant may have been suspended or moved since.
+- It throws when the tenant can't be looked up or opened, so a job fails and can be retried.
+- `listTenants` throws when `config/tenants.ts` has no `list`. It gives only what `list` gives, so a
+  tenant in `config/store.ts` is missing unless `list` names it too.
+
+### Realtime
+
+A socket that connects with a tenant's token joins that tenant's room, `` `tenant:${tenant}` ``.
+Writes through the default `post`, `put`, `patch` and `destroy` routes over the socket reach that
+tenant's sockets only, on SQL and MongoDB alike:
+
+```ts
+// in the browser: one socket per tenant, each with its tenant's token
+const acme = io('https://api.example.com', { auth: { token: acmeToken } });
+const globex = io('https://api.example.com', { auth: { token: globexToken } });
+
+acme.on('comets', (comet) => {
+	// { verb: 'create', room: 'posts', data: { id: 7, title: 'Q3' } }
+	// (on MongoDB: data: { id: '6650c1f2a1b2c3d4e5f60718', title: 'Q3' })
+});
+globex.on('comets', () => {
+	// never called for acme's changes
+});
+
+acme.emit('post', { path: '/posts', body: { data: { title: 'Q3' } } }, () => {});
+```
+
+In your own handlers, `publishCreate(req.aware(), data)` and the others send the change to the
+request's tenant in the same way. Elsewhere, name the room:
+
+```ts
+const bus = useBus();
+bus.broadcast({ verb: 'update', room: 'posts', data: post }, `tenant:${tenant}`);
+```
+
+A model change published without a tenant is dropped, so it never reaches another tenant.
+
+## Tokens
+
+`utils.useToken()` resolves to `{ sign, verify }`, which issue and check the tokens appbee reads on
+every request: JWTs signed with `core.tokenSecret` from `config/security.ts` (HS256), for every
+tenant. It works on the server and in the worker, which can sign a token for a link in an e-mail. Sign
+the claims you want in `req.currentUser` when a user signs in:
+
+```ts
+// modules/auth/controller.ts
+import { Route, StatusCodes, appState, utils, type PostContext } from 'appbee';
+
+const { post } = Route('Auth', '/auth');
+
+post('/login', async (req, res) => {
+	const { email, password } = (req.context as PostContext<{ email: string; password: string }>)
+		.data;
+	const { model } = appState();
+	const Users = model.Users(req);
+	// The model's excludes hide password, so relax them for this one read.
+	const { data: user, error } = await Users.find({
+		query: { email },
+		relaxExclude: true,
+		includes: 'id, password, role'
+	});
+	if (error) {
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+
+	const { verify } = await utils.useHash();
+	if (!user || !(await verify(password, user.password))) {
+		return res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Wrong email or password.' });
+	}
+	const { sign } = await utils.useToken();
+	const token = await sign({ id: user.id, role: user.role });
+	res.status(StatusCodes.OK).json({ data: { token } });
+});
+```
+
+The same code works on SQL and MongoDB models: email is a unique key, so `find` returns one record
+(or none for an unknown email), and on MongoDB its `id` is the string id. Passwords are stored
+hashed, as under Password hashes.
+
+The client sends the token as `Authorization: Bearer <token>`, or as `auth.token` on the socket.
+appbee checks it on every request and puts its claims in `req.currentUser`:
+
+```ts
+const { get } = Route('Users', '/users');
+
+get('/me', (req, res) => {
+	res.status(StatusCodes.OK).json({ data: req.currentUser });
+});
+```
+
+```
+POST /auth/login  { "data": { "email": "ann@example.com", "password": "s3cret-pass" } }
+  200 { data: { token: 'eyJhbGciOiJIUzI1NiIs...' } }
+GET /users/me     Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
+  200 { data: { id: 1, role: 'admin', iat: 1798145287, exp: 1798231687 } }
+```
+
+- A missing, altered, expired or foreign token leaves `req.currentUser` undefined; it doesn't answer
+  401 by itself. Refuse such requests with a policy (see Policies).
+- Tokens expire after `core.tokenExpiresIn`: a day by default, seconds, a duration such as
+  `'2h'`, or `false` for no expiry. Claims with their own `exp` keep it.
+- A token can't be withdrawn before it expires, so keep the expiry short for powerful claims.
+- Anyone holding a token can read its claims: they are signed, not encrypted. Put ids and roles in
+  it, never passwords or other secrets.
+- In a multi-tenant app, the `tenant` claim picks the tenant (see Multi-tenancy).
+
+`verify(token)` checks a token yourself, for one that arrives another way, such as a link in an
+e-mail. It resolves to the claims, or `undefined` for a bad or expired token:
+
+```ts
+const { verify } = await utils.useToken();
+const claims = await verify(tokenFromLink);
+if (!claims) {
+	return res.status(StatusCodes.BAD_REQUEST).json({ error: 'This link has expired.' });
+}
+```
+
+Without `core.tokenSecret`, `sign` and `verify` both resolve to `undefined` and log an error.
+
+## Password hashes
+
+`utils.useHash()` resolves to `{ hash, verify }`, for storing the passwords people sign in with, so that
+the database never holds them in plain text. For a secret your app must read back, see Encrypted
+fields. `hash(plain)` makes a salted scrypt hash, and `verify(plain, stored)` says
+whether a password matches one. Hash when a user signs up:
+
+```ts
+// modules/auth/controller.ts
+import { Route, StatusCodes, appState, use, utils, v, type PostContext } from 'appbee';
+
+const { post } = Route('Auth', '/auth');
+
+const signupSchema = v.object({
+	data: v.object({
+		email: v.pipe(v.string(), v.email()),
+		password: v.pipe(v.string(), v.minLength(10))
+	})
+});
+
+post('/signup', use.schema(signupSchema), async (req, res) => {
+	const { email, password } = (req.context as PostContext<{ email: string; password: string }>)
+		.data;
+	const { hash } = await utils.useHash();
+	const hashed = await hash(password);
+	if (!hashed) {
+		return res
+			.status(StatusCodes.INTERNAL_SERVER_ERROR)
+			.json({ error: 'Could not save the password.' });
+	}
+	const { model } = appState();
+	const Users = model.Users(req);
+	const { data, error, status } = await Users.create({
+		data: { email, password: hashed, role: 'member' }
+	});
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.CREATED).json({ data }); // without password, with excludes: ['password']
+});
+```
+
+The same code works on SQL and MongoDB models. Check a password with `verify`, as the sign-in under
+Tokens does, and change it by checking the old one first:
+
+```ts
+// modules/users/controller.ts
+const { post } = Route('Users', '/users');
+
+post('/me/password', async (req, res) => {
+	const { current, next } = (req.context as PostContext<{ current: string; next: string }>).data;
+	const { model } = appState();
+	const Users = model.Users(req);
+	const id = req.currentUser?.id;
+	const { data: user } = await Users.find({
+		query: { id },
+		relaxExclude: true,
+		includes: 'password'
+	});
+
+	const { verify, hash } = await utils.useHash();
+	if (!user || !(await verify(current, user.password))) {
+		return res.status(StatusCodes.FORBIDDEN).json({ error: 'The current password is wrong.' });
+	}
+	const { error, status } = await Users.update({
+		query: { id },
+		data: { password: await hash(next) }
+	});
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.OK).json({ data: { changed: true } });
+});
+```
+
+- A hash is 161 characters: 128 hex characters of hash, a dot, and 32 of salt, such as
+  `5a94fb44…dcff08262.0e60f327…1708e698c`. Give the column room for it.
+- The salt is random, so the same password hashes differently each time; compare with `verify`,
+  never by hashing again.
+- `verify` resolves to `true` or `false`, never throws, and answers `false` for a stored value that
+  isn't a hash. It takes the same time whichever part of the hash differs.
+- `hash` resolves to `undefined` only if it fails, for a value that isn't a string. It hashes an empty
+  string like any other, so check passwords' length before hashing, as `signupSchema` does.
+- Hashes made by appbee 1.x, with a shorter salt, still verify.
+
+## Encrypted fields
+
+`utils.useEncrypt()` resolves to `{ encrypt, decrypt }`, for secrets your app must read back, such as
+a tenant's database password or a customer's API key. Which one to use depends on whether you ever
+need the value again:
+
+|                 | `utils.useHash()`                 | `utils.useEncrypt()`                        |
+| --------------- | --------------------------------- | ------------------------------------------- |
+| Use it for      | the passwords people sign in with | passwords and keys your app sends elsewhere |
+| Getting it back | never; `verify` only compares     | `decrypt`, with the same key                |
+| Needs           | nothing                           | `encryptionKey` in `config/security.ts`     |
+| When it fails   | `undefined` or `false`            | throws                                      |
+
+Make a key with `openssl rand -base64 32`, and keep it outside the database and the repository:
+
+```ts
+// config/security.ts
+import { defineSecret } from 'appbee';
+
+export default defineSecret({
+	core: {
+		tokenSecret: process.env.APP_SECRET!,
+		encryptionKey: process.env.APP_ENCRYPTION_KEY! // not the same as tokenSecret
+	}
+});
+```
+
+Encrypt before you store, and name the field in the model's `excludes`:
+
+```ts
+// modules/integrations/controller.ts
+import { Route, StatusCodes, appState, use, utils, v, type PostContext } from 'appbee';
+
+const { post } = Route('Integrations', '/integrations');
+
+const schema = v.object({
+	data: v.object({ service: v.string(), apiKey: v.pipe(v.string(), v.minLength(1)) })
+});
+
+post('/', use.schema(schema), async (req, res) => {
+	const { service, apiKey } = (req.context as PostContext<{ service: string; apiKey: string }>)
+		.data;
+	const { encrypt } = await utils.useEncrypt();
+	const { model } = appState();
+	const { data, error, status } = await model.Integrations(req).create({
+		data: { service, apiKey: await encrypt(apiKey) }
+	});
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.CREATED).json({ data }); // without apiKey, with excludes: ['apiKey']
+});
+```
+
+Ask for the field and decrypt it where you use it:
+
+```ts
+const { data: integration } = await model.Integrations(req).find({
+	query: { id },
+	relaxExclude: true
+});
+const { decrypt } = await utils.useEncrypt();
+const apiKey = await decrypt(integration.apiKey);
+```
+
+- **Keep the key safe.** Without it, nothing it encrypted can be read again. Changing it has the same
+  effect, so back it up, and give the same key to every server and worker.
+- `encryptionKey` belongs on `core`, and one key serves every tenant; on a tenant it stops the app at
+  start-up. In production, so does one shorter than 32 characters.
+- Encryption is AES-256-GCM. `decrypt` throws when the key is a different one, when the stored value
+  was changed, and for a value `encrypt` didn't make, such as one still in plain text.
+- appbee doesn't encrypt for you: a model stores what you give it, so every `create` and `update` of
+  the field, the default handlers' included, needs an `encrypt`.
+- The same text encrypts differently each time, so you can't filter, search or put a unique index on
+  the field.
+- An encrypted value starts with `v1.` and is about a third longer than the text, plus 41 characters:
+  a 20-character password takes 67. Give the column room for it.
+
+## Policies
+
+A policy is a request guard in `policies/`, named after its file and switched on per route in
+`config/policy.ts`. It answers to refuse the request or calls `next()` to let it through. `true`
+and `false` in the config are the built-in `allowAll` and `denyAll`.
+
+```ts
+// policies/isSignedIn.ts
+import { StatusCodes, type Request, type Response, type NextFunction } from 'appbee';
+
+export default (req: Request, res: Response, next: NextFunction) => {
+	if (!req.currentUser) {
+		return res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Please sign in.' });
+	}
+	next();
+};
+```
+
+```ts
+// policies/isAdmin.ts
+import { StatusCodes, type Request, type Response, type NextFunction } from 'appbee';
+
+export default (req: Request, res: Response, next: NextFunction) => {
+	if (req.currentUser?.role !== 'admin') {
+		return res.status(StatusCodes.FORBIDDEN).json({ error: 'Only admins can do that.' });
+	}
+	next();
+};
+```
+
+Policies run after the middlewares and before the route's own handlers. A policy named in the
+config with no file in `policies/` stops the server at start-up.
+
+## Middlewares
+
+Every default export in `middlewares/` runs before every route, REST and socket alike. They see the
+parsed `req.context` and `req.currentUser`. Their order follows the folder listing, so keep each
+one independent of the others.
+
+```ts
+// middlewares/request-log.ts
+import { log, type RequestHandler } from 'appbee';
+
+const requestLog: RequestHandler = (req, res, next) => {
+	log.info(`${req.method} ${req.path}`);
+	next?.();
+};
+
+export default requestLog;
+```
+
+## Captchas
+
+`use.captcha()` is a handler that answers with a new captcha, and `use.verifyCaptcha()` is a
+middleware that checks the answer before your handler runs:
+
+```ts
+// modules/users/controller.ts
+import { Route, StatusCodes, appState, use, type PostContext } from 'appbee';
+
+const { get, post } = Route('Users', '/users');
+
+// Declare fixed paths before parameterised ones: '/:id?' would match '/captcha' too.
+get('/captcha', use.captcha());
+get('/:id?');
+
+post('/signup', use.verifyCaptcha(), async (req, res) => {
+	// The verifier has removed captcha and captchaToken: data holds the record only.
+	const { data: user } = req.context as PostContext;
+	const { model } = appState();
+	const Users = model.Users(req);
+	const { data, error, status } = await Users.create({ data: user });
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.CREATED).json({ data });
+});
+```
+
+`GET /users/captcha` answers `{ data, token }`. `data` is the captcha image, SVG markup encoded for
+a URL, and `token` is a signed token that holds a hash of the answer, never the answer itself.
+Send the answer back as `captcha` and the token as `captchaToken`, in `data`:
+
+```ts
+// in the browser
+const response = await fetch('/users/captcha');
+const { data: image, token } = await response.json();
+document.querySelector('img#captcha').src = `data:image/svg+xml,${image}`;
+
+// once the user has typed what the image shows
+const answer = await fetch('/users/signup', {
+	method: 'POST',
+	headers: { 'content-type': 'application/json' },
+	body: JSON.stringify({
+		data: { email: 'ann@example.com', name: 'Ann', captcha: typed, captchaToken: token }
+	})
+});
+// 201 { data: { id: 1, email: 'ann@example.com', name: 'Ann' } }
+// 400 { error: 'Invalid captcha.' }
+```
+
+- Once the answer is right, the verifier removes `captcha` and `captchaToken` from `req.context`,
+  so they never reach a record or a filter.
+- The answer ignores case and surrounding spaces: `Ab3xY`, `ab3xy` and `AB3XY ` all match.
+- A captcha is valid for 5 minutes and allows one attempt, right or wrong. A wrong guess, a second
+  use of the same token, an expired token or a missing field all answer 400
+  `{ error: 'Invalid captcha.' }`, so fetch a new captcha after each attempt.
+- With `config/bus.ts`, used tokens are recorded in Redis, so a token works once across all your
+  servers. Without it, each server keeps its own record, and a token could be used once per server.
+- Over the socket, the reply to `get` carries the token beside `data`:
+  `socket.emit('get', { path: '/users/captcha' }, ({ status, data, token }) => {})`.
+
+To read other fields, name them:
+
+```ts
+post(
+	'/contact',
+	use.verifyCaptcha({ answerField: 'answer', tokenField: 'challenge' }),
+	async (req, res) => {
+		// req.context.data: { message, answer, challenge }
+		res.status(StatusCodes.OK).json({ data: { sent: true } });
+	}
+);
+```
+
+### Before a default update or delete
+
+On `put`, `patch` and `destroy`, `use.verifyCaptcha()` works as a guard before the default handler.
+The model's schema doesn't need to declare the captcha fields:
+
+```ts
+const { put, patch, destroy } = Route('Users', '/users');
+
+put('/:id', use.verifyCaptcha());
+patch('/:id', use.verifyCaptcha());
+destroy('/:id', use.verifyCaptcha());
+```
+
+`PUT` and `PATCH` send the fields in `data`, beside the changes. `DELETE` has no body, so send them
+in the query string:
+
+```ts
+// in the browser
+await fetch('/users/7', {
+	method: 'PUT',
+	headers: { 'content-type': 'application/json' },
+	body: JSON.stringify({ data: { name: 'Ann B', captcha: typed, captchaToken: token } })
+});
+// 200 { data: { id: 7, email: 'ann@example.com', name: 'Ann B' } }
+
+const query = new URLSearchParams({ captcha: typed, captchaToken: token });
+await fetch(`/users/7?${query}`, { method: 'DELETE' });
+// 200 { data: { id: 7, email: 'ann@example.com', name: 'Ann B' } }
+```
+
+Over the socket, the same: `socket.emit('put', { path: '/users/7', body: { data: { ... } } })` and
+``socket.emit('delete', { path: `/users/7?${query}` })``.
+
+A default create can't take a captcha: functions passed to `post` replace the default create, so
+check the captcha in your own handler, as in `/signup` above.
+
+## Excel downloads
+
+`use.excelExport()` is a handler that sends content the client built, such as the table on screen,
+back as an Excel download, named by the server:
+
+```ts
+// modules/reports/controller.ts
+import { Route, use } from 'appbee';
+
+const { post } = Route('Reports', '/reports');
+
+post('/export', use.excelExport());
+```
+
+Post the content as `data.content`, as an HTML table or tab-separated text, both of which Excel
+opens, and an optional `data.storeName` for the file name:
+
+```ts
+// in the browser
+const table = document.querySelector('table#users')!.outerHTML;
+const res = await fetch('/reports/export', {
+	method: 'POST',
+	headers: { 'content-type': 'application/json' },
+	body: JSON.stringify({ data: { storeName: 'Users report', content: table } })
+});
+if (res.ok) {
+	const link = document.createElement('a');
+	link.href = URL.createObjectURL(await res.blob());
+	link.download = 'users.xls';
+	link.click();
+	URL.revokeObjectURL(link.href);
+}
+```
+
+- The answer is the content unchanged, as `application/vnd.ms-excel`, with the file name
+  `<appName>_<storeName>.xls`: `Shop_Users_report.xls` for `appName: 'Shop'`. Characters other
+  than letters, digits, `.`, `_` and `-` become `_`. Without `storeName` the file is `Shop.xls`.
+- A missing or empty `content` answers 400 `{ error: 'content must be a non-empty string.' }`.
+- The browser always saves the answer as a file; it never shows it as a page.
+
+## Deleting uploaded files
+
+`use.unlink()` is a handler that deletes files from the upload folder, `view.staticDir` plus
+`application.uploadDir` (`public/uploads` for `staticDir: 'public'` and `uploadDir: 'uploads'`).
+It deletes whatever names it is sent, so guard it with a policy:
+
+```ts
+// modules/uploads/controller.ts
+import { Route, use } from 'appbee';
+
+const { post } = Route('Uploads', '/uploads');
+
+post('/remove', use.unlink());
+```
+
+```ts
+// config/policy.ts
+import { definePolicy } from 'appbee';
+
+export default definePolicy({
+	'*': true,
+	post: {
+		'/uploads/remove': ['isSignedIn', 'isAdmin'] // see Policies
+	}
+});
+```
+
+Send the names in `files`, as a comma-separated string or an array, in `data` like a record, at the
+top level of the body, or in the query string:
+
+```
+POST /uploads/remove     { "data": { "files": "7.png, avatars/7.png" } }
+  200 { text: 'Files successfully deleted' }
+POST /uploads/remove     { "files": ["7.png", "8.png"] }
+  200 { text: 'Files successfully deleted' }
+DELETE /uploads/remove?files=7.png,8.png
+  200 { text: 'Files successfully deleted' }
+DELETE /uploads/remove?files=../config/security.ts
+  400 { error: 'Invalid file path' }
+POST /uploads/remove     {}
+  400 { error: 'There are no files' }
+```
+
+- Names are paths inside the upload folder; `avatars/7.png` reaches a subfolder. A name that leads
+  outside the folder refuses the whole request, and nothing is deleted.
+- A name that doesn't exist is skipped and logged; the answer is still 200.
+- It works on `post`, `put`, `patch` and `destroy`, including on a module with a model, whose
+  schema doesn't need to declare `files`: `destroy('/remove', use.unlink())` takes
+  `DELETE /uploads/remove?files=7.png`.
+
+## Uploads to S3
+
+`use.media()` gives the routes that [svesta](https://steveesamson.github.io/svesta)'s S3 uploads
+call. With them, a svesta store's `.s3` sends files straight from the browser to an S3 bucket, or
+any S3-compatible store. Your server only signs, checks and finishes the uploads; the files never
+pass through it. Install the AWS SDK:
+
+```sh
+npm install @aws-sdk/client-s3 @aws-sdk/s3-request-presigner
+```
+
+Mount the routes under the path you give svesta's `s3`:
+
+```ts
+// modules/uploads/controller.ts
+import { Route, use } from 'appbee';
+
+const { post } = Route('Uploads', '/uploads');
+
+use.media({
+	bucket: 'my-bucket',
+	publicBaseUrl: 'https://cdn.example.com',
+	// Each user's files under their own prefix; false answers 403.
+	authorize: (req) => (req.currentUser ? { keyPrefix: `users/${req.currentUser.id}/` } : false)
+})(post);
+```
+
+```ts
+// in the browser, with svesta
+Transport.configure({ BASE_URL: 'https://api.example.com', s3: '/uploads' });
+```
+
+`use.media({ ... })` returns a function that takes the route's `post` and adds five `POST` routes
+under the mount point:
+
+| Route                  | What it does                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `/multipart/presign`   | Checks the file's type and size, makes its key, and signs one `PUT`, or starts a multipart one. |
+| `/multipart/signparts` | Signs the `PUT` of each part asked for.                                                         |
+| `/multipart/complete`  | Finishes a multipart upload, then removes the file if it is larger than allowed.                |
+| `/multipart/abort`     | Aborts a multipart upload, freeing its parts.                                                   |
+| `/multipart/delete`    | Deletes uploaded files by URL: the ones a form took out, once the record is saved.              |
+
+These are the paths svesta 1.2.2 and later call; svesta 1.2.1 calls `/presign`,
+`/multipart/sign-parts` and `/delete`.
+
+Guard them with a policy, as any route: `post: { '/uploads/multipart/presign': 'isSignedIn', ... }`.
+`authorize` runs after the policies.
+
+| Option               | Default                             | What it does                                                                                                |
+| -------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `bucket`             | required                            | The bucket files go to.                                                                                     |
+| `s3`                 | a client from the environment       | An `S3Client`, or the config to make one (`region`, `credentials`, `endpoint` for S3-compatibles).          |
+| `authorize`          | every caller under `uploads/`       | `(req) => ({ keyPrefix }) \| false`, sync or async. A thrown error with a 4xx `status` answers with it.     |
+| `publicBaseUrl`      | none                                | Answers carry `publicUrl`: this, `/`, then the key. Without it svesta puts the key in the record.           |
+| `rules`              | `DEFAULT_MEDIA_RULES`               | What may be uploaded: `{ category, mimeTypes, maxSize }` each. `mimeTypes` takes `image/*`.                 |
+| `multipartThreshold` | 16 MiB                              | Files up to this size go up in one `PUT`, larger ones in parts.                                             |
+| `partSize`           | 8 MiB                               | The size of each part, at least 5 MiB. Raised for files that would need over 10,000 parts.                  |
+| `presignExpiresIn`   | `900`                               | How long a signed URL lasts, in seconds.                                                                    |
+| `keyFromUrl`         | `publicBaseUrl` taken off, or a key | `(url) => key`: how `/multipart/delete` reads a key back from a URL, if svesta's `resolveUrl` makes others. |
+
+`DEFAULT_MEDIA_RULES` allows images (JPEG, PNG, GIF, WebP and AVIF, no SVG) up to 25 MiB, MP4,
+WebM and QuickTime videos up to 5 GiB, and PDF, text, CSV and Office documents up to 512 MiB.
+Import it to build on it:
+
+```ts
+import { DEFAULT_MEDIA_RULES, use } from 'appbee';
+
+use.media({
+	bucket: 'my-bucket',
+	rules: [
+		...DEFAULT_MEDIA_RULES,
+		{ category: 'audio', mimeTypes: ['audio/*'], maxSize: 100 * 1024 * 1024 }
+	]
+});
+```
+
+- Keys are made by the server only: `<keyPrefix><category>/<yyyy>/<mm>/<uuid>.<ext>`. Every route
+  that takes a key or URL back refuses (403) one that isn't under the caller's prefix or not of
+  that shape, so nobody can sign, finish or delete someone else's file. `/multipart/delete` refuses
+  the whole request if any URL is not the caller's, and deletes nothing.
+- A single `PUT` is signed with the file's type and size, so S3 refuses any other file. Parts are
+  not, so `/multipart/complete` checks the finished file's size and removes it if it is too large.
+- Errors answer `{ error, code }` with their status: 400 for a bad body, 403, 413 `FILE_TOO_LARGE`,
+  415 `UNSUPPORTED_MEDIA_TYPE`, 404 `UPLOAD_NOT_FOUND`, 422, 502 for a storage error (its details
+  are only logged) and 503 when S3 asks to slow down.
+- Finishing or aborting an upload twice is fine: a retry after a lost answer succeeds.
+
+The bucket needs some setup of its own:
+
+- CORS that allows `PUT` from your site and exposes the `ETag` header, which multipart uploads
+  need:
+  ```json
+  [
+  	{
+  		"AllowedOrigins": ["https://your-app.example"],
+  		"AllowedMethods": ["PUT"],
+  		"AllowedHeaders": ["*"],
+  		"ExposeHeaders": ["ETag"],
+  		"MaxAgeSeconds": 3000
+  	}
+  ]
+  ```
+- A lifecycle rule that deletes incomplete multipart uploads after a day, for uploads left behind
+  when a tab closes.
+- For the server's credentials: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and
+  `s3:AbortMultipartUpload` on `arn:aws:s3:::my-bucket/*`.
+
+## Plugins
+
+A plugin is a function exported from a file in `plugins/`, shared by the server and the worker.
+Extend the global `Plugins` interface with each plugin's name and its function type; that type is
+what `plugin` from `appState()` (on the server) or `workerState()` (in the worker) holds under that
+name. A plugin that holds state, such as a client or a set of
+rules, returns one shared instance:
+
+```ts
+// plugins/acl.ts
+class Acl {
+	private static instance: Acl;
+	private rules = new Map<string, Set<string>>([
+		['admin', new Set(['posts:read', 'posts:write', 'posts:delete'])],
+		['editor', new Set(['posts:read', 'posts:write'])],
+		['reader', new Set(['posts:read'])]
+	]);
+
+	public static getInstance(): Acl {
+		if (!Acl.instance) {
+			Acl.instance = new Acl();
+		}
+		return Acl.instance;
+	}
+
+	can(role: string, action: string): boolean {
+		return this.rules.get(role)?.has(action) ?? false;
+	}
+}
+
+export const acl = (): Acl => {
+	return Acl.getInstance();
+};
+
+declare global {
+	interface Plugins {
+		acl: () => Acl;
+	}
+}
+```
+
+Call the plugin where you need it, here in a guard before the default `destroy` handler:
+
+```ts
+// modules/posts/controller.ts
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { destroy } = Route('Posts', '/posts');
+
+destroy('/:id', (req, res, next) => {
+	const { plugin } = appState();
+	const acl = plugin.acl();
+	const role = `${req.currentUser?.role ?? ''}`;
+	if (!acl.can(role, 'posts:delete')) {
+		return res.status(StatusCodes.FORBIDDEN).json({ error: 'You may not delete posts.' });
+	}
+	next?.(); // continue to the default destroy
+});
+```
+
+In a job, take `plugin` from `workerState()` instead: `appState()` is the server's, and is empty in
+the worker.
+
+```ts
+// jobs/purge-drafts.ts
+import { log, workerState } from 'appbee';
+
+export const purgeDrafts = async (role: string): Promise<void> => {
+	const { plugin } = workerState();
+	const acl = plugin.acl();
+	if (!acl.can(role, 'posts:delete')) {
+		log.warn(`purgeDrafts: ${role} may not delete posts.`);
+		return;
+	}
+	// ...delete the drafts
+};
+
+declare global {
+	interface Jobs {
+		purgeDrafts: (role: string) => Promise<void>;
+	}
+}
+```
+
+`utils.usePlugin(name)` returns the same function in either process.
+
+A plugin can also be a plain helper. Declare its parameters and result the same way:
+
+```ts
+// plugins/text.ts
+export const slugify = (text: string): string =>
+	text
+		.toLowerCase()
+		.trim()
+		.replace(/[^a-z0-9]+/g, '-');
+
+declare global {
+	interface Plugins {
+		slugify: (text: string) => string;
+	}
+}
+```
+
+A plugin that uses another one imports its function, since a plugin file runs in both processes:
+
+```ts
+// plugins/pricing.ts
+import { slugify } from './text.js';
+
+const CURRENCY = 'NGN';
+
+export const formatPrice = (kobo: number): string =>
+	new Intl.NumberFormat('en-NG', { style: 'currency', currency: CURRENCY }).format(kobo / 100);
+
+export const priceLabel = (title: string, kobo: number): string =>
+	`${slugify(title)}: ${formatPrice(kobo)}`;
+
+declare global {
+	interface Plugins {
+		formatPrice: (kobo: number) => string;
+		priceLabel: (title: string, kobo: number) => string;
+	}
+}
+```
+
+```ts
+// modules/products/controller.ts
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { get } = Route('Products', '/products');
+
+get('/:id/label', async (req, res) => {
+	const { model, plugin } = appState();
+	const Products = model.Products(req);
+	const { data, error } = await Products.find({
+		query: { id: req.context.params.id }
+	});
+	if (error || !data) {
+		return res.status(StatusCodes.NOT_FOUND).json({ error: 'No such product.' });
+	}
+	const label = plugin.priceLabel(data.title, data.price);
+	res.status(StatusCodes.OK).json({ data: { label } }); // 'blue-mug: ₦4,500.00'
+});
+```
+
+- Plugins are meant to be used inside routes: take `plugin` from `appState()` inside a route
+  handler, or from `workerState()` inside a job or a cron. At the top of a controller or
+  middleware file, plugins aren't loaded yet, so `plugin` is `undefined` and calling one throws
+  at start-up (`Cannot read properties of undefined`).
+- A name that no plugin exports is `undefined`.
+- Names are shared by all files in `plugins/`. When two files export the same name, the file later
+  in alphabetical order wins, so keep names distinct.
+- Export only plugins from `plugins/`, as named exports: every named export becomes a plugin,
+  and a default export becomes one named `default`. Keep other code, such as the `Acl` class,
+  unexported or in another folder.
+- Each process loads a plugin file once, so a shared instance, like the `Acl` above, lives for
+  the life of the process. The server and the worker each have their own.
+
+## Jobs
+
+A job is a function exported from a file in `jobs/`, which the worker runs from a Redis queue
+(BullMQ), so slow work leaves the request. Every named export in `jobs/` becomes a job. Extend the
+global `Jobs` interface with each job's name and its function type; that type is what
+`workerState().useJob(name)` gives back:
+
+```ts
+// jobs/send-sms.ts
+import { log } from 'appbee';
+
+type Sms = { to: string; text: string };
+
+export const sendSms = async ({ to, text }: Sms): Promise<void> => {
+	log.info(`SMS to ${to}: ${text}`);
+	// call your SMS provider here
+};
+
+declare global {
+	interface Jobs {
+		sendSms: (sms: Sms) => Promise<void>;
+	}
+}
+```
+
+The server adds a job to a queue (it needs `config/bus.ts`), and the worker runs it with
+`useWorker('sms').processJob(...)` as shown under Server and worker:
+
+```ts
+// modules/users/controller.ts
+import { Route, StatusCodes, appState, type PostContext } from 'appbee';
+
+const { post } = Route('Users', '/users');
+
+post('/:id/welcome', async (req, res) => {
+	const { data } = req.context as PostContext<{ phone: string }>;
+	const { useQueue } = appState(); // set when config/bus.ts exists
+	const queue = useQueue!('sms');
+	const job = await queue.addJob({ to: data.phone, text: 'Welcome!' });
+	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
+});
+```
+
+### Jobs that use models
+
+The worker loads the models too: `workerState().model.Posts({})` is the model that
+`appState().model.Posts(req)` is on the server, on `core` (see Connections). In a multi-tenant app,
+pass the tenant's connection instead, as under Multi-tenancy. Job data is stored as JSON, so send
+ids, not records, and expect a MongoDB id to arrive as a string.
+
+The server queues one job per record, here on a SQL model and on a MongoDB model:
+
+```ts
+// modules/posts/controller.ts (SQL)
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { post } = Route('Posts', '/posts');
+
+post('/:id/summarise', async (req, res) => {
+	const { useQueue } = appState();
+	const queue = useQueue!('post-summaries');
+	const job = await queue.addJob({
+		id: Number(req.context.params.id)
+	});
+	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
+});
+```
+
+```ts
+// modules/notes/controller.ts (MongoDB)
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { post } = Route('Notes', '/notes');
+
+post('/:id/summarise', async (req, res) => {
+	// The id goes into the job as its hex string.
+	const { useQueue } = appState();
+	const queue = useQueue!('note-summaries');
+	const job = await queue.addJob({
+		id: `${req.context.params.id}`
+	});
+	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
+});
+```
+
+The worker reads each record, updates it, and tells signed-in clients:
+
+```ts
+// worker.ts
+import { ObjectId } from 'mongodb';
+import { utils, work, workerState } from 'appbee';
+
+const summarise = (text: string) => text.slice(0, 140);
+
+await work(import.meta.dirname, () => {
+	const { useWorker, useBus, model } = workerState();
+	const bus = useBus();
+
+	const postSummariesWorker = useWorker('post-summaries');
+	postSummariesWorker.processJob(async (job) => {
+		const Posts = model.Posts({ source: utils.useSource('core') });
+		const { data: post, error } = await Posts.find({ query: { id: job.data.id } });
+		if (error || !post) {
+			throw new Error(error ?? `No post ${job.data.id}`); // the job fails
+		}
+		const updated = await Posts.update({
+			query: { id: post.id },
+			data: { summary: summarise(post.body) }
+		});
+		if (updated.error) {
+			throw new Error(updated.error);
+		}
+		bus.broadcast({ verb: 'update', room: 'posts', data: updated.data }, 'authenticated');
+		return { id: post.id }; // the job's result
+	});
+
+	const noteSummariesWorker = useWorker('note-summaries');
+	noteSummariesWorker.processJob(async (job) => {
+		const Notes = model.Notes({ source: utils.useSource('core') });
+		const id = new ObjectId(`${job.data.id}`); // model calls need the ObjectId, not the string
+		const { data: note, error } = await Notes.find({ query: { id } });
+		if (error || !note) {
+			throw new Error(error ?? `No note ${job.data.id}`);
+		}
+		const updated = await Notes.update({ query: { id }, data: { summary: summarise(note.body) } });
+		if (updated.error) {
+			throw new Error(updated.error);
+		}
+		bus.broadcast({ verb: 'update', room: 'notes', data: updated.data }, 'authenticated');
+		return { id: job.data.id };
+	});
+});
+```
+
+- A model's own `publishUpdate` broadcasts nothing in the worker, which has no socket request:
+  use `bus.broadcast(...)` as above. See Realtime for the rooms.
+- Errors from a model come back as `{ error }`, not as exceptions. Throw them, as above, so the job
+  is marked failed instead of completed.
+- With a string id, the MongoDB `find` above matches nothing and the job fails with
+  `No note ...`.
+
+The server can follow its jobs with `on('completed')` and `on('failed')` on the same queue:
+
+```ts
+const { useQueue } = appState();
+const queue = useQueue!('post-summaries');
+
+queue.on('completed', (event) => log.info(event)); // { jobId: '7', returnvalue: { id: 12 }, ... }
+queue.on('failed', (event) => log.warn(event)); // { jobId: '8', failedReason: 'No post 99', ... }
+```
+
+A completed job is removed from Redis at once; the last 5000 failed jobs are kept.
+
+## Loading related records
+
+A model's `resolveResult` receives the records each find returns, and returns them with fields
+from related records added. `utils.useDataLoader()` does the loading: it runs one `find` per
+related model, however many records there are, instead of one per record. This is the usual way
+to load related records on MongoDB. On SQL, join the related table in the model's `pipeline`
+instead (see Pipelines).
+
+Here each post carries its author's id in `authorId` and its team's in `teamId`:
+
+```ts
+// modules/users/model.ts and modules/teams/model.ts (MongoDB)
+const users = v.object({
+	id: x.objectId(),
+	name: v.string(),
+	email: v.string(),
+	avatar: v.string()
+});
+const teams = v.object({ id: x.objectId(), title: v.string() });
+```
+
+```ts
+// modules/posts/model.ts (MongoDB)
+import {
+	defineModel,
+	appState,
+	utils,
+	v,
+	x,
+	type Infer,
+	type IncludeMap,
+	type ResolveData
+} from 'appbee';
+
+const schema = v.object({
+	id: x.objectId(),
+	title: v.string(),
+	authorId: x.objectId(),
+	teamId: x.objectId()
+});
+type Post = Infer<typeof schema>;
+
+export default defineModel<typeof schema>({
+	schema,
+	store: 'blog',
+	insertKey: 'id',
+	uniqueKeys: ['id'],
+	async resolveResult(input: ResolveData<Post>, includeMap: IncludeMap) {
+		const { model } = appState();
+		const aware = this.aware!(); // the connection this find used: the request's tenant, say
+		const load = utils.useDataLoader<Post>();
+		return load({
+			name: 'posts', // shown in errors and debug logs
+			input,
+			pipeline: [
+				{
+					model: model.Users(aware),
+					from: 'authorId',
+					to: 'id',
+					includes: includeMap['users'] ?? 'name,avatar',
+					map: 'name=>authorName'
+				},
+				{
+					model: model.Teams(aware),
+					from: 'teamId',
+					to: 'id',
+					includes: includeMap['teams'] ?? 'title',
+					map: 'title=>team' // a post has a title of its own
+				}
+			]
+		});
+	}
+});
+```
+
+```
+GET /posts
+  200 { data: [
+    { id: '6650…923', title: 'Hello', authorId: '6650…921', teamId: '6650…901',
+      authorName: 'Ann', avatar: 'ann.png', team: 'Platform' }
+  ], recordCount: 1 }
+```
+
+- `resolveResult` runs on every find of the model: `GET` routes, your own handlers, the pager,
+  and the results of `create`, `update` and `destroy` (which answer through `find`), so socket
+  broadcasts carry the loaded fields too.
+- Write it as a method, not an arrow function: `this` is the model, and `this.aware!()` builds the
+  related models on the same connection.
+- `input` is one record or a list, and the loader returns the same shape. Without a
+  `resolveResult`, a model returns its records as they are.
+- The related models run their own `resolveResult`, so a user's model can load further records
+  in turn.
+
+### What a request includes
+
+`includeMap` comes from the find's `includes`, split per model. `includes` lists fields as
+`model:fields`, with `|` between models; fields without a model are the model's own:
+
+```ts
+// includes                         includeMap
+// (none) or 1                      { posts: 1 }
+// 'title,authorId'                 { posts: 'title,authorId' }
+// 'title,authorId|users:name'      { posts: 'title,authorId', users: 'name' }
+// 'users:!'                        { users: '!' }
+```
+
+So the model above lets a request choose the related fields, as in
+`GET /posts?includes=users:name,email|teams:title`, and falls back to its own defaults when the
+request says nothing. A related model's entry set to `!` skips that loader, and `1` loads every
+field. When `includes` lists the model's own fields, list each loader's `from` field as well
+(`authorId` above): a record without it makes the find fail with an error naming the loader.
+
+### The loader's options
+
+Each entry of `pipeline` loads one related model:
+
+- `model`: the related model. `from`: the field on your records that holds the related key.
+  `to`: the field on the related model that the key matches, usually `id`.
+- `includes`: `'name,email'` adds those fields only, and `1` adds every field except the related
+  record's `id`. An entry without `includes`, or with `'!'`, is skipped.
+- `map`: renames the added fields, as `'from=>to'` pairs:
+  `map: 'name=>authorName,email=>authorEmail'` adds `authorName` and `authorEmail`.
+- Several entries load several models, all at once.
+
+Your records' own fields win: a loaded field whose name a record already has is dropped (without
+its `map`, the team's `title` above would be), so use `map` to rename it. A record whose key
+matches nothing comes back unchanged. `debug: true` logs each step.
+
+### In your own handlers
+
+The loader also works on records you already have, outside `resolveResult`. Here comments carry
+their author's id in `authorId`, and the comments model has no `resolveResult` of its own:
+
+```ts
+// modules/comments/controller.ts
+import { Route, StatusCodes, appState, utils } from 'appbee';
+
+const { get } = Route('Comments', '/comments');
+
+get('/with-authors', async (req, res) => {
+	const { model } = appState();
+	const Comments = model.Comments(req);
+	const Users = model.Users(req);
+
+	const { data: comments, error } = await Comments.find({ query: {} });
+	if (error || !comments) {
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	const load = utils.useDataLoader();
+	const data = await load({
+		name: 'comment authors',
+		input: comments,
+		pipeline: [{ model: Users, from: 'authorId', to: 'id', includes: 'name', map: 'name=>author' }]
+	});
+	res.status(StatusCodes.OK).json({ data });
+});
+```
+
+## Paging through records
+
+`utils.useDataPager` walks through every record that matches a filter, one page at a time, so a job
+or cron can handle a large collection without loading it whole. It works on SQL and MongoDB models
+alike. `onPage` receives each page and, except on the last page, a `next` function that loads the
+following one:
+
+```ts
+// jobs/newsletter.ts: e-mail every active user, 500 at a time
+import { log, utils, workerState } from 'appbee';
+import { sendMail } from '../lib/mail.js'; // your own mailer
+
+export const sendNewsletter = (): Promise<void> =>
+	new Promise<void>((done) => {
+		const { model } = workerState();
+		const Users = model.Users({ source: utils.useSource('core') });
+		const { start } = utils.useDataPager<{ id: number; email: string }>({
+			model: Users,
+			params: { status: 'active' }, // the find query
+			includes: 'id,email', // default 1: every field
+			LIMIT: 500, // the page size; default 200
+			onPage: async (users, next) => {
+				for (const { email } of users) {
+					await sendMail(email);
+				}
+				if (next) next();
+				else done();
+			},
+			onError: (error) => log.error(`newsletter: ${error}`)
+		});
+		start();
+	});
+
+declare global {
+	interface Jobs {
+		sendNewsletter: () => Promise<void>;
+	}
+}
+```
+
+- Pages follow the model's key order. With 5 matching records and `LIMIT: 2`, `onPage` receives 2,
+  2 and 1 records, and `next` is `undefined` with the last page.
+- Call `next()` when you are ready for the next page, after your own work for this page, so only one
+  page is in memory at a time. Not calling it stops the paging.
+- If a page fails to load, `onError` receives the error and `onPage` is called once more with an
+  empty page and no `next`. Without `onError`, the error is logged.
+- `params` filters as in `find`, on MongoDB too: `params: { authorId: id }` with a string id matches
+  an `x.objectId()` field.
+- Pages are read by offset. Records that stop matching `params` while you page, because you updated
+  or deleted them, shift the later pages, and some records are skipped. Page on a filter your own
+  work doesn't change, or collect the ids first.
+
+## Calling other APIs
+
+`utils.useFetch()` is a small HTTP client for calling another API from the server, the worker or a
+plugin, typically another appbee app. It never throws: every call resolves to the response body
+plus its `status`, or to `{ error, status }`:
+
+```ts
+// worker.ts, inside the work() callback: set the base URL and headers once
+import { utils } from 'appbee';
+
+const { configure } = utils.useFetch();
+configure('https://billing.example.com', {
+	headers: {
+		'content-type': 'application/json', // keep it: these headers replace the defaults
+		authorization: `Bearer ${process.env.BILLING_TOKEN}`
+	}
+});
+```
+
+```ts
+// jobs/invoice.ts
+import { utils } from 'appbee';
+
+type Invoice = { id: number; customerId: number; amount: number };
+
+export const createInvoice = async (input: {
+	customerId: number;
+	amount: number;
+}): Promise<Invoice | undefined> => {
+	const { post } = utils.useFetch();
+	const { data, error, status } = await post<Invoice>('/invoices', input);
+	if (error) {
+		throw new Error(`Billing answered ${status}: ${error}`);
+	}
+	return data; // { id: 31, customerId: 7, amount: 5000 }
+};
+
+declare global {
+	interface Jobs {
+		createInvoice: (input: { customerId: number; amount: number }) => Promise<Invoice | undefined>;
+	}
+}
+```
+
+| Call                                         | Request                                                  |
+| -------------------------------------------- | -------------------------------------------------------- |
+| `get('/invoices', { status: 'open' })`       | `GET /invoices?status=open`                              |
+| `post('/invoices', { amount: 5000 })`        | `POST /invoices` with `{ "data": { "amount": 5000 } }`   |
+| `put('/invoices/31', { amount: 4000 })`      | `PUT /invoices/31` with `{ "data": { "amount": 4000 } }` |
+| `destroy('/invoices/31', { reason: 'dup' })` | `DELETE /invoices/31?reason=dup`                         |
+| `uploadFile('/invoices/31/pdf', form)`       | `POST` with a `FormData` body, as `multipart/form-data`  |
+
+- `post` and `put` send the record inside `data`, as an appbee route expects. An API that wants the
+  record itself receives `{ "data": { ... } }`. There is no `patch`.
+- `get` and `destroy` send their second argument as the query string.
+- `head` and `options` send no request: they always answer `{ status: 200 }`.
+
+What a call resolves to:
+
+```ts
+const { get, post, destroy } = utils.useFetch();
+
+await get('/invoices/31');
+// 200 with { data: { id: 31 } } gives { data: { id: 31 }, status: 200 }: the body, plus status
+await post('/invoices', {});
+// 400 with { error: 'Invalid input.' } gives { error: 'Invalid input.', status: 400 }: the body's
+// error, else its message
+await get('/report.html');
+// 502 with an HTML body gives { error: 'Bad Gateway', status: 502 }: the status text
+await destroy('/invoices/31');
+// 204 gives { status: 204 }
+await get('/invoices/31'); // server down
+// { error: 'fetch failed', status: 444 }
+```
+
+A JSON array comes back as `data`: `[1, 2]` gives `{ data: [1, 2], status: 200 }`.
+
+Configuration:
+
+- `configure(baseUrl, options?)` sets the base URL and merges `options` (a `fetch` `RequestInit`)
+  into the defaults. `setOptions(options)` merges options only.
+- Both apply to the whole process: every `useFetch()` shares one base URL and one set of options,
+  so one process talks to one API this way.
+- Every path is appended to the base URL, so once it is set, pass paths, not full URLs.
+- Options are merged one level deep: `headers` replaces the default headers as a whole. Without
+  `'content-type': 'application/json'` in it, `post` and `put` send their JSON as `text/plain`, and
+  an appbee API doesn't read the body.
+
+## One value or a list
+
+`utils.asArray(value)` gives an array: a list as it is, one value in a list, and nothing at all as
+`[]`. Use it for input that may come as one value or several, such as a repeated query parameter
+(`?tag=a` gives `'a'`, `?tag=a&tag=b` gives `['a', 'b']`):
+
+```ts
+import { utils } from 'appbee';
+
+utils.asArray(['a', 'b']); // ['a', 'b']
+utils.asArray('a'); // ['a']
+utils.asArray(undefined); // []
+```
+
+Any falsy value gives `[]`, so `0`, `''` and `false` are lost: `utils.asArray(0)` is `[]`, not
+`[0]`.
+
+## Awaiting without try/catch
+
+`utils.raa(promise)` ("resolve async await") waits for a promise and never throws. It resolves to
+`{ data }` when the promise resolves and to `{ error, status? }` when it rejects, the same shape the
+models answer with, so one `if (error)` handles both:
+
+```ts
+// modules/reports/controller.ts
+import { Route, StatusCodes, utils } from 'appbee';
+import { buildDailyReport } from './report.js'; // your own async function
+
+const { get } = Route('Reports', '/reports');
+
+get('/daily', async (req, res) => {
+	const { data, error, status } = await utils.raa(buildDailyReport(req));
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.OK).json({ data });
+});
+```
+
+- A value without `data` or `error` is wrapped: `{ total: 3 }` gives `{ data: { total: 3 } }`, and
+  an array `[1, 2]` gives `{ data: [1, 2] }`.
+- A value that has `data` or `error` already comes back as it is: `{ data: rows, recordCount: 2 }`
+  or `{ error: 'Not found', status: 404 }` keep every field.
+- A rejection gives its message as `error`: `new Error('boom')` gives `{ error: 'boom' }`, and a
+  rejected string is the message itself.
+- `status` is set when the error says what it means: a `status` or `statusCode` from 400 to 599 on
+  the error, 409 for a duplicate key and 400 for other constraint errors, on every database appbee
+  supports. Otherwise it is unset, which you answer as 500.
+
+Model calls don't need `raa`: they never reject, and already answer `{ data }` or
+`{ error, status }`, with the same statuses:
+
+```ts
+const { model } = appState();
+const Users = model.Users(req);
+const { error, status } = await Users.create({ data: { email: 'ann@example.com' } });
+// email already taken on SQLite:
+// error: "insert into `users` ... UNIQUE constraint failed: users.email", status: 409
+```
+
+A database error's message holds the SQL, so log it rather than send it to clients. Pass `raa` a promise
+of an object or an array: one that resolves to nothing, a number or a string gives a confusing
+`error` instead of `data`.
+
+## Crons
+
+A cron is a scheduled task. Describe one with `defineCron`, conventionally in `crons/`, and add it
+in the worker with `utils.useCronMaster.add(...)`, as shown under
+Server and worker. appbee does not load `crons/` by itself.
+
+```ts
+// crons/nightly-report.ts
+import { defineCron, log } from 'appbee';
+
+export default defineCron({
+	key: 'nightly-report', // unique; adding the same key again replaces the schedule
+	name: 'Nightly report',
+	schedule: '0 2 * * *', // cron syntax: 02:00 every day
+	timeZone: 'Africa/Lagos', // default: the server's time zone
+	enabled: true, // false adds it stopped
+	immediate: false, // true also runs it once when added, if enabled
+	task: () => {
+		log.info('Building the nightly report');
+	}
+});
+```
+
+- `schedule` takes five fields (minute, hour, day of month, month, day of week) or six, with seconds
+  first: `'*/30 * * * * *'` runs every 30 seconds.
+- `immediate: true` runs the task once when it is added, but only when `enabled` is `true`.
+- An error the task throws or rejects with is logged as `Cron <name> (<key>) failed:`, and the
+  schedule keeps running. An `immediate` run that fails doesn't stop `add` either.
+- Crons run in the process that adds them. Add them in one worker process only: every process that
+  adds a cron runs it.
+
+### Managing schedules
+
+`utils.useCronMaster` keeps the schedules of its process by key:
+
+```ts
+// worker.ts, inside the work() callback
+import { utils, workerState } from 'appbee';
+
+const { add, has, stop, start, evict } = utils.useCronMaster;
+const { useJob } = workerState();
+const cleanUpSessions = useJob('cleanUpSessions'); // a function in jobs/, declared on Jobs
+
+const cancel = add({
+	key: 'cleanup',
+	name: 'Clean up expired sessions',
+	schedule: '*/15 * * * *', // every 15 minutes
+	timeZone: '', // the server's time zone
+	enabled: true,
+	immediate: false,
+	task: async () => {
+		await cleanUpSessions();
+	}
+});
+if (!cancel) {
+	// the expression was invalid: nothing was scheduled
+}
+
+has('cleanup'); // true
+utils.useCronMaster.length; // how many schedules this process holds, running or not
+stop('cleanup'); // pauses it; true if the key exists
+start('cleanup'); // resumes it, or starts one added with enabled: false
+evict('cleanup'); // stops and forgets it; start('cleanup') now answers false
+cancel?.(); // the same as evict; cancel is undefined when add failed
+```
+
+- Adding a cron with a key that exists replaces it: the old schedule stops and the new one runs.
+  An invalid `schedule` still removes the old one, and `add` returns `undefined`.
+- `stopAll()` pauses every schedule but keeps them, so `start(key)` resumes each. Call it before
+  `closeWorker()` so no run starts while the worker shuts down:
+
+```ts
+process.on('SIGTERM', async () => {
+	const { stopAll } = utils.useCronMaster;
+	stopAll();
+	await closeWorker();
+	process.exit(0);
+});
+```
+
+### A run at a set time
+
+`dateToCronExpression(date)` turns a date into a schedule for that minute, read in the process's
+time zone, so leave `timeZone` empty to match: `dateToCronExpression(new Date(2027, 0, 15, 9, 30))` is `'30 9 15 1 *'`. The expression has no
+year, so it matches again every year. For a single run, evict the cron from its own task:
+
+```ts
+// inside the work() callback
+const { add, evict, dateToCronExpression } = utils.useCronMaster;
+const { useJob } = workerState();
+const sendReminder = useJob('sendReminder');
+
+const at = new Date(Date.now() + 2 * 60 * 60 * 1000); // two hours from now
+const key = `reminder-${invoiceId}`;
+add({
+	key,
+	name: `Invoice ${invoiceId} reminder`,
+	schedule: dateToCronExpression(at),
+	timeZone: '',
+	enabled: true,
+	immediate: false,
+	task: async () => {
+		evict(key);
+		await sendReminder({ invoiceId });
+	}
+});
+```
+
+### Schedules kept in the database
+
+Schedules added in code are lost when the worker restarts. To keep schedules that users create, store
+them in a model named `Service`, and call `init` when the worker starts. `init` reads every `Service`
+record whose `status` is `'running'` or `'starting'` and queues each, with `command: 'start'`, on the
+`cronJobs` queue. Your worker turns each job back into a cron:
+
+```ts
+// modules/service/model.ts (SQL; on MongoDB, id: x.objectId())
+import { defineModel, v } from 'appbee';
+
+const schema = v.object({
+	id: v.number(),
+	name: v.string(),
+	action: v.string(), // the job to run, from jobs/
+	cronExpression: v.string(),
+	timeZone: v.string(),
+	params: v.string(), // JSON, passed to the job
+	createdBy: v.number(),
+	status: v.picklist(['running', 'starting', 'stopped'])
+});
+
+export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys: ['id'] });
+```
+
+```ts
+// worker.ts
+import { work, workerState, utils } from 'appbee';
+
+await work(import.meta.dirname, () => {
+	const { useWorker, useJob } = workerState();
+	const { add, init } = utils.useCronMaster;
+
+	const cronJobsWorker = useWorker('cronJobs');
+	cronJobsWorker.processJob(async (job) => {
+		const { id, name, action, cronExpression, timeZone, params, command } = job.data;
+		if (command === 'start') {
+			const run = useJob(action);
+			add({
+				key: `service-${id}`,
+				name,
+				schedule: cronExpression,
+				timeZone,
+				enabled: true,
+				immediate: false,
+				task: () => run(JSON.parse(params))
+			});
+		}
+	});
+
+	init({ source: utils.useSource('core') });
+});
+```
+
+Each job's data holds the record's `id`, `name`, `action`, `timeZone`, `cronExpression`, `params`
+and `createdBy`, plus `command`. `init` only queues the jobs; what a job does is up to your worker.
+
+## Logging
+
+`log` is appbee's logger, for your code too. It has `debug`, `info`, `warn` and `error`, which take
+the same arguments as `console`:
+
+```ts
+import { log } from 'appbee';
+
+log.info('Imported posts', { count: 12 });
+log.error('Payment failed', err);
+```
+
+Messages below the current level are dropped. The level is `info` unless you set it:
+
+- `APPBEE_LOG_LEVEL=debug` (or `info`, `warn`, `error`, `silent`) in the environment.
+- `setLogLevel('warn')` in code, which wins over the environment. `setLogLevel(undefined)` goes
+  back to the environment's level, and `'silent'` turns logging off.
+
+`setLogger` sends everything, appbee's own messages included, to another logger. Anything with the
+four methods works, such as pino or winston, or your own:
+
+```ts
+// index.ts
+import { serve, setLogger, setLogLevel, type Logger } from 'appbee';
+
+const json =
+	(level: string) =>
+	(message: unknown, ...rest: unknown[]) =>
+		process.stdout.write(JSON.stringify({ level, time: Date.now(), message, rest }) + '\n');
+
+const jsonLogger: Logger = {
+	debug: json('debug'),
+	info: json('info'),
+	warn: json('warn'),
+	error: json('error')
+};
+
+setLogger(jsonLogger);
+setLogLevel(process.env.NODE_ENV === 'production' ? 'warn' : 'debug');
+
+await serve(import.meta.dirname);
+```
+
+The logger is set per process: set it in the worker's entry file too.
+
+## Development
+
+```sh
+pnpm install
+pnpm test                    # unit tests
+pnpm run test:integration    # SQLite, PostgreSQL, MySQL, MongoDB and Redis (needs Docker)
+pnpm run test:integration:down
+pnpm run lint                # Prettier, ESLint and the docs page check; lint:fix fixes what it can
+pnpm run build               # builds dist/ with svelte-package
+```
+
+The docs site keeps a folder per release in `src/doc-versions/`; the newest is generated from this
+README. See [RELEASING.md](https://github.com/steveesamson/appbee/blob/main/RELEASING.md#docs-versions) for starting the docs of a new version.
+
+The model tests run against every database; the Redis tests cover the bus, queues, captchas, the
+Socket.IO adapter and the Redis store. Limit them with `APPBEE_IT_STORES`, for example
+`APPBEE_IT_STORES=sqlite,pg pnpm run test:integration` or `APPBEE_IT_STORES=redis`. SQLite runs in
+memory and needs no Docker.
+
+## License
+
+[MIT](https://github.com/steveesamson/appbee/blob/main/LICENSE)

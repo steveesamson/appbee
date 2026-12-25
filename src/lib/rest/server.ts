@@ -10,7 +10,8 @@ import {
 	components,
 	configureRealtimeRoutes,
 	configureRestRoutes,
-	configureRestServer
+	configureRestServer,
+	connectTenantBus
 } from '../utils/configurer.js';
 import { appState } from '../tools/app-state.js';
 import beeMultiparts from './multiparts.js';
@@ -19,7 +20,7 @@ import objectIsEmpty from '../utils/object-is-empty.js';
 import { jsonErrorHandler } from './error-handler.js';
 import { resolvePublicDir } from './static-dir.js';
 import { runShutdown } from '../tools/shutdown.js';
-import { checkSecretStrength, normalizeSecurity } from '../tools/security.js';
+import { normalizeSecurity, readTokenSecret } from '../tools/security.js';
 
 import { log } from '$lib/tools/logger.js';
 
@@ -31,10 +32,10 @@ export const createRestServer = async (
 
 	const { configuration, modules, models: model } = components;
 
-	const { view, application, security, bus /*, smtp*/ } = configuration;
+	const { view, application, security, bus } = configuration;
 	const securityConfig = normalizeSecurity(security);
 	const coreSecurity = securityConfig.core;
-	checkSecretStrength(coreSecurity.secret);
+	const tokenSecret = readTokenSecret(coreSecurity);
 	const { staticDir = '', viewDir = '' } = view ?? {};
 	// Fails fast on a staticDir that would expose the app folder; undefined means no static files.
 	const publicDir = resolvePublicDir(base, staticDir);
@@ -60,11 +61,6 @@ export const createRestServer = async (
 
 	resources.push({ name: 'Core', value: 'core', id: resources.length + 1 });
 
-	// if (!objectIsEmpty(smtp)) {
-	// 	const { useMailer } = await import('../tools/mailer.js');
-	// 	appState({ sendMail: useMailer(smtp) });
-	// }
-
 	appState({
 		env: {
 			APP_NAME: appName,
@@ -77,7 +73,7 @@ export const createRestServer = async (
 			VIEW_DIR: join(base, viewDir),
 			STATIC_DIR: staticDir,
 			TEMPLATE_DIR: join(base, templateDir),
-			SECRET: coreSecurity.secret,
+			SECRET: tokenSecret ?? '',
 			security: coreSecurity,
 			securityConfig,
 			isMultitenant: useMultiTenant === true,
@@ -99,6 +95,7 @@ export const createRestServer = async (
 		}
 		const subscriber = await connectDuplicate(redisClient, `${profile}-subscriber`);
 		const useBus = initEventBus({ redisClient, subscriber, profile });
+		connectTenantBus(useBus);
 		const { useQueue, useWorker } = initQueue(redisClient);
 		appState({
 			useQueue,

@@ -30,14 +30,5 @@ const patchOnCurrentUser = async (req: Request) => {
 };
 export const restSessionUser = async (req: Request, res: Response, next: NextFunction) => {
 	await patchOnCurrentUser(req);
-	multiTenancy(req, res, next);
+	await multiTenancy(req, res, next);
 };
-
-// export const realtimeSessionUser = () => async (req: Request, _: Response, next: NextFunction) => {
-// 	const isHandshake = req._query.sid === undefined;
-// 	if (!isHandshake) {
-// 		return next();
-// 	}
-// 	await patchOnCurrentUser(req);
-// 	next();
-// }

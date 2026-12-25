@@ -48,7 +48,7 @@ export type PreCreate = (req: Request) => Params;
 
 export type HTTP_METHODS = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'head' | 'options';
 export type ConfigKeys =
-	'application' | 'bus' | 'ldap' | 'policy' | 'security' | 'smtp' | 'store' | 'view';
+	'application' | 'bus' | 'ldap' | 'policy' | 'security' | 'smtp' | 'store' | 'tenants' | 'view';
 export type DBAware = {
 	source?: Source;
 };
@@ -206,7 +206,6 @@ export type Model<T extends ModelSchema = ModelSchema> = Partial<AppModel> & {
 	schema: T;
 };
 
-// export
 type IORoute = {
 	[key: string]: RequestHandler;
 };
@@ -228,7 +227,6 @@ export type RedisStoreConfig = {
 	user?: string;
 	password?: string;
 	url?: string;
-	// flushOnStart?: boolean;
 };
 
 export type StoreConfig = {
@@ -246,7 +244,35 @@ export type StoreConfig = {
 export type DB = any & { storeType: string };
 export type StoreConfigMap = Record<string, StoreConfig>;
 
-// export
+/** What `resolve` and `list` in config/tenants.ts are given. */
+export type TenantContext = {
+	/** The app's models. One that lists tenants has `store: 'core'`: `model.Tenants({})`. */
+	model: Models;
+};
+
+/** What `resolve` in config/tenants.ts gives for a tenant. */
+export type TenantConfig = {
+	/** The tenant's connection, the same kind (SQL or MongoDB) as `core`. */
+	store: StoreConfig;
+	/** The tenant's own settings, read with `utils.useSecurity(tenant)`. */
+	security?: Params;
+};
+
+/** config/tenants.ts: finds the tenants that config/store.ts doesn't name, when they are used. */
+export type TenantsConfig = {
+	/** The tenant's connection and settings, or nothing when there is no such tenant. Throw when the lookup fails. */
+	resolve: (
+		tenant: string,
+		context: TenantContext
+	) => Promise<TenantConfig | null | undefined> | TenantConfig | null | undefined;
+	/** Every tenant's name, for `utils.listTenants()`. */
+	list?: (context: TenantContext) => Promise<string[]> | string[];
+	/** Seconds before a tenant in use is looked up again. Default 60; 0 looks it up on every use. */
+	recheckEvery?: number;
+	/** Seconds a tenant's connection may be unused before it closes. Default 0: it stays open. */
+	idleTimeout?: number;
+};
+
 type SocketType = 'polling' | 'websocket';
 
 export type AppConfig = {
@@ -289,16 +315,37 @@ export type LdapConfig = {
 	password?: string;
 };
 
-export type Encrypt = {
+/** One-way, for the passwords people sign in with. */
+export type Hash = {
 	verify: (plain: string, hash: string) => Promise<boolean>;
 	hash: (plain: string) => Promise<string | undefined>;
 };
+/** Two-way, for secrets the app must read back. Both reject when they fail. */
+export type Encrypt = {
+	encrypt: (plain: string) => Promise<string>;
+	decrypt: (stored: string) => Promise<string>;
+};
 /** The settings appbee itself reads from config/security.ts. They belong on `core` only. */
-export type SecurityCore = {
-	/** Signs and checks every token, for every tenant. At least 32 random characters. */
-	secret: string;
+export type SecurityCore = (
+	| {
+			/** Signs and checks every token, for every tenant. At least 32 random characters. */
+			tokenSecret: string;
+			/** @deprecated Rename it to `tokenSecret`. */
+			secret?: string;
+	  }
+	| {
+			/** @deprecated Rename it to `tokenSecret`. */
+			secret: string;
+			tokenSecret?: string;
+	  }
+) & {
 	/** Seconds, a duration such as '2h', or false for tokens that never expire. Default: '1d'. */
 	tokenExpiresIn?: number | string | false;
+	/**
+	 * Encrypts and decrypts with `utils.useEncrypt`, for every tenant. At least 32 random characters,
+	 * not the same as `tokenSecret`. What it encrypted can't be read without it.
+	 */
+	encryptionKey?: string;
 };
 
 /**
@@ -334,7 +381,6 @@ export type Resource = {
 
 export type SMTPConfig = {
 	sender: string;
-	// templateFile?: string;
 	host: string;
 	port: number;
 	secure?: BoolType;
@@ -381,18 +427,6 @@ export type CronMaster = {
 	dateToCronExpression: (expressionDate: Date) => string;
 	has: (cronKey: string) => BoolType;
 };
-
-// export type UseMailer = (smtpConfig: SMTPConfig) => SendMail;
-
-// export type MailOptions = import('nodemailer/lib/mailer/index.js').Mail.Options & {
-//     text?: string;
-//     template?: string;
-//     from?: string;
-//     html?: string;
-//     to: string;
-//     subject: string;
-//     data?: Params;
-// }
 
 export type EventHandler = (data: Params) => void;
 export type EventBusOptions = {
@@ -457,7 +491,6 @@ export type LoaderJob = {
 	includes?: string | 1;
 	map?: string;
 };
-// export
 type Pipeline = Array<LoaderJob>;
 
 export type DataLoaderOptions<T> = {
@@ -501,6 +534,8 @@ export type Configuration = {
 	smtp: SMTPConfig;
 	policy: PolicyConfig;
 	bus: RedisStoreConfig | null;
+	/** config/tenants.ts, if the app has one. */
+	tenants?: TenantsConfig;
 };
 
 export type ModelFactory = {
@@ -527,8 +562,17 @@ export type Utils = {
 	usePlugin: <T extends keyof Plugins>(name: T) => Plugins[T];
 	useConfig: <T extends keyof Configuration>(config: T) => Configuration[T];
 	useSource: (source: string) => Source;
+	/** A tenant's connection, opened if needed; undefined when there is no such tenant. */
+	useTenant: (tenant: string) => Promise<Source | undefined>;
+	/** Looks a tenant up again now, in every process that shares the bus. */
+	refreshTenant: (tenant: string) => Promise<void>;
+	/** The names `list` in config/tenants.ts gives. */
+	listTenants: () => Promise<string[]>;
 	useToken: () => Promise<Token>;
 	useSecurity: <T extends object = Params>(tenant?: string) => T;
+	/** Hashes the passwords people sign in with; a hash can't be turned back. */
+	useHash: () => Promise<Hash>;
+	/** Encrypts secrets the app must read back, with `encryptionKey` in config/security.ts. */
 	useEncrypt: () => Promise<Encrypt>;
 	asArray: <T = any>(input: T | T[]) => T[];
 };
@@ -557,7 +601,6 @@ export type WorkerState = {
 	};
 	model: Models;
 	plugin: Plugins;
-	// sendMail: (options: MailOptions) => Promise<import('nodemailer/lib/smtp-transport/index.js').SMTPTransport.SentMessageInfo>;
 	useBus: () => EventBusType;
 	useQueue: (queueName: string) => BeeQueueType;
 	useWorker: (queueName: string) => BeeQueueType;
@@ -588,7 +631,6 @@ export type AppState = {
 	};
 	model: Models;
 	plugin: Plugins;
-	// sendMail: (options: MailOptions) => Promise<import('nodemailer/lib/smtp-transport/index.js').SMTPTransport.SentMessageInfo>;
 	useBus: () => EventBusType;
 	useQueue?: (queueName: string) => BeeQueueType;
 	useWorker?: (queueName: string) => BeeQueueType;

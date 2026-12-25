@@ -115,7 +115,6 @@ describe('route.js', async () => {
 				expect(put).toEqual(r);
 			});
 			it('expects put w/ options  to be valid', async () => {
-				// const put = route.put('/', { opType: '$unset', upsert: false });
 				const put = route.put('/');
 				expect(put).toBeDefined();
 				expect(put).toEqual(route);

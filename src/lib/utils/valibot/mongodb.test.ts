@@ -15,13 +15,10 @@ describe('mongodb.js', () => {
 			result = v.safeParse(schema, '020204884040');
 			expect(result.success).toBe(false);
 			const input = Array(24).fill('%').join('');
-			// result = schema.safeParse(input);
 			result = v.safeParse(schema, input);
 			expect(result.success).toBe(false);
-			// result = schema.safeParse('67a2b1f94d1c3--7610536a9');
 			result = v.safeParse(schema, '67a2b1f94d1c3--7610536a9');
 			expect(result.success).toBe(false);
-			// result = schema.safeParse('67a2b1f94d1c3bd7610536a9');
 			result = v.safeParse(schema, '67a2b1f94d1c3bd7610536a9');
 			expect(result.success).toBe(true);
 		});

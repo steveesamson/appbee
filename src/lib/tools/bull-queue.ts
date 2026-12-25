@@ -23,17 +23,10 @@ class BullQueue implements BeeQueueType {
 	isWorker: boolean = false;
 
 	constructor(queueName: string, client: RedisClientType, isWorker: boolean = false) {
-		// let options: BeeQConfig = { redis, getEvents: false, removeOnSuccess: true, isWorker: false, autoConnect: true };
 		this.kind = isWorker ? 'worker' : 'queue';
 		this.isWorker = isWorker;
 		this.client = client;
 		this.queueName = queueName;
-		// if (isWorker) {
-		// 	// options = { ...options, isWorker: true };
-		// 	this.kind = "worker";
-		// 	this.worker = new Worker(queueName, options);
-		// }
-		// this.queue = new BeeQueue(queueName, options);
 
 		if (!isWorker) {
 			this.queue = new Queue(queueName, ownConnection(client));

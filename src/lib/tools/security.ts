@@ -1,6 +1,13 @@
-import { scrypt, randomBytes, timingSafeEqual } from 'crypto';
+import {
+	createCipheriv,
+	createDecipheriv,
+	hkdfSync,
+	randomBytes,
+	scrypt,
+	timingSafeEqual
+} from 'crypto';
 import { promisify } from 'util';
-import type { Token, Encrypt, Params } from '$lib/types.js';
+import type { Encrypt, Hash, Params, Token } from '$lib/types.js';
 import { appState, workerState } from '$lib/tools/app-state.js';
 
 import { log } from '$lib/tools/logger.js';
@@ -33,28 +40,32 @@ const securityEnv = (): SecurityEnv => {
 const readSecret = (): string | undefined => {
 	const { SECRET } = securityEnv();
 	if (!SECRET) {
-		log.error('security: no secret configured (config/security.ts `secret`); tokens are disabled.');
+		log.error(
+			'security: no secret configured (config/security.ts `tokenSecret`); tokens are disabled.'
+		);
 	}
 	return SECRET;
 };
 
-/** Shortest secret accepted in production: 32 characters, as for an HS256 key. */
+/** Shortest tokenSecret or encryptionKey accepted in production: 32 characters, as for an HS256 key. */
 export const MIN_SECRET_LENGTH = 32;
 
 /**
- * Checks the configured secret at startup. A short secret can be brute-forced offline from any
- * token, which lets an attacker sign tokens as anyone. In production (NODE_ENV=production) a
- * secret shorter than MIN_SECRET_LENGTH stops the app; elsewhere it is a warning.
+ * Checks the configured secret, or encryptionKey, at startup. A short secret can be brute-forced
+ * offline from any token, which lets an attacker sign tokens as anyone; a short encryptionKey, from
+ * any encrypted field. In production (NODE_ENV=production) one shorter than MIN_SECRET_LENGTH stops
+ * the app; elsewhere it is a warning.
  */
 export const checkSecretStrength = (
 	secret: unknown,
-	production = process.env.NODE_ENV === 'production'
+	production = process.env.NODE_ENV === 'production',
+	name: 'tokenSecret' | 'secret' | 'encryptionKey' = 'tokenSecret'
 ) => {
 	if (typeof secret !== 'string' || secret.length === 0) {
 		return;
 	}
 	if (secret.length < MIN_SECRET_LENGTH) {
-		const message = `security.secret is ${secret.length} characters; use at least ${MIN_SECRET_LENGTH} random characters.`;
+		const message = `security.${name} is ${secret.length} characters; use at least ${MIN_SECRET_LENGTH} random characters.`;
 		if (production) {
 			throw new Error(message);
 		}
@@ -62,17 +73,68 @@ export const checkSecretStrength = (
 	}
 };
 
-/** Settings only `core` may hold: tokens use core's for every tenant. */
-export const CORE_ONLY_SECURITY_KEYS = ['secret', 'tokenExpiresIn'] as const;
+/**
+ * Checks core's secrets at start-up and returns the one that signs tokens: `tokenSecret`, or `secret`,
+ * its name before 2.2. Both with different values stop the app, since picking one could refuse every
+ * token already issued.
+ */
+export const readTokenSecret = (core: Params): string | undefined => {
+	const { tokenSecret, secret, encryptionKey } = core;
+	if (tokenSecret && secret && tokenSecret !== secret) {
+		throw new Error(
+			'security.core has both tokenSecret and secret, with different values. Keep tokenSecret, holding the value that signs your tokens, and remove secret.'
+		);
+	}
+	if (secret) {
+		log.warn('security: `secret` is deprecated; rename it to `tokenSecret` in config/security.ts.');
+	}
+	checkSecretStrength(tokenSecret || secret, undefined, tokenSecret ? 'tokenSecret' : 'secret');
+	checkSecretStrength(encryptionKey, undefined, 'encryptionKey');
+	return tokenSecret || secret;
+};
+
+/** Settings only `core` may hold: tokens and encryption use core's for every tenant. */
+export const CORE_ONLY_SECURITY_KEYS = [
+	'tokenSecret',
+	'secret',
+	'tokenExpiresIn',
+	'encryptionKey'
+] as const;
 
 const isSettings = (value: unknown): value is Params =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
 
+/** Stops a tenant's settings that aren't an object, or that hold settings only `core` may. */
+export const assertTenantSecurity = (key: string, entry: unknown, source = `security.${key}`) => {
+	if (!isSettings(entry)) {
+		throw new Error(`${source} must be an object of settings.`);
+	}
+	const misplaced = CORE_ONLY_SECURITY_KEYS.filter((name) => name in entry);
+	if (misplaced.length) {
+		throw new Error(
+			`${source}: ${misplaced.join(' and ')} belong on core only; appbee uses core's for every tenant.`
+		);
+	}
+};
+
+/** Settings of tenants found through config/tenants.ts, kept from their last lookup. */
+const tenantSecurity = new Map<string, Params>();
+
+export const setTenantSecurity = (tenant: string, settings: Params | undefined) => {
+	if (settings) {
+		tenantSecurity.set(tenant, settings);
+	} else {
+		tenantSecurity.delete(tenant);
+	}
+};
+
+export const clearTenantSecurity = () => tenantSecurity.clear();
+
 /**
  * Reads config/security.ts into settings by key. The keyed form, `{ core: {...}, acme: {...} }`,
  * is kept as it is. A flat file, `{ secret, ... }`, is read as `core` and logs a deprecation
- * warning. A tenant holding `secret` or `tokenExpiresIn` stops the app, since the server would
- * otherwise ignore it without a word.
+ * warning. A tenant holding a setting of CORE_ONLY_SECURITY_KEYS stops the app, since the server
+ * would otherwise ignore it without a word.
  */
 export const normalizeSecurity = (config: unknown): Record<string, Params> => {
 	if (!isSettings(config)) {
@@ -81,22 +143,14 @@ export const normalizeSecurity = (config: unknown): Record<string, Params> => {
 	if (!isSettings(config.core)) {
 		if (Object.keys(config).length) {
 			log.warn(
-				'security: a flat config/security.ts is deprecated; put its settings under core: defineSecret({ core: { secret, ... } }).'
+				'security: a flat config/security.ts is deprecated; put its settings under core: defineSecret({ core: { tokenSecret, ... } }).'
 			);
 		}
 		return { core: config };
 	}
 	for (const [key, entry] of Object.entries(config)) {
 		if (key === 'core') continue;
-		if (!isSettings(entry)) {
-			throw new Error(`security.${key} must be an object of settings.`);
-		}
-		const misplaced = CORE_ONLY_SECURITY_KEYS.filter((name) => name in entry);
-		if (misplaced.length) {
-			throw new Error(
-				`security.${key}: ${misplaced.join(' and ')} belong on core only; tokens use core's for every tenant.`
-			);
-		}
+		assertTenantSecurity(key, entry);
 	}
 	return config;
 };
@@ -104,7 +158,8 @@ export const normalizeSecurity = (config: unknown): Record<string, Params> => {
 /**
  * Your settings from config/security.ts. A single-tenant app always gets `core`, whatever the
  * tenant. A multi-tenant app gets the named tenant's entry, never `core`'s in its place: it throws
- * when no tenant is given or config/security.ts has none for it.
+ * when no tenant is given or it has no settings. What config/tenants.ts gave for a tenant comes
+ * before its entry in config/security.ts.
  */
 export const useSecurity = <T extends object = Params>(tenant?: string): T => {
 	const { securityConfig, isMultitenant } = securityEnv();
@@ -121,11 +176,30 @@ export const useSecurity = <T extends object = Params>(tenant?: string): T => {
 			'useSecurity: a multi-tenant app must name the tenant, e.g. useSecurity(req.context.tenant).'
 		);
 	}
-	const entry = securityConfig[tenant];
+	const entry = tenantSecurity.get(tenant) ?? securityConfig[tenant];
 	if (!entry) {
-		throw new Error(`useSecurity: config/security.ts has no settings for tenant "${tenant}".`);
+		throw new Error(
+			`useSecurity: config/security.ts has no settings for tenant "${tenant}". For one found through config/tenants.ts, return its settings as security, and outside a request await useTenant first.`
+		);
 	}
 	return entry as T;
+};
+
+const CIPHER = 'aes-256-gcm';
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
+/** Marks how a value was encrypted, so that another way can be added without losing old values. */
+const ENCRYPTED_PREFIX = 'v1.';
+
+/** The AES key, derived from `encryptionKey` so that it can be a string of any length. */
+const cipherKey = (): Buffer => {
+	const encryptionKey = securityEnv().security?.encryptionKey;
+	if (typeof encryptionKey !== 'string' || !encryptionKey) {
+		throw new Error(
+			'useEncrypt: no key; set encryptionKey on core in config/security.ts, and call it after serve or work.'
+		);
+	}
+	return Buffer.from(hkdfSync('sha256', encryptionKey, '', 'appbee:encrypt:v1', 32));
 };
 
 const useToken = async (): Promise<Token> => {
@@ -162,7 +236,8 @@ const useToken = async (): Promise<Token> => {
 			}
 		};
 	},
-	useEncrypt = async (): Promise<Encrypt> => {
+	/** One-way: for the passwords people sign in with, which are only ever compared. */
+	useHash = async (): Promise<Hash> => {
 		return {
 			async verify(suppliedPassword: string, storedPassword: string): Promise<boolean> {
 				try {
@@ -188,6 +263,47 @@ const useToken = async (): Promise<Token> => {
 				}
 			}
 		};
+	},
+	/**
+	 * Two-way: for secrets that the app must read back, such as a tenant's database password.
+	 * Both functions throw rather than answer undefined, so that a failure is never stored or used.
+	 */
+	useEncrypt = async (): Promise<Encrypt> => {
+		return {
+			async encrypt(plain: string): Promise<string> {
+				if (typeof plain !== 'string') {
+					throw new TypeError('encrypt: the value must be a string.');
+				}
+				const iv = randomBytes(IV_BYTES);
+				const cipher = createCipheriv(CIPHER, cipherKey(), iv, { authTagLength: TAG_BYTES });
+				const text = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+				const sealed = Buffer.concat([iv, cipher.getAuthTag(), text]);
+				return `${ENCRYPTED_PREFIX}${sealed.toString('base64url')}`;
+			},
+			async decrypt(stored: string): Promise<string> {
+				if (typeof stored !== 'string' || !stored.startsWith(ENCRYPTED_PREFIX)) {
+					throw new Error('decrypt: the value was not made by encrypt.');
+				}
+				const key = cipherKey();
+				try {
+					const sealed = Buffer.from(stored.slice(ENCRYPTED_PREFIX.length), 'base64url');
+					const tagEnd = IV_BYTES + TAG_BYTES;
+					const decipher = createDecipheriv(CIPHER, key, sealed.subarray(0, IV_BYTES), {
+						authTagLength: TAG_BYTES
+					});
+					decipher.setAuthTag(sealed.subarray(IV_BYTES, tagEnd));
+					// final() throws unless the tag matches, so a changed value is never returned.
+					return Buffer.concat([
+						decipher.update(sealed.subarray(tagEnd)),
+						decipher.final()
+					]).toString('utf8');
+				} catch {
+					throw new Error(
+						'decrypt: the encryptionKey is a different one, or the value was changed.'
+					);
+				}
+			}
+		};
 	};
 
-export { useToken, useEncrypt };
+export { useToken, useHash, useEncrypt };

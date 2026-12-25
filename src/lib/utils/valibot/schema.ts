@@ -8,10 +8,6 @@ import {
 import { v } from '$lib/common/valibot.js';
 import { hasConditions } from '$lib/utils/model-types/common.js';
 
-// export type Base<T extends Params = Params> = v.ObjectSchema<
-//     { [K in keyof T]: v.BaseSchema<T[K], T[K], v.BaseIssue<T[K]>> },
-//     undefined
-// >;
 export type ModelSchema = v.ObjectSchema<
 	v.ObjectEntries,
 	v.ErrorMessage<v.ObjectIssue> | undefined

@@ -5,7 +5,7 @@ import { useRedis } from './redis.js';
 
 import { log } from '$lib/tools/logger.js';
 
-const SQLs = ['pg', 'mysql', 'mysql2', 'oracledb', 'mssql', 'sqlite3'];
+export const SQLs = ['pg', 'mysql', 'mysql2', 'oracledb', 'mssql', 'sqlite3'];
 
 /**
  * Builds the knex `connection` setting. A connection string is passed as-is (every knex
@@ -35,7 +35,84 @@ export const toKnexConnection = ({
 	};
 };
 
-const createSource = async (config: StoreConfig): Promise<Source> => {
+/** An open SQL or MongoDB connection, with what is needed to close it safely while the app runs. */
+export type OpenSource = {
+	source: Source;
+	close: () => Promise<unknown>;
+	/** Whether something is using a connection now: a query, a transaction or an open cursor batch. */
+	busy: () => boolean;
+	/** When it was last used, in milliseconds; 0 before the first use. */
+	lastUsed: () => number;
+};
+
+type MongoConnection = Omit<OpenSource, 'source'> & { client: import('mongodb').MongoClient };
+
+const openMongoClient = async (url: string): Promise<MongoConnection> => {
+	const { MongoClient } = await import('mongodb');
+	const client = new MongoClient(url);
+	let inUse = 0;
+	let usedAt = 0;
+	client.on?.('connectionCheckedOut', () => {
+		inUse++;
+		usedAt = Date.now();
+	});
+	client.on?.('connectionCheckedIn', () => {
+		inUse--;
+		usedAt = Date.now();
+	});
+	try {
+		await client.connect();
+	} catch (e) {
+		// A client that failed to connect keeps monitoring the server until it is closed.
+		await client.close?.().catch(() => {});
+		throw e;
+	}
+	return {
+		client,
+		close: () => client.close(),
+		busy: () => inUse > 0,
+		lastUsed: () => usedAt
+	};
+};
+
+/**
+ * Gives every source with the same URL (server, login and options) one MongoDB client, since a
+ * client serves any number of databases. The client closes when its last source does. `busy` and
+ * `lastUsed` are the whole client's, so no source on it looks unused while another is at work.
+ */
+export const shareMongoClients = () => {
+	const shared = new Map<string, { opening: Promise<MongoConnection>; sources: number }>();
+	return async (url: string): Promise<MongoConnection> => {
+		const entry = shared.get(url) ?? { opening: openMongoClient(url), sources: 0 };
+		shared.set(url, entry);
+		entry.sources++;
+		let connection: MongoConnection;
+		try {
+			connection = await entry.opening;
+		} catch (e) {
+			// The next source tries again with a new client.
+			if (shared.get(url) === entry) shared.delete(url);
+			throw e;
+		}
+		let released = false;
+		return {
+			...connection,
+			close: async () => {
+				if (released) return;
+				released = true;
+				if (--entry.sources > 0) return;
+				shared.delete(url);
+				await connection.close();
+			}
+		};
+	};
+};
+
+/** Opens a SQL or MongoDB connection. The caller closes it. */
+export const openSource = async (
+	config: StoreConfig,
+	connectMongo: (url: string) => Promise<MongoConnection> = openMongoClient
+): Promise<OpenSource> => {
 	const {
 		type,
 		host,
@@ -57,9 +134,20 @@ const createSource = async (config: StoreConfig): Promise<Source> => {
 				connection: toKnexConnection(config),
 				...(type === 'sqlite3' ? { useNullAsDefault: true } : {})
 			});
-			onShutdown(`${type} pool ${database ?? ''}`, () => knx.destroy?.());
 			log.info(`Configured ${database ?? ''} db on ${type}`);
-			return { db: knx, storeType: type };
+			let usedAt = 0;
+			knx.on?.('query', () => {
+				usedAt = Date.now();
+			});
+			return {
+				source: { db: knx, storeType: type },
+				close: async () => knx.destroy?.(),
+				busy: () => {
+					const pool = knx.client?.pool;
+					return !!pool && pool.numUsed() + pool.numPendingAcquires() > 0;
+				},
+				lastUsed: () => usedAt
+			};
 		} catch (e) {
 			log.error(`Connecting to ${database} SQL type - ${type}`);
 			throw new Error(errorMessage(e));
@@ -68,24 +156,28 @@ const createSource = async (config: StoreConfig): Promise<Source> => {
 
 	if (type === 'mongodb') {
 		try {
-			const { MongoClient } = await import('mongodb');
 			let credential = '';
 			if (user) {
 				const pass = password ? encodeURIComponent(password) : '';
 				credential = `${encodeURIComponent(user)}:${pass}@`;
 			}
 			const url = connectionString ? connectionString : `mongodb://${credential}${host}:${port}`;
-			const client = new MongoClient(url);
-			await client.connect();
-			onShutdown(`mongodb ${database ?? ''}`, () => client.close());
+			const { client, ...connection } = await connectMongo(url);
 			const db: DB = client.db(database);
 			log.info(`Connected successfully to ${database} db on ${type}`);
-			return { db, storeType: type };
+			return { source: { db, storeType: type }, ...connection };
 		} catch (e) {
 			log.error(`Connecting to mongodb:${database}`);
 			throw new Error(errorMessage(e));
 		}
 	}
+
+	// Fail loudly: an unsupported type used to leave startup waiting forever.
+	throw new Error(`Unsupported store type: ${type}`);
+};
+
+const createSource = async (config: StoreConfig): Promise<Source> => {
+	const { type, host, user, password, database, connectionString, port = 0 } = config;
 
 	if (type === 'redis') {
 		try {
@@ -98,8 +190,9 @@ const createSource = async (config: StoreConfig): Promise<Source> => {
 		}
 	}
 
-	// Fail loudly: an unsupported type used to leave startup waiting forever.
-	throw new Error(`Unsupported store type: ${type}`);
+	const { source, close } = await openSource(config);
+	onShutdown(`${type} ${database ?? ''}`, close);
+	return source;
 };
 
 const configureSources = async (store: StoreConfigMap = {}): Promise<DataSource> => {

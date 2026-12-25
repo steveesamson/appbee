@@ -74,7 +74,6 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			const extractOptions = validOptionsExtractor(this);
 			const { relaxExclude = false, includes, data } = options;
 
-			// const payload = data;
 			const isMultiple = data && Array.isArray(data);
 
 			const validOptions = isMultiple
@@ -119,7 +118,6 @@ const mongoDBModel = function (base: Partial<AppModel>): AppModel {
 			const extractOptions = validOptionsExtractor(this);
 			const hasKey = getUniqueKeyChecker(this);
 
-			// const arg = query;
 			const qry = extractOptions(query);
 			const conditions = getMongoParams(qry);
 

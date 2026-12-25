@@ -8,7 +8,10 @@ import {
 	configureWorker,
 	useConfig,
 	usePlugin,
-	useSource
+	useSource,
+	useTenant,
+	refreshTenant,
+	listTenants
 } from './configurer.js';
 
 describe('configurer-worker.js', () => {
@@ -121,6 +124,21 @@ describe('configurer-worker.js', () => {
 			it('should have object for key', () => {
 				const core = useSource('core');
 				expect(core).toBeDefined();
+			});
+		});
+		describe('useTenant, without config/tenants.ts', () => {
+			it('gives a connection in config/store.ts, the same as useSource', async () => {
+				expect(await useTenant('people')).toBe(useSource('people'));
+				expect(await useTenant('people')).toBeDefined();
+			});
+			it('gives nothing for a name that is not there, inherited ones included', async () => {
+				expect(await useTenant('nobody')).toBeUndefined();
+				expect(await useTenant('constructor')).toBeUndefined();
+			});
+			it('has nothing to refresh, and no list', async () => {
+				await expect(refreshTenant('people')).resolves.toBeUndefined();
+				await expect(refreshTenant('nobody')).resolves.toBeUndefined();
+				await expect(listTenants()).rejects.toThrow('no config/tenants.ts');
 			});
 		});
 		describe('models', () => {

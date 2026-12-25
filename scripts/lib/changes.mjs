@@ -2,7 +2,14 @@
 import * as prettier from 'prettier';
 
 // Files that are documentation or the docs/demo site, never the published package.
-const DOC_PATTERNS = [/\.md$/i, /^docs\//, /^src\/routes\//, /^src\/doc-versions\//, /^static\//];
+const DOC_PATTERNS = [
+	/\.md$/i,
+	/^docs\//,
+	/^src\/routes\//,
+	/^src\/doc-versions\//,
+	/^static\//,
+	/^diagrams\//
+];
 
 /** @param {string} path */
 export const isDocFile = (path) => DOC_PATTERNS.some((pattern) => pattern.test(path));

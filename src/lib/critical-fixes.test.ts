@@ -21,7 +21,7 @@ import restRouter from '$lib/rest/rest-router.js';
 import useChunkDecoder from '$lib/rest/chunk-decoder.js';
 import registerRealtimePolicies from '$lib/utils/register-realtime-policies.js';
 import { useUnlink, isInside } from '$lib/tools/use-unlink.js';
-import { useEncrypt, useToken } from '$lib/tools/security.js';
+import { useHash, useToken } from '$lib/tools/security.js';
 import { broadcast } from '$lib/utils/model-types/index.js';
 import { joinVerifiedRooms } from '$lib/utils/configurer.js';
 
@@ -300,7 +300,7 @@ describe('11. credentials', () => {
 		const { scryptSync } = await import('node:crypto');
 		const salt = '0011223344556677';
 		const legacy = `${scryptSync('pw', salt, 64).toString('hex')}.${salt}`;
-		const { verify, hash } = await useEncrypt();
+		const { verify, hash } = await useHash();
 		expect(await verify('pw', legacy)).toBe(true);
 		expect(await verify('nope', legacy)).toBe(false);
 		const fresh = await hash('pw');

@@ -6,7 +6,6 @@ import { StatusCodes } from 'http-status-codes';
 
 export const validateParams = <T extends ModelSchema>(schema: T): RequestHandler => {
 	return (req: Request, res: Response, next?: NextFunction) => {
-		// const { context = {} } = req;
 		const { context } = req;
 
 		const { nuInput, unWrap } = useUnwrap(context);

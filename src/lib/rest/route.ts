@@ -112,7 +112,6 @@ const Route = (module: string, mountPoint: Mount, useModule?: keyof Models): Rou
 			path = normalizePath(path, mountPoint);
 			const validators: RequestHandler[] = [];
 			if (sanitizeRead) {
-				// validators.push(validateSchema(readSchema));
 				validators.push(sanitizeRead as unknown as RequestHandler);
 			}
 			if (handler && handler.length) {

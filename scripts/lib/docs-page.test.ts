@@ -31,6 +31,21 @@ describe('toDocsPage', () => {
 		expect(page).toContain('See File attachments and [npm](https://www.npmjs.com/package/appbee).');
 	});
 
+	it("imports the version's own copy of each diagram", () => {
+		const readme =
+			'# appbee\n\n![Add "one" {now}](diagrams/add-tenant.svg)\n\n![Again](diagrams/add-tenant.svg)\n';
+
+		const page = toDocsPage(readme);
+
+		expect(page.match(/import addTenantDiagram from '.\/diagrams\/add-tenant.svg';/g)).toHaveLength(
+			1
+		);
+		expect(page).toContain(
+			'<img src={addTenantDiagram} alt="Add &#34;one&#34; &#123;now&#125;" />'
+		);
+		expect(page).toContain('<img src={addTenantDiagram} alt="Again" />');
+	});
+
 	it('points links to files in the repo at GitHub', () => {
 		const readme = 'Licensed under [MIT](LICENSE); see [the guide](https://valibot.dev).\n';
 

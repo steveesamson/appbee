@@ -81,7 +81,7 @@ The CI workflow ([`ci.yml`](.github/workflows/ci.yml)) runs on pull requests and
 
 The docs site keeps the docs of every release. Each lives in its own folder, `src/doc-versions/vX.Y.Z/docs.md`. The site shows the newest at `/` and each one at `/vX.Y.Z`, and the version select in the header switches between them. A released version's folder is never edited.
 
-The newest folder's page is generated from `README.md` (`pnpm docs:sync`, also run by `pnpm build`). Edit `README.md` only. `pnpm lint` fails if the page is out of date.
+The newest folder's page is generated from `README.md` (`pnpm docs:sync`, also run by `pnpm build`). Edit `README.md` only. Its diagrams are the SVG files in `diagrams/`, shown with `![What it shows](diagrams/name.svg)`; `docs:sync` copies them into the version's folder, so an older version keeps its own. `pnpm lint` fails if the page or a diagram is out of date.
 
 `docs:sync` writes only a folder newer than the last release (`package.json`'s version between releases): a draft for the coming release. After a release, the first change to `README.md` needs a new draft, started from the newest folder:
 
