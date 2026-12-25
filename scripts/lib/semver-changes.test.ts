@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { allows, bumpBetween, increment, maxBump } from './semver.mjs';
-import { breakingCommits, classifyChanges, isDocFile } from './changes.mjs';
+import { breakingCommits, classifyChanges, commitException, isDocFile } from './changes.mjs';
 
 describe('semver', () => {
 	it('increments each level', () => {
@@ -78,5 +78,20 @@ describe('breakingCommits', () => {
 			['a', 'onsubmit now gets { data }'],
 			['b', 'feat(form)!: drop reset()']
 		]);
+	});
+});
+
+describe('commitException', () => {
+	const sha = 'd6b3f56a8ab8a0310394d8f5812e9dd719aed326';
+
+	it('matches a full or abbreviated sha', () => {
+		const entry = { sha: 'd6b3f56', reason: 'r' };
+		expect(commitException([entry], sha)).toBe(entry);
+		expect(commitException([{ sha, reason: 'r' }], sha)?.sha).toBe(sha);
+	});
+
+	it('ignores a sha shorter than 7 characters or another commit', () => {
+		expect(commitException([{ sha: 'd6b3f', reason: 'r' }], sha)).toBeUndefined();
+		expect(commitException([{ sha: 'b22fec5', reason: 'r' }], sha)).toBeUndefined();
 	});
 });

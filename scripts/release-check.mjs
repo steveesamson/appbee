@@ -17,7 +17,7 @@ import { appendFile, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { compareApis } from './lib/api-compat.mjs';
-import { breakingCommits, classifyChanges } from './lib/changes.mjs';
+import { breakingCommits, classifyChanges, commitException } from './lib/changes.mjs';
 import { runOldTests } from './lib/old-tests.mjs';
 import { allows, increment, isBump, maxBump } from './lib/semver.mjs';
 
@@ -53,9 +53,13 @@ const loadExceptions = async (/** @type {string} */ version) => {
 	try {
 		const all = JSON.parse(await readFile(EXCEPTIONS_FILE, 'utf8'));
 		const forVersion = all[version] ?? {};
-		return { api: forVersion.api ?? [], tests: forVersion.tests ?? [] };
+		return {
+			api: forVersion.api ?? [],
+			tests: forVersion.tests ?? [],
+			commits: forVersion.commits ?? []
+		};
 	} catch {
-		return { api: [], tests: [] };
+		return { api: [], tests: [], commits: [] };
 	}
 };
 
@@ -162,7 +166,10 @@ const main = async () => {
 					return { sha, message: message ?? '' };
 				});
 			for (const commit of breakingCommits(commits)) {
-				major.push(`Commit ${commit.sha.slice(0, 7)} is marked breaking: ${commit.note}`);
+				const text = `Commit ${commit.sha.slice(0, 7)} is marked breaking: ${commit.note}`;
+				const exception = commitException(exceptions.commits, commit.sha);
+				if (exception) accepted.push(`${text} Accepted: ${exception.reason}`);
+				else major.push(text);
 			}
 
 			// 4. The old release's tests against the new code.
