@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { v } from '$lib/common/valibot.js';
 import {
 	defineApp,
@@ -104,6 +104,22 @@ describe('helpers.js', () => {
 
 			expect(defineSecret(secret)).toEqual({ secret: 'my53cr3t', ANY: 'ANY' });
 			expect(defineSecret(secret)).toBe(secret);
+		});
+		it('returns a keyed config as it is, typed with your settings', () => {
+			const secret = defineSecret<{ bucket: string }>({
+				core: { secret: 'my53cr3t', bucket: 'core' },
+				acme: { bucket: 'acme' }
+			});
+			expect(secret.acme.bucket).toBe('acme');
+			expectTypeOf(secret.core.secret).toEqualTypeOf<string>();
+			expectTypeOf(secret.acme.bucket).toEqualTypeOf<string>();
+		});
+		it('requires core and its secret (checked by svelte-check)', () => {
+			// Still returned at run time: normalizeSecurity reads such a file as a flat core.
+			// @ts-expect-error core is required
+			expect(defineSecret<{ bucket: string }>({ acme: { bucket: 'acme' } })).toBeDefined();
+			// @ts-expect-error core needs a secret
+			expect(defineSecret<{ bucket: string }>({ core: { bucket: 'core' } })).toBeDefined();
 		});
 	});
 });

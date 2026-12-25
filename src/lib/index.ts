@@ -12,7 +12,7 @@ import { useDataLoader } from '$lib/tools/data-loader.js';
 import { useDataPager } from '$lib/tools/data-pager.js';
 import { useCronMaster } from '$lib/tools/cron-master.js';
 import { useConfig, usePlugin, useSource } from '$lib/utils/configurer.js';
-import { useEncrypt, useToken } from '$lib/tools/security.js';
+import { useEncrypt, useSecurity, useToken } from '$lib/tools/security.js';
 import { asArray } from '$lib/utils/as-array.js';
 import type { Use, Utils } from '$lib/types.js';
 export { StatusCodes } from 'http-status-codes';
@@ -110,6 +110,8 @@ export type {
 	RouteConfig,
 	RouteMap,
 	RouteMethods,
+	SecretConfig,
+	SecurityCore,
 	SMTPConfig,
 	Source,
 	SqlPipeline,
@@ -146,6 +148,7 @@ export const utils: Utils = {
 	usePlugin,
 	useConfig,
 	useToken,
+	useSecurity,
 	useEncrypt,
 	asArray
 };
