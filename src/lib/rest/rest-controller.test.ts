@@ -64,7 +64,7 @@ const startIO = async () => {
 						method,
 						{
 							path: url,
-							data: data
+							body: data
 						},
 						(m: Result<T>) => {
 							resolve(m);

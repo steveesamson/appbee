@@ -60,6 +60,9 @@ point.
   retry for about 6 seconds and then fail with the cause, instead of waiting forever.
 - On GET, `req.context.includes` can be `1` (every field) as well as a string. Code that treats it
   as a string, such as `includes.split(',')`, needs a `typeof` check first.
+- A Socket.IO request sends its body as `body` instead of `data`:
+  `socket.emit('post', { path: '/posts', body: { data: { title: 'Hello' } } })`. A message's `data`
+  is no longer read, so clients that sent `{ path, data: { data: ... } }` rename `data` to `body`.
 
 ## Upgrading from 1.x
 
@@ -1088,14 +1091,16 @@ put('/:id');
 ### Over Socket.IO
 
 Every route also answers on the socket, through the same middlewares and policies. Send the method
-as the event name, and the path and body; the reply has `status` and `data` or `error`:
+as the event name, the `path` (with any query string), and for `post`, `put` and `patch` the
+request `body`, the same as over HTTP: `{ data: record }`. The reply has `status` and `data` or
+`error`:
 
 ```ts
 // in the browser, with socket.io-client
 const socket = io('https://api.example.com', { auth: { token } });
 
 socket.emit('get', { path: '/users?limit=10' }, ({ status, data, error }) => {});
-socket.emit('post', { path: '/users', data: { data: { name: 'Ann' } } }, (reply) => {});
+socket.emit('post', { path: '/users', body: { data: { name: 'Ann' } } }, (reply) => {});
 socket.on('comets', (change) => {}); // model changes the server broadcasts
 ```
 
@@ -1132,10 +1137,10 @@ type Comet = {
 // in the browser, with socket.io-client
 const socket = io('https://api.example.com', { auth: { token } });
 
-socket.emit('post', { path: '/posts', data: { data: { title: 'Hello' } } }, ({ status, data }) => {
+socket.emit('post', { path: '/posts', body: { data: { title: 'Hello' } } }, ({ status, data }) => {
 	// status 201, data { id: 12, title: 'Hello' }
 });
-socket.emit('put', { path: '/posts/12', data: { data: { title: 'Hello again' } } }, () => {});
+socket.emit('put', { path: '/posts/12', body: { data: { title: 'Hello again' } } }, () => {});
 socket.emit('delete', { path: '/posts/12' }, () => {});
 
 // Every signed-in client, the sender included, then receives:
@@ -1152,7 +1157,7 @@ Pipelines, so ids are strings and records carry `author`:
 ```ts
 socket.emit(
 	'post',
-	{ path: '/notes', data: { data: { title: 'Hello', author_id: '6650c1f2a1b2c3d4e5f60718' } } },
+	{ path: '/notes', body: { data: { title: 'Hello', author_id: '6650c1f2a1b2c3d4e5f60718' } } },
 	({ status, data }) => {
 		// status 201, data { id: '6650c2...', title: 'Hello', author_id: '6650c1...', author: 'ann' }
 	}
@@ -1443,7 +1448,7 @@ globex.on('comets', () => {
 	// never called for acme's changes
 });
 
-acme.emit('post', { path: '/posts', data: { data: { title: 'Q3' } } }, () => {});
+acme.emit('post', { path: '/posts', body: { data: { title: 'Q3' } } }, () => {});
 ```
 
 In your own handlers, `publishCreate(req.aware(), data)` and the others send the change to the
@@ -1777,7 +1782,7 @@ await fetch(`/users/7?${query}`, { method: 'DELETE' });
 // 200 { data: { id: 7, email: 'ann@example.com', name: 'Ann B' } }
 ```
 
-Over the socket, the same: `socket.emit('put', { path: '/users/7', data: { data: { ... } } })` and
+Over the socket, the same: `socket.emit('put', { path: '/users/7', body: { data: { ... } } })` and
 ``socket.emit('delete', { path: `/users/7?${query}` })``.
 
 A default create can't take a captcha: functions passed to `post` replace the default create, so
