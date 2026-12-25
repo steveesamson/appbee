@@ -19,6 +19,8 @@ import type {
 	Context
 } from './common/base-types.js';
 
+import type { MediaOptions, MediaRoutes } from './tools/use-media.js';
+
 export type RequestHandler = (
 	req: Request,
 	res: Response,
@@ -516,6 +518,7 @@ export type Use = {
 	verifyCaptcha: (fields?: { answerField?: string; tokenField?: string }) => RequestHandler;
 	excelExport: () => RequestHandler;
 	unlink: () => RequestHandler;
+	media: (options: MediaOptions) => MediaRoutes;
 	schema: (schema: ModelSchema) => RequestHandler;
 };
 
