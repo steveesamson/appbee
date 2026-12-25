@@ -7,7 +7,6 @@ import {
 	configureRestServer,
 	configureWorker,
 	useConfig,
-	usePlugin,
 	useSource,
 	useTenant,
 	refreshTenant,
@@ -37,8 +36,6 @@ describe('configurer-worker.js', () => {
 			expect(useConfig).toBeTypeOf('function');
 			expect(useSource).toBeDefined();
 			expect(useSource).toBeTypeOf('function');
-			expect(usePlugin).toBeDefined();
-			expect(usePlugin).toBeTypeOf('function');
 			expect(components).toBeDefined();
 		});
 	});
@@ -84,11 +81,12 @@ describe('configurer-worker.js', () => {
 			});
 			it('modules: should have the right modules', () => {
 				const { modules } = components!;
-				const { controllers, middlewares, policies, plugins } = modules;
+				const { controllers, middlewares, policies, plugins, jobs } = modules;
 				expect(controllers).toBeUndefined();
 				expect(middlewares).toBeUndefined();
 				expect(policies).toBeUndefined();
-				expect(plugins).toBeDefined();
+				expect(plugins.listFolders).toBeTypeOf('function');
+				expect(jobs).toHaveProperty('loadSMS');
 			});
 		});
 		describe('dataSources', () => {
@@ -105,16 +103,6 @@ describe('configurer-worker.js', () => {
 					'queue',
 					'message'
 				]);
-			});
-		});
-		describe('getPlugin', () => {
-			it('should be defined', () => {
-				expect(usePlugin).toBeDefined();
-			});
-			it('should return a valid plugin', () => {
-				const plugin = usePlugin('listFolders');
-				expect(plugin).toBeDefined();
-				expect(plugin).toBeTypeOf('function');
 			});
 		});
 		describe('useSource', () => {

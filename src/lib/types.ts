@@ -559,7 +559,6 @@ export type Utils = {
 	useDataPager: DataPager;
 	useCronMaster: CronMaster;
 	useFetch: () => typeof useFetch;
-	usePlugin: <T extends keyof Plugins>(name: T) => Plugins[T];
 	useConfig: <T extends keyof Configuration>(config: T) => Configuration[T];
 	useSource: (source: string) => Source;
 	/** A tenant's connection, opened if needed; undefined when there is no such tenant. */
@@ -587,6 +586,12 @@ export type Use = {
 
 export type ToObjectId = (value: any) => any | any[];
 
+/**
+ * A function in jobs/, for an app's `Jobs` entries: `Job` takes any object, `Job<Sms>` takes an
+ * `Sms` and `Job<void>` takes nothing. Not BullMQ's Job, which is what a queue hands to a worker.
+ */
+export type Job<T = Params> = (param: T) => void | Promise<void>;
+
 export type WorkerState = {
 	env: {
 		APP_NAME: string;
@@ -601,11 +606,11 @@ export type WorkerState = {
 	};
 	model: Models;
 	plugin: Plugins;
+	job: Jobs;
 	useBus: () => EventBusType;
 	useQueue: (queueName: string) => BeeQueueType;
 	useWorker: (queueName: string) => BeeQueueType;
 	useRedis: () => import('redis').RedisClientType;
-	useJob: <T extends keyof Jobs>(name: T) => Jobs[T];
 };
 export type AppState = {
 	env: {

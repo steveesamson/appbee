@@ -210,5 +210,52 @@
 				"reason": "The test gets hash and verify from useEncrypt. The same test passes with useHash. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
 			}
 		]
+	},
+	"2.2.0": {
+		"api": [
+			{
+				"export": "workerState",
+				"check": "value",
+				"reason": "workerState().useJob is now workerState().job, which holds the same functions by name (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "Utils",
+				"check": "output",
+				"reason": "utils.usePlugin is gone; plugin from appState() or workerState() gives the same functions (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "WorkerState",
+				"check": "output",
+				"reason": "workerState().useJob is now workerState().job, which holds the same functions by name (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "WorkerState",
+				"check": "input",
+				"reason": "workerState().useJob is now workerState().job, which holds the same functions by name (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "utils",
+				"check": "value",
+				"reason": "utils.usePlugin is gone; plugin from appState() or workerState() gives the same functions (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
+			}
+		],
+		"tests": [
+			{
+				"name": "configurer-rest-server.js configure should define configure functions",
+				"reason": "The test calls usePlugin, which was removed. utils.usePlugin is gone; plugin from appState() or workerState() gives the same functions (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"name": "configurer-worker.js configure should define configure functions",
+				"reason": "The test calls usePlugin, which was removed. utils.usePlugin is gone; plugin from appState() or workerState() gives the same functions (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"name": "configurer-worker.js configureWorker getPlugin should be defined",
+				"reason": "The test calls usePlugin, which was removed. utils.usePlugin is gone; plugin from appState() or workerState() gives the same functions (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"name": "configurer-worker.js configureWorker getPlugin should return a valid plugin",
+				"reason": "The test calls usePlugin, which was removed. utils.usePlugin is gone; plugin from appState() or workerState() gives the same functions (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
+			}
+		]
 	}
 }

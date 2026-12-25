@@ -15,7 +15,6 @@ import {
 	listTenants,
 	refreshTenant,
 	useConfig,
-	usePlugin,
 	useSource,
 	useTenant
 } from '$lib/utils/configurer.js';
@@ -93,6 +92,7 @@ export type {
 	IORoutes,
 	IOSocketRequest,
 	IncludeMap,
+	Job,
 	JobEvent,
 	JobEventData,
 	JobEventHandler,
@@ -160,7 +160,6 @@ export const utils: Utils = {
 	useTenant,
 	refreshTenant,
 	listTenants,
-	usePlugin,
 	useConfig,
 	useToken,
 	useSecurity,
