@@ -40,12 +40,14 @@ const securityEnv = (): SecurityEnv => {
 const readSecret = (): string | undefined => {
 	const { SECRET } = securityEnv();
 	if (!SECRET) {
-		log.error('security: no secret configured (config/security.ts `secret`); tokens are disabled.');
+		log.error(
+			'security: no secret configured (config/security.ts `tokenSecret`); tokens are disabled.'
+		);
 	}
 	return SECRET;
 };
 
-/** Shortest secret or encryptionKey accepted in production: 32 characters, as for an HS256 key. */
+/** Shortest tokenSecret or encryptionKey accepted in production: 32 characters, as for an HS256 key. */
 export const MIN_SECRET_LENGTH = 32;
 
 /**
@@ -57,7 +59,7 @@ export const MIN_SECRET_LENGTH = 32;
 export const checkSecretStrength = (
 	secret: unknown,
 	production = process.env.NODE_ENV === 'production',
-	name: 'secret' | 'encryptionKey' = 'secret'
+	name: 'tokenSecret' | 'secret' | 'encryptionKey' = 'tokenSecret'
 ) => {
 	if (typeof secret !== 'string' || secret.length === 0) {
 		return;
@@ -71,8 +73,33 @@ export const checkSecretStrength = (
 	}
 };
 
+/**
+ * Checks core's secrets at start-up and returns the one that signs tokens: `tokenSecret`, or `secret`,
+ * its name before 2.2. Both with different values stop the app, since picking one could refuse every
+ * token already issued.
+ */
+export const readTokenSecret = (core: Params): string | undefined => {
+	const { tokenSecret, secret, encryptionKey } = core;
+	if (tokenSecret && secret && tokenSecret !== secret) {
+		throw new Error(
+			'security.core has both tokenSecret and secret, with different values. Keep tokenSecret, holding the value that signs your tokens, and remove secret.'
+		);
+	}
+	if (secret) {
+		log.warn('security: `secret` is deprecated; rename it to `tokenSecret` in config/security.ts.');
+	}
+	checkSecretStrength(tokenSecret || secret, undefined, tokenSecret ? 'tokenSecret' : 'secret');
+	checkSecretStrength(encryptionKey, undefined, 'encryptionKey');
+	return tokenSecret || secret;
+};
+
 /** Settings only `core` may hold: tokens and encryption use core's for every tenant. */
-export const CORE_ONLY_SECURITY_KEYS = ['secret', 'tokenExpiresIn', 'encryptionKey'] as const;
+export const CORE_ONLY_SECURITY_KEYS = [
+	'tokenSecret',
+	'secret',
+	'tokenExpiresIn',
+	'encryptionKey'
+] as const;
 
 const isSettings = (value: unknown): value is Params =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
@@ -116,7 +143,7 @@ export const normalizeSecurity = (config: unknown): Record<string, Params> => {
 	if (!isSettings(config.core)) {
 		if (Object.keys(config).length) {
 			log.warn(
-				'security: a flat config/security.ts is deprecated; put its settings under core: defineSecret({ core: { secret, ... } }).'
+				'security: a flat config/security.ts is deprecated; put its settings under core: defineSecret({ core: { tokenSecret, ... } }).'
 			);
 		}
 		return { core: config };

@@ -1,13 +1,14 @@
-import { expect, describe, it, beforeAll, beforeEach, afterAll } from 'vitest';
+import { expect, describe, it, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import {
 	useEncrypt,
 	useHash,
 	useToken,
 	checkSecretStrength,
 	normalizeSecurity,
+	readTokenSecret,
 	useSecurity
 } from './security.js';
-import { vi } from 'vitest';
+import { vi, type MockInstance } from 'vitest';
 import { appState, workerState } from '$lib/tools/app-state.js';
 import { clearMocks, mockModules, fixture } from '@testapp/index.js';
 
@@ -166,10 +167,51 @@ describe('security.js', () => {
 		});
 	});
 
+	describe('readTokenSecret', () => {
+		const LONG = 'a-token-secret-of-32-characters!!!!!';
+		let warn: MockInstance;
+		beforeEach(() => {
+			warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		});
+		afterEach(() => {
+			warn.mockRestore();
+			vi.unstubAllEnvs();
+		});
+		const warnings = () => JSON.stringify(warn.mock.calls);
+
+		it('gives tokenSecret, without a warning', () => {
+			expect(readTokenSecret({ tokenSecret: LONG })).toBe(LONG);
+			expect(warn).not.toHaveBeenCalled();
+		});
+		it('still gives secret, with a deprecation warning', () => {
+			expect(readTokenSecret({ secret: LONG })).toBe(LONG);
+			expect(warnings()).toContain('rename it to `tokenSecret`');
+		});
+		it('accepts both only when they are the same', () => {
+			expect(readTokenSecret({ tokenSecret: LONG, secret: LONG })).toBe(LONG);
+			expect(() => readTokenSecret({ tokenSecret: LONG, secret: 'other' })).toThrowError(
+				/both tokenSecret and secret/
+			);
+		});
+		it('gives nothing when there is neither', () => {
+			expect(readTokenSecret({})).toBeUndefined();
+		});
+		it('stops a short one in production, by the name it was given', () => {
+			vi.stubEnv('NODE_ENV', 'production');
+			expect(() => readTokenSecret({ tokenSecret: 'short' })).toThrowError(
+				/security\.tokenSecret is 5/
+			);
+			expect(() => readTokenSecret({ secret: 'short' })).toThrowError(/security\.secret is 5/);
+			expect(() => readTokenSecret({ tokenSecret: LONG, encryptionKey: 'short' })).toThrowError(
+				/security\.encryptionKey is 5/
+			);
+		});
+	});
+
 	describe('normalizeSecurity', () => {
 		it('keeps a keyed config as it is', () => {
 			const config = {
-				core: { secret: 's', tokenExpiresIn: '2h' },
+				core: { tokenSecret: 's', tokenExpiresIn: '2h' },
 				acme: { bucket: 'acme' }
 			};
 			expect(normalizeSecurity(config)).toBe(config);
@@ -185,19 +227,22 @@ describe('security.js', () => {
 			expect(normalizeSecurity(undefined)).toEqual({ core: {} });
 			expect(normalizeSecurity({})).toEqual({ core: {} });
 		});
-		it('refuses secret or tokenExpiresIn on a tenant', () => {
+		it('refuses the settings of core on a tenant', () => {
 			expect(() =>
-				normalizeSecurity({ core: { secret: 's' }, acme: { secret: 't' } })
-			).toThrowError(/security\.acme: secret belong on core only/);
+				normalizeSecurity({ core: { tokenSecret: 's' }, acme: { tokenSecret: 't' } })
+			).toThrowError(/security\.acme: tokenSecret belong on core only/);
 			expect(() =>
-				normalizeSecurity({ core: { secret: 's' }, acme: { tokenExpiresIn: '1h' } })
+				normalizeSecurity({ core: { tokenSecret: 's' }, acme: { tokenExpiresIn: '1h' } })
 			).toThrowError(/tokenExpiresIn belong on core only/);
 			expect(() =>
-				normalizeSecurity({ core: { secret: 's' }, acme: { encryptionKey: 'k' } })
+				normalizeSecurity({ core: { tokenSecret: 's' }, acme: { secret: 't' } })
+			).toThrowError(/secret belong on core only/);
+			expect(() =>
+				normalizeSecurity({ core: { tokenSecret: 's' }, acme: { encryptionKey: 'k' } })
 			).toThrowError(/encryptionKey belong on core only/);
 		});
 		it('refuses a tenant that is not an object', () => {
-			expect(() => normalizeSecurity({ core: { secret: 's' }, acme: 'x' })).toThrowError(
+			expect(() => normalizeSecurity({ core: { tokenSecret: 's' }, acme: 'x' })).toThrowError(
 				/security\.acme must be an object/
 			);
 		});
@@ -205,7 +250,7 @@ describe('security.js', () => {
 
 	describe('useSecurity', () => {
 		const securityConfig = {
-			core: { secret: 's', bucket: 'core-bucket' },
+			core: { tokenSecret: 's', bucket: 'core-bucket' },
 			acme: { bucket: 'acme-bucket' }
 		};
 		let original: ReturnType<typeof appState>['env'];

@@ -38,6 +38,8 @@ Install the drivers for the stores you use:
 
 ## Upgrading from 2.1
 
+- `secret` in `config/security.ts` is now `tokenSecret`. Rename it and keep its value, so tokens already
+  issued stay valid. `secret` still works, with a deprecation warning at start-up.
 - `utils.useEncrypt` is now `utils.useHash`, with the same `hash` and `verify`; rename it where you hash
   passwords. Stored hashes still verify. The type `Encrypt` is now `Hash`.
 - `utils.useEncrypt` is a new function, with `encrypt` and `decrypt` (see Encrypted fields). Code that
@@ -61,7 +63,7 @@ without `config/bus.ts` can skip the first three points.
 - A Socket.IO request sends its body as `body` instead of `data`:
   `socket.emit('post', { path: '/posts', body: { data: { title: 'Hello' } } })`. A message's `data`
   is no longer read, so clients that sent `{ path, data: { data: ... } }` rename `data` to `body`.
-- `config/security.ts` puts its settings under `core`: `defineSecret({ core: { secret, ... } })`.
+- `config/security.ts` puts its settings under `core`: `defineSecret({ core: { tokenSecret, ... } })`.
   A multi-tenant app can add a key per tenant for its own settings, read with `utils.useSecurity`
   (see config/security.ts). A flat file, `defineSecret({ secret, ... })`, still works as `core` and
   logs a deprecation warning at start-up.
@@ -287,17 +289,17 @@ import { defineSecret } from 'appbee';
 
 export default defineSecret({
 	core: {
-		secret: process.env.APP_SECRET!, // at least 32 random characters; shorter stops production
+		tokenSecret: process.env.APP_SECRET!, // at least 32 random characters; shorter stops production
 		tokenExpiresIn: '2h', // seconds, a duration such as '2h', or false. Default: '1d'
 		encryptionKey: process.env.APP_ENCRYPTION_KEY // only for utils.useEncrypt; also 32 or more
 	}
 });
 ```
 
-`core` is required, and it alone holds `secret`, `tokenExpiresIn` and `encryptionKey`: one secret signs
+`core` is required, and it alone holds `tokenSecret`, `tokenExpiresIn` and `encryptionKey`: one secret signs
 and checks the tokens of every tenant, and one key encrypts for all of them (see Encrypted fields). Add your own settings next to them, and in a multi-tenant app give each
 tenant a key of its own, named as in `config/store.ts`. appbee doesn't read your settings; it hands
-them back with `utils.useSecurity`. Give their shape as the type argument, leaving out `secret`:
+them back with `utils.useSecurity`. Give their shape as the type argument, leaving out `tokenSecret`:
 
 ```ts
 import { defineSecret } from 'appbee';
@@ -306,7 +308,7 @@ type Settings = { payments: { apiKey: string } };
 
 export default defineSecret<Settings>({
 	core: {
-		secret: process.env.APP_SECRET!,
+		tokenSecret: process.env.APP_SECRET!,
 		payments: { apiKey: process.env.CORE_PAYMENTS_KEY! }
 	},
 	acme: { payments: { apiKey: process.env.ACME_PAYMENTS_KEY! } },
@@ -338,10 +340,12 @@ post('/pay', async (req, res) => {
   no tenant is passed, or when `config/security.ts` has no key for it. A tenant only needs a key if
   your code reads its settings. One found through `config/tenants.ts` can bring its settings with
   it (see Adding tenants without a restart).
-- `secret`, `tokenExpiresIn` or `encryptionKey` on a tenant stops the app at start-up: appbee uses
+- `tokenSecret`, `tokenExpiresIn` or `encryptionKey` on a tenant stops the app at start-up: appbee uses
   `core`'s.
 - Call it inside handlers, jobs and functions, after `serve` or `work` has loaded the
   configuration; before that it throws.
+- `secret`, the name of `tokenSecret` before 2.2, still works and logs a deprecation warning at
+  start-up. With both, their values must be the same, or the app stops.
 - The flat form of 2.0, `defineSecret({ secret, tokenExpiresIn, ... })`, still works: it is read as
   `core`, and logs a deprecation warning at start-up.
 
@@ -473,7 +477,7 @@ const tenants = Object.keys(utils.useConfig('store')); // ['core', 'acme', 'glob
 - A file that doesn't exist gives `undefined`: check `smtp`, `ldap`, `view` and `bus` before use.
 - The configuration is loaded by `serve` and `work`. Call `useConfig` inside handlers, jobs, crons and
   functions, not at the top of a module, where it runs before loading and gives `undefined`.
-- It returns the settings with their secrets (`security.core.secret`, store passwords, SMTP
+- It returns the settings with their secrets (`security.core.tokenSecret`, store passwords, SMTP
   credentials).
   Send clients only the fields they need, never a whole configuration.
 - Extra keys in a config file are kept and returned as written. Read your own settings in
@@ -1339,7 +1343,7 @@ An app can use both. In either case:
   The tenant comes only from the verified token, never from the body or query.
 - That includes sign-in: a route that hands out tokens answers 401 too when the caller has none.
   Issue tokens from a service outside the multi-tenant app, such as a separate single-tenant appbee
-  app, with the same `secret`.
+  app, with the same `tokenSecret`.
 - A tenant's own settings, such as its API keys, are read with
   `utils.useSecurity(req.context.tenant)` (see config/security.ts).
 - Outside a request, `await utils.useTenant(tenant)` gives the tenant's connection (see Outside a
@@ -1525,7 +1529,7 @@ To add a tenant, do these in order. Its next request works:
 2. Run your migrations on it.
 3. Create its `Tenants` record. The tenant is live from here, so keep this after the first two: a
    request must not reach a database that isn't ready.
-4. Issue tokens with its name as the `tenant` claim, signed with the same `secret`. Do this outside
+4. Issue tokens with its name as the `tenant` claim, signed with the same `tokenSecret`. Do this outside
    the multi-tenant app, where every request already needs a tenant's token.
 
 appbee doesn't create databases or run migrations; do both with the tools you already use. A worker
@@ -1581,7 +1585,7 @@ a 503 is logged, not sent.
 
 - `store` must be the same kind as `core`, SQL or MongoDB. Anything else answers 503.
 - `security` is what `utils.useSecurity(tenant)` returns for the tenant. It comes before the
-  tenant's key in `config/security.ts`, and can't hold `secret` or `tokenExpiresIn`.
+  tenant's key in `config/security.ts`, and can't hold `tokenSecret`, `tokenExpiresIn` or `encryptionKey`.
 - A name in `config/store.ts` always means that connection; `resolve` isn't called for it.
 - `resolve` runs once for requests that arrive together, however many they are.
 - `config/tenants.ts` needs `useMultiTenant: true`, and is ignored with a warning without it.
@@ -1959,9 +1963,9 @@ A model change published without a tenant is dropped, so it never reaches anothe
 ## Tokens
 
 `utils.useToken()` resolves to `{ sign, verify }`, which issue and check the tokens appbee reads on
-every request: JWTs signed with `core.secret` from `config/security.ts` (HS256), for every tenant. It works on the server and in the
-worker, which can sign a token for a link in an e-mail. Sign the claims you want in
-`req.currentUser` when a user signs in:
+every request: JWTs signed with `core.tokenSecret` from `config/security.ts` (HS256), for every
+tenant. It works on the server and in the worker, which can sign a token for a link in an e-mail. Sign
+the claims you want in `req.currentUser` when a user signs in:
 
 ```ts
 // modules/auth/controller.ts
@@ -2036,7 +2040,7 @@ if (!claims) {
 }
 ```
 
-Without `core.secret`, `sign` and `verify` both resolve to `undefined` and log an error.
+Without `core.tokenSecret`, `sign` and `verify` both resolve to `undefined` and log an error.
 
 ## Password hashes
 
@@ -2144,8 +2148,8 @@ import { defineSecret } from 'appbee';
 
 export default defineSecret({
 	core: {
-		secret: process.env.APP_SECRET!,
-		encryptionKey: process.env.APP_ENCRYPTION_KEY! // not the same as secret
+		tokenSecret: process.env.APP_SECRET!,
+		encryptionKey: process.env.APP_ENCRYPTION_KEY! // not the same as tokenSecret
 	}
 });
 ```

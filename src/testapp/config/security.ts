@@ -6,7 +6,7 @@ type SecType = {
 };
 export default defineSecret<SecType>({
 	core: {
-		secret: 'my53cr3t',
+		tokenSecret: 'my53cr3t',
 		ANY: 'ANY',
 		PEP: 'PEP'
 	},

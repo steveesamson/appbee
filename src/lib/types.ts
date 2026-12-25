@@ -326,14 +326,24 @@ export type Encrypt = {
 	decrypt: (stored: string) => Promise<string>;
 };
 /** The settings appbee itself reads from config/security.ts. They belong on `core` only. */
-export type SecurityCore = {
-	/** Signs and checks every token, for every tenant. At least 32 random characters. */
-	secret: string;
+export type SecurityCore = (
+	| {
+			/** Signs and checks every token, for every tenant. At least 32 random characters. */
+			tokenSecret: string;
+			/** @deprecated Rename it to `tokenSecret`. */
+			secret?: string;
+	  }
+	| {
+			/** @deprecated Rename it to `tokenSecret`. */
+			secret: string;
+			tokenSecret?: string;
+	  }
+) & {
 	/** Seconds, a duration such as '2h', or false for tokens that never expire. Default: '1d'. */
 	tokenExpiresIn?: number | string | false;
 	/**
 	 * Encrypts and decrypts with `utils.useEncrypt`, for every tenant. At least 32 random characters,
-	 * not the same as `secret`. What it encrypted can't be read without it.
+	 * not the same as `tokenSecret`. What it encrypted can't be read without it.
 	 */
 	encryptionKey?: string;
 };

@@ -173,6 +173,11 @@
 				"export": "utils",
 				"check": "value",
 				"reason": "Contains useEncrypt. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "SecurityCore",
+				"check": "output",
+				"reason": "secret is now tokenSecret; secret still works, with a deprecation warning. So secret is no longer always there on this type, which only code reading security.core.secret would notice. A config/security.ts written for 2.1 still compiles and runs. appbee stays on v2: nobody uses it yet."
 			}
 		],
 		"tests": [

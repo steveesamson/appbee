@@ -4,7 +4,7 @@ import type { Params, WorkerApp } from '$lib/types.js';
 import { workerState } from '../tools/app-state.js';
 import { configureWorker, components, connectTenantBus, useJob } from '../utils/configurer.js';
 import objectIsEmpty from '../utils/object-is-empty.js';
-import { checkSecretStrength, normalizeSecurity } from '../tools/security.js';
+import { normalizeSecurity, readTokenSecret } from '../tools/security.js';
 import { runShutdown } from '../tools/shutdown.js';
 
 export const work = async (base: string, app: WorkerApp): Promise<void> => {
@@ -28,8 +28,7 @@ export const createWorker = async (
 	const { application, security, bus } = configuration;
 	const securityConfig = normalizeSecurity(security);
 	const coreSecurity = securityConfig.core;
-	checkSecretStrength(coreSecurity.secret);
-	checkSecretStrength(coreSecurity.encryptionKey, undefined, 'encryptionKey');
+	const tokenSecret = readTokenSecret(coreSecurity);
 	const { useMultiTenant, uploadDir = '', templateDir = '', appName = '' } = application;
 	const { plugins: plugin } = modules;
 	if (objectIsEmpty(bus)) {
@@ -43,7 +42,7 @@ export const createWorker = async (
 			BASE_DIR: base,
 			TEMPLATE_DIR: join(base, templateDir),
 			UPLOAD_DIR: join(base, uploadDir),
-			SECRET: coreSecurity.secret,
+			SECRET: tokenSecret ?? '',
 			security: coreSecurity,
 			securityConfig
 		},
