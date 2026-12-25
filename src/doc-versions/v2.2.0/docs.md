@@ -58,13 +58,14 @@ Install the drivers for the stores you use:
 ## Upgrading from 2.1
 
 - `secret` in `config/security.ts` is now `tokenSecret`. Rename it and keep its value, so tokens already
-  issued stay valid. `secret` still works, with a deprecation warning at start-up.
+  issued stay valid. `secret` still works, with a deprecation warning at start-up. Don't leave both with
+  different values: the app stops rather than pick one.
 - `utils.useEncrypt` is now `utils.useHash`, with the same `hash` and `verify`; rename it where you hash
   passwords. Stored hashes still verify. The type `Encrypt` is now `Hash`.
 - `utils.useEncrypt` is a new function, with `encrypt` and `decrypt` (see Encrypted fields). Code that
   isn't renamed fails with `hash is not a function` or `verify is not a function`.
-- `encryptionKey` in `config/security.ts` is now read by appbee. If you had a setting of your own with
-  that name on a tenant, rename it.
+- appbee now reads `tokenSecret` and `encryptionKey` in `config/security.ts`. If you had a setting of
+  your own with either name, rename it.
 
 ## Upgrading from 2.0
 
@@ -118,7 +119,7 @@ group below against your app.
 
 - Tokens expire after a day. Set `tokenExpiresIn` on `core` in `config/security.ts` (`'7d'`, a
   number of seconds, or `false` for tokens that never expire).
-- Tokens are signed and checked with HS256 only. A secret shorter than 32 characters stops the
+- Tokens are signed and checked with HS256 only. A `tokenSecret` shorter than 32 characters stops the
   server when `NODE_ENV` is `production`, and logs a warning otherwise.
 - The tenant comes only from a verified token, never from the request body or query.
 - Model changes reach only sockets that connected with a valid token, and in a multi-tenant app only
@@ -164,7 +165,7 @@ my-app/
   config/            one file per setting, each exporting a define* call
     application.ts   defineApp: name, host, port, CORS origins, limits
     store.ts         defineStore: named database connections ("core" is the default)
-    security.ts      defineSecret: the token secret and lifetime, and your own settings per tenant
+    security.ts      defineSecret: token and encryption secrets, and your own settings per tenant
     tenants.ts       defineTenants: finds tenants while a multi-tenant app runs (optional)
     policy.ts        definePolicy: which policies guard which routes
     bus.ts           defineBus: Redis, for the worker, job queues and scaled sockets (optional)
@@ -315,10 +316,11 @@ export default defineSecret({
 });
 ```
 
-`core` is required, and it alone holds `tokenSecret`, `tokenExpiresIn` and `encryptionKey`: one secret signs
-and checks the tokens of every tenant, and one key encrypts for all of them (see Encrypted fields). Add your own settings next to them, and in a multi-tenant app give each
-tenant a key of its own, named as in `config/store.ts`. appbee doesn't read your settings; it hands
-them back with `utils.useSecurity`. Give their shape as the type argument, leaving out `tokenSecret`:
+`core` is required, and it alone holds `tokenSecret`, `tokenExpiresIn` and `encryptionKey`: one secret
+signs and checks the tokens of every tenant, and one key encrypts for all of them (see Encrypted
+fields). Add your own settings next to them, and in a multi-tenant app give each tenant a key of its
+own, named as in `config/store.ts`. appbee doesn't read your settings; it hands them back with
+`utils.useSecurity`. Give their shape as the type argument, leaving out appbee's own:
 
 ```ts
 import { defineSecret } from 'appbee';
@@ -496,9 +498,9 @@ const tenants = Object.keys(utils.useConfig('store')); // ['core', 'acme', 'glob
 - A file that doesn't exist gives `undefined`: check `smtp`, `ldap`, `view` and `bus` before use.
 - The configuration is loaded by `serve` and `work`. Call `useConfig` inside handlers, jobs, crons and
   functions, not at the top of a module, where it runs before loading and gives `undefined`.
-- It returns the settings with their secrets (`security.core.tokenSecret`, store passwords, SMTP
-  credentials).
-  Send clients only the fields they need, never a whole configuration.
+- It returns the settings with their secrets (`tokenSecret` and `encryptionKey` in `security.core`,
+  store passwords, SMTP credentials). Send clients only the fields they need, never a whole
+  configuration.
 - Extra keys in a config file are kept and returned as written. Read your own settings in
   `config/security.ts` with `utils.useSecurity` instead, which picks the tenant's (see
   config/security.ts).
@@ -1614,7 +1616,7 @@ to look:
 
 | Answer                    | Likely cause                                                                                                         |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| 401                       | The token is missing, expired or signed with another secret, or has no `tenant`                                      |
+| 401                       | The token is missing, expired or signed with another `tokenSecret`, or has no `tenant`                               |
 | 403 `Unknown tenant.`     | `resolve` gave nothing: no record with that name, or it isn't active                                                 |
 | 503 `Tenant unavailable.` | `resolve` failed, its `store` is of the wrong kind, or MongoDB refused the connection; see the log                   |
 | 500                       | On SQL, a wrong login or missing tables: a SQL connection is only made at the first query, after the tenant is found |
