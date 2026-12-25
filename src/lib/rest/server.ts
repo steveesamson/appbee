@@ -36,6 +36,7 @@ export const createRestServer = async (
 	const securityConfig = normalizeSecurity(security);
 	const coreSecurity = securityConfig.core;
 	checkSecretStrength(coreSecurity.secret);
+	checkSecretStrength(coreSecurity.encryptionKey, undefined, 'encryptionKey');
 	const { staticDir = '', viewDir = '' } = view ?? {};
 	// Fails fast on a staticDir that would expose the app folder; undefined means no static files.
 	const publicDir = resolvePublicDir(base, staticDir);

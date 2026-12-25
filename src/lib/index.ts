@@ -19,7 +19,7 @@ import {
 	useSource,
 	useTenant
 } from '$lib/utils/configurer.js';
-import { useEncrypt, useSecurity, useToken } from '$lib/tools/security.js';
+import { useEncrypt, useHash, useSecurity, useToken } from '$lib/tools/security.js';
 import { asArray } from '$lib/utils/as-array.js';
 import type { Use, Utils } from '$lib/types.js';
 export { StatusCodes } from 'http-status-codes';
@@ -80,6 +80,7 @@ export type {
 	DeleteData,
 	DeleteOptions,
 	Encrypt,
+	Hash,
 	EventBusOptions,
 	EventBusType,
 	EventHandler,
@@ -163,6 +164,7 @@ export const utils: Utils = {
 	useConfig,
 	useToken,
 	useSecurity,
+	useHash,
 	useEncrypt,
 	asArray
 };

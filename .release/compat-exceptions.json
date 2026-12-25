@@ -147,12 +147,32 @@
 			{
 				"export": "Utils",
 				"check": "input",
-				"reason": "Utils gained useTenant, refreshTenant and listTenants. Utils is the type of appbee's own utils object, which apps call but never build, so no app code constructs one. Callers are unaffected."
+				"reason": "Utils gained useTenant, refreshTenant, listTenants and useHash. Utils is the type of appbee's own utils object, which apps call but never build, so no app code constructs one. Callers are unaffected."
 			},
 			{
 				"export": "ConfigKeys",
 				"check": "output",
 				"reason": "ConfigKeys gained 'tenants', for config/tenants.ts. It names the config files appbee reads and no appbee function returns one, so only an app's own exhaustive switch over it would notice. appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "Encrypt",
+				"check": "output",
+				"reason": "The type of what useEncrypt gives; its old shape is now Hash. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "Encrypt",
+				"check": "input",
+				"reason": "The type of what useEncrypt gives; its old shape is now Hash. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "Utils",
+				"check": "output",
+				"reason": "Contains useEncrypt. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "utils",
+				"check": "value",
+				"reason": "Contains useEncrypt. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
 			}
 		],
 		"tests": [
@@ -163,6 +183,26 @@
 			{
 				"name": "mongo-common.js reduceUnset should return field and empty values from input",
 				"reason": "reduceUnset was internal (not exported from appbee) and nothing but this test called it, so it was removed as dead code."
+			},
+			{
+				"name": "11. credentials still verifies hashes made with the old 8-byte salt",
+				"reason": "The test gets hash and verify from useEncrypt. The same test passes with useHash. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"name": "password hashes refuses malformed stored hashes instead of throwing",
+				"reason": "The test gets hash and verify from useEncrypt. The same test passes with useHash. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"name": "security.js Encrypt should be defined",
+				"reason": "The test gets hash and verify from useEncrypt. The same test passes with useHash. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"name": "security.js Encrypt should hash/verify input",
+				"reason": "The test gets hash and verify from useEncrypt. The same test passes with useHash. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"name": "security.js Encrypt should false for verify with wrong hash",
+				"reason": "The test gets hash and verify from useEncrypt. The same test passes with useHash. utils.useEncrypt, which hashed passwords, is now utils.useHash with the same hash and verify; useEncrypt now encrypts and decrypts (README, Upgrading from 2.1). appbee stays on v2: nobody uses it yet."
 			}
 		]
 	}

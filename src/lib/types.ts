@@ -315,9 +315,15 @@ export type LdapConfig = {
 	password?: string;
 };
 
-export type Encrypt = {
+/** One-way, for the passwords people sign in with. */
+export type Hash = {
 	verify: (plain: string, hash: string) => Promise<boolean>;
 	hash: (plain: string) => Promise<string | undefined>;
+};
+/** Two-way, for secrets the app must read back. Both reject when they fail. */
+export type Encrypt = {
+	encrypt: (plain: string) => Promise<string>;
+	decrypt: (stored: string) => Promise<string>;
 };
 /** The settings appbee itself reads from config/security.ts. They belong on `core` only. */
 export type SecurityCore = {
@@ -325,6 +331,11 @@ export type SecurityCore = {
 	secret: string;
 	/** Seconds, a duration such as '2h', or false for tokens that never expire. Default: '1d'. */
 	tokenExpiresIn?: number | string | false;
+	/**
+	 * Encrypts and decrypts with `utils.useEncrypt`, for every tenant. At least 32 random characters,
+	 * not the same as `secret`. What it encrypted can't be read without it.
+	 */
+	encryptionKey?: string;
 };
 
 /**
@@ -549,6 +560,9 @@ export type Utils = {
 	listTenants: () => Promise<string[]>;
 	useToken: () => Promise<Token>;
 	useSecurity: <T extends object = Params>(tenant?: string) => T;
+	/** Hashes the passwords people sign in with; a hash can't be turned back. */
+	useHash: () => Promise<Hash>;
+	/** Encrypts secrets the app must read back, with `encryptionKey` in config/security.ts. */
 	useEncrypt: () => Promise<Encrypt>;
 	asArray: <T = any>(input: T | T[]) => T[];
 };

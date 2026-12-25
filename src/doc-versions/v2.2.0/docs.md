@@ -55,6 +55,15 @@ Install the drivers for the stores you use:
 | Oracle     | `oracledb`             |
 | Redis bus  | `redis` (5.1 or later) |
 
+## Upgrading from 2.1
+
+- `utils.useEncrypt` is now `utils.useHash`, with the same `hash` and `verify`; rename it where you hash
+  passwords. Stored hashes still verify. The type `Encrypt` is now `Hash`.
+- `utils.useEncrypt` is a new function, with `encrypt` and `decrypt` (see Encrypted fields). Code that
+  isn't renamed fails with `hash is not a function` or `verify is not a function`.
+- `encryptionKey` in `config/security.ts` is now read by appbee. If you had a setting of your own with
+  that name on a tenant, rename it.
+
 ## Upgrading from 2.0
 
 2.1.0 moves Redis to node-redis 5 and BullMQ 6, and keys `config/security.ts` by tenant. Apps
@@ -298,13 +307,14 @@ import { defineSecret } from 'appbee';
 export default defineSecret({
 	core: {
 		secret: process.env.APP_SECRET!, // at least 32 random characters; shorter stops production
-		tokenExpiresIn: '2h' // seconds, a duration such as '2h', or false. Default: '1d'
+		tokenExpiresIn: '2h', // seconds, a duration such as '2h', or false. Default: '1d'
+		encryptionKey: process.env.APP_ENCRYPTION_KEY // only for utils.useEncrypt; also 32 or more
 	}
 });
 ```
 
-`core` is required, and it alone holds `secret` and `tokenExpiresIn`: one secret signs and checks
-the tokens of every tenant. Add your own settings next to them, and in a multi-tenant app give each
+`core` is required, and it alone holds `secret`, `tokenExpiresIn` and `encryptionKey`: one secret signs
+and checks the tokens of every tenant, and one key encrypts for all of them (see Encrypted fields). Add your own settings next to them, and in a multi-tenant app give each
 tenant a key of its own, named as in `config/store.ts`. appbee doesn't read your settings; it hands
 them back with `utils.useSecurity`. Give their shape as the type argument, leaving out `secret`:
 
@@ -347,7 +357,8 @@ post('/pay', async (req, res) => {
   no tenant is passed, or when `config/security.ts` has no key for it. A tenant only needs a key if
   your code reads its settings. One found through `config/tenants.ts` can bring its settings with
   it (see Adding tenants without a restart).
-- `secret` or `tokenExpiresIn` on a tenant stops the app at start-up: tokens use `core`'s.
+- `secret`, `tokenExpiresIn` or `encryptionKey` on a tenant stops the app at start-up: appbee uses
+  `core`'s.
 - Call it inside handlers, jobs and functions, after `serve` or `work` has loaded the
   configuration; before that it throws.
 - The flat form of 2.0, `defineSecret({ secret, tokenExpiresIn, ... })`, still works: it is read as
@@ -1523,6 +1534,7 @@ export default defineTenants({
 ```
 
 On MongoDB, give `{ type: 'mongodb', connectionString: process.env.MONGO_URL, database }` as `store`.
+Store secrets such as `paymentsKey` encrypted, and decrypt them in `resolve` (see Encrypted fields).
 
 To add a tenant, do these in order. Its next request works:
 
@@ -1634,20 +1646,23 @@ A login that can only reach its own database limits what a mistake or a leaked p
 in `resolve`:
 
 ```ts
-import { defineTenants } from 'appbee';
-import { decrypt } from '../lib/crypto.js'; // your own
+import { defineTenants, utils } from 'appbee';
 
 export default defineTenants({
 	async resolve(name, { model }) {
-		const { data: tenant, error } = await model.Tenants({}).find({ query: { name } });
+		const { data: tenant, error } = await model.Tenants({}).find({
+			query: { name },
+			relaxExclude: true // the login is in the model's excludes
+		});
 		if (error) throw new Error(error);
 		if (!tenant?.active) return undefined;
+		const { decrypt } = await utils.useEncrypt();
 		return {
 			store: {
 				type: 'pg',
 				host: process.env.DB_HOST, // or tenant.host, for tenants on different servers
 				user: tenant.user,
-				password: decrypt(tenant.password),
+				password: await decrypt(tenant.password),
 				database: tenant.database
 			}
 		};
@@ -1655,8 +1670,9 @@ export default defineTenants({
 });
 ```
 
-- Store the password encrypted, with the key kept outside the database. Don't hash it with
-  `utils.useEncrypt`: the database needs the password itself, and a hash can't be turned back.
+- Encrypt the password with `utils.useEncrypt` before you create or update the record, as
+  `password: await encrypt(password)` (see Encrypted fields). Don't hash it with `utils.useHash`: the
+  database needs the password itself, and a hash can't be turned back.
 - Give the `Tenants` model no routes, and name the login's fields in its `excludes`, so that only
   `resolve` reads them (see Extending the Tenants model).
 - To change a password, change it in the database, update the record and call
@@ -1706,8 +1722,7 @@ update them, so declare those with `v.optional` or fill them in first.
 
 ```ts
 // config/tenants.ts
-import { defineTenants } from 'appbee';
-import { decrypt } from '../lib/crypto.js'; // your own
+import { defineTenants, utils } from 'appbee';
 import type { Tenant } from '../modules/tenants/model.js';
 
 export type TenantSettings = Pick<Tenant, 'plan' | 'maxUsers'>;
@@ -1720,8 +1735,15 @@ export default defineTenants({
 		if (!tenant?.active) return undefined;
 		const { database, user, password, plan, maxUsers } = tenant;
 		const settings: TenantSettings = { plan, maxUsers };
+		const { decrypt } = await utils.useEncrypt();
 		return {
-			store: { type: 'pg', host: process.env.DB_HOST, database, user, password: decrypt(password) },
+			store: {
+				type: 'pg',
+				host: process.env.DB_HOST,
+				database,
+				user,
+				password: await decrypt(password)
+			},
 			security: settings
 		};
 	}
@@ -1981,7 +2003,7 @@ post('/login', async (req, res) => {
 		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
 	}
 
-	const { verify } = await utils.useEncrypt();
+	const { verify } = await utils.useHash();
 	if (!user || !(await verify(password, user.password))) {
 		return res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Wrong email or password.' });
 	}
@@ -2037,8 +2059,9 @@ Without `core.secret`, `sign` and `verify` both resolve to `undefined` and log a
 
 ## Password hashes
 
-`utils.useEncrypt()` resolves to `{ hash, verify }`, for storing passwords so that the database never
-holds them in plain text. `hash(plain)` makes a salted scrypt hash, and `verify(plain, stored)` says
+`utils.useHash()` resolves to `{ hash, verify }`, for storing the passwords people sign in with, so that
+the database never holds them in plain text. For a secret your app must read back, see Encrypted
+fields. `hash(plain)` makes a salted scrypt hash, and `verify(plain, stored)` says
 whether a password matches one. Hash when a user signs up:
 
 ```ts
@@ -2057,7 +2080,7 @@ const signupSchema = v.object({
 post('/signup', use.schema(signupSchema), async (req, res) => {
 	const { email, password } = (req.context as PostContext<{ email: string; password: string }>)
 		.data;
-	const { hash } = await utils.useEncrypt();
+	const { hash } = await utils.useHash();
 	const hashed = await hash(password);
 	if (!hashed) {
 		return res
@@ -2094,7 +2117,7 @@ post('/me/password', async (req, res) => {
 		includes: 'password'
 	});
 
-	const { verify, hash } = await utils.useEncrypt();
+	const { verify, hash } = await utils.useHash();
 	if (!user || !(await verify(current, user.password))) {
 		return res.status(StatusCodes.FORBIDDEN).json({ error: 'The current password is wrong.' });
 	}
@@ -2118,6 +2141,84 @@ post('/me/password', async (req, res) => {
 - `hash` resolves to `undefined` only if it fails, for a value that isn't a string. It hashes an empty
   string like any other, so check passwords' length before hashing, as `signupSchema` does.
 - Hashes made by appbee 1.x, with a shorter salt, still verify.
+
+## Encrypted fields
+
+`utils.useEncrypt()` resolves to `{ encrypt, decrypt }`, for secrets your app must read back, such as
+a tenant's database password or a customer's API key. Which one to use depends on whether you ever
+need the value again:
+
+|                 | `utils.useHash()`                 | `utils.useEncrypt()`                        |
+| --------------- | --------------------------------- | ------------------------------------------- |
+| Use it for      | the passwords people sign in with | passwords and keys your app sends elsewhere |
+| Getting it back | never; `verify` only compares     | `decrypt`, with the same key                |
+| Needs           | nothing                           | `encryptionKey` in `config/security.ts`     |
+| When it fails   | `undefined` or `false`            | throws                                      |
+
+Make a key with `openssl rand -base64 32`, and keep it outside the database and the repository:
+
+```ts
+// config/security.ts
+import { defineSecret } from 'appbee';
+
+export default defineSecret({
+	core: {
+		secret: process.env.APP_SECRET!,
+		encryptionKey: process.env.APP_ENCRYPTION_KEY! // not the same as secret
+	}
+});
+```
+
+Encrypt before you store, and name the field in the model's `excludes`:
+
+```ts
+// modules/integrations/controller.ts
+import { Route, StatusCodes, appState, use, utils, v, type PostContext } from 'appbee';
+
+const { post } = Route('Integrations', '/integrations');
+
+const schema = v.object({
+	data: v.object({ service: v.string(), apiKey: v.pipe(v.string(), v.minLength(1)) })
+});
+
+post('/', use.schema(schema), async (req, res) => {
+	const { service, apiKey } = (req.context as PostContext<{ service: string; apiKey: string }>)
+		.data;
+	const { encrypt } = await utils.useEncrypt();
+	const { model } = appState();
+	const { data, error, status } = await model.Integrations(req).create({
+		data: { service, apiKey: await encrypt(apiKey) }
+	});
+	if (error) {
+		return res.status(status ?? StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+	}
+	res.status(StatusCodes.CREATED).json({ data }); // without apiKey, with excludes: ['apiKey']
+});
+```
+
+Ask for the field and decrypt it where you use it:
+
+```ts
+const { data: integration } = await model.Integrations(req).find({
+	query: { id },
+	relaxExclude: true
+});
+const { decrypt } = await utils.useEncrypt();
+const apiKey = await decrypt(integration.apiKey);
+```
+
+- **Keep the key safe.** Without it, nothing it encrypted can be read again. Changing it has the same
+  effect, so back it up, and give the same key to every server and worker.
+- `encryptionKey` belongs on `core`, and one key serves every tenant; on a tenant it stops the app at
+  start-up. In production, so does one shorter than 32 characters.
+- Encryption is AES-256-GCM. `decrypt` throws when the key is a different one, when the stored value
+  was changed, and for a value `encrypt` didn't make, such as one still in plain text.
+- appbee doesn't encrypt for you: a model stores what you give it, so every `create` and `update` of
+  the field, the default handlers' included, needs an `encrypt`.
+- The same text encrypts differently each time, so you can't filter, search or put a unique index on
+  the field.
+- An encrypted value starts with `v1.` and is about a third longer than the text, plus 41 characters:
+  a 20-character password takes 67. Give the column room for it.
 
 ## Policies
 

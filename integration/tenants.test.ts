@@ -26,15 +26,16 @@ const selected = redisEnabled
 /** appbee keeps an app's state in its modules, so a fresh copy of them stands for a process. */
 const newProcess = async () => {
 	vi.resetModules();
-	const [server, worker, configurer, state, logger] = await Promise.all([
+	const [server, worker, configurer, state, security, logger] = await Promise.all([
 		import('$lib/rest/server.js'),
 		import('$lib/worker/worker.js'),
 		import('$lib/utils/configurer.js'),
 		import('$lib/tools/app-state.js'),
+		import('$lib/tools/security.js'),
 		import('$lib/tools/logger.js')
 	]);
 	logger.setLogLevel('silent');
-	return { ...server, ...worker, ...configurer, ...state };
+	return { ...server, ...worker, ...configurer, ...state, useEncrypt: security.useEncrypt };
 };
 
 type Admin = {
@@ -135,7 +136,10 @@ describe.each(selected)('tenants found while running, on %s', (name) => {
 	const provision = async (tenant: string) => {
 		await admin.create(tenant);
 		await admin.insertNote(tenant, `${tenant} note`);
-		await admin.register({ name: tenant, active: true, apiKey: `${tenant}-key`, plan: 'free' });
+		// Encrypted in the worker, as a provisioning job would; the server decrypts it in resolve.
+		const { encrypt } = await worker.useEncrypt();
+		const apiKey = await encrypt(`${tenant}-key`);
+		await admin.register({ name: tenant, active: true, apiKey, plan: 'free' });
 	};
 
 	beforeAll(async () => {
@@ -287,6 +291,18 @@ describe.each(selected)('tenants found while running, on %s', (name) => {
 		const { data } = await Tenants({}).find({ query: { name: 'acme' } });
 		expect(data).toMatchObject({ name: 'acme', plan: 'pro' });
 		expect(data).not.toHaveProperty('apiKey');
+	});
+
+	it("answers 503 when a tenant's stored secret can't be decrypted", async () => {
+		await admin.create('broken');
+		await admin.register({ name: 'broken', active: true, apiKey: 'plain-text', plan: 'free' });
+		expect((await get('/notes', 'broken')).status).toBe(503);
+
+		const { encrypt } = await worker.useEncrypt();
+		await admin.set('broken', { apiKey: await encrypt('mended') });
+		expect((await get('/notes/settings', 'broken')).body.data).toMatchObject({ apiKey: 'mended' });
+		await admin.set('broken', { active: false });
+		await worker.refreshTenant('broken');
 	});
 
 	it('visits every listed tenant in a loop, skipping one suspended meanwhile', async () => {

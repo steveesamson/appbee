@@ -1,4 +1,5 @@
 import { defineTenants } from '$lib/utils/helpers.js';
+import { useEncrypt } from '$lib/tools/security.js';
 import type { AppModel } from '$lib/types.js';
 import type { Tenant } from '../modules/tenants/model.js';
 import { connection } from '../connection.js';
@@ -20,7 +21,9 @@ export default defineTenants({
 		// A query on a unique key gives the one record.
 		const row = data as Tenant | undefined;
 		if (!row?.active) return undefined;
-		return { store: connection(name), security: { apiKey: row.apiKey, plan: row.plan } };
+		const { decrypt } = await useEncrypt();
+		const settings: TenantSettings = { apiKey: await decrypt(row.apiKey), plan: row.plan };
+		return { store: connection(name), security: settings };
 	},
 	async list({ model }) {
 		const { data, error } = await tenants(model).find({ query: {} });

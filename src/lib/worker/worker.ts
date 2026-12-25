@@ -29,6 +29,7 @@ export const createWorker = async (
 	const securityConfig = normalizeSecurity(security);
 	const coreSecurity = securityConfig.core;
 	checkSecretStrength(coreSecurity.secret);
+	checkSecretStrength(coreSecurity.encryptionKey, undefined, 'encryptionKey');
 	const { useMultiTenant, uploadDir = '', templateDir = '', appName = '' } = application;
 	const { plugins: plugin } = modules;
 	if (objectIsEmpty(bus)) {

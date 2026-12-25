@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import jwt from 'jsonwebtoken';
-import { useToken, useEncrypt } from './security.js';
+import { useToken, useHash } from './security.js';
 import { appState, workerState } from './app-state.js';
 import { decodeToken } from '$lib/rest/middlewares/session-user.js';
 import type { Request } from '$lib/types.js';
@@ -124,7 +124,7 @@ describe('decodeToken (session user)', () => {
 
 describe('password hashes', () => {
 	it('refuses malformed stored hashes instead of throwing', async () => {
-		const { verify } = await useEncrypt();
+		const { verify } = await useHash();
 		for (const stored of ['', 'nodot', '.salt', 'zz.salt', 'abcd.salt']) {
 			expect(await verify('pw', stored)).toBe(false);
 		}

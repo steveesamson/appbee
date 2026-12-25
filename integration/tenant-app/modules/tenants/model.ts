@@ -6,7 +6,7 @@ const schema = v.object({
 	id: v.optional(v.any()),
 	name: v.string(),
 	active: v.boolean(),
-	apiKey: v.string(),
+	apiKey: v.string(), // encrypted
 	plan: v.picklist(['free', 'pro'])
 });
 export type Tenant = Infer<typeof schema>;
