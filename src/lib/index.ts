@@ -92,6 +92,7 @@ export type {
 	IORoutes,
 	IOSocketRequest,
 	IncludeMap,
+	Job,
 	JobEvent,
 	JobEventData,
 	JobEventHandler,

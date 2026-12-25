@@ -42,6 +42,8 @@ Install the drivers for the stores you use:
   the worker: `utils.usePlugin('acl')` becomes `plugin.acl`.
 - `workerState().useJob` is gone. Take `job` from `workerState()`: `useJob('sendSms')` becomes
   `job.sendSms`.
+- `Job` is a new type for the entries of `Jobs` (see [Jobs](#jobs)). Entries written as function types
+  still work.
 
 ## Upgrading from 2.1
 
@@ -456,10 +458,12 @@ and the worker alike. It's typed for appbee's files: `application`, `store`, `te
 
 ```ts
 // jobs/welcome.ts
-import { log, utils } from 'appbee';
+import { log, utils, type Job } from 'appbee';
 import { mailer } from '../lib/mailer.js'; // your own mail client
 
-export const sendWelcome = async ({ email }: { email: string }): Promise<void> => {
+type Welcome = { email: string };
+
+export const sendWelcome: Job<Welcome> = async ({ email }) => {
 	const smtp = utils.useConfig('smtp');
 	if (!smtp) {
 		log.warn('config/smtp.ts is missing: no welcome e-mail sent.');
@@ -471,7 +475,7 @@ export const sendWelcome = async ({ email }: { email: string }): Promise<void> =
 
 declare global {
 	interface Jobs {
-		sendWelcome: (input: { email: string }) => Promise<void>;
+		sendWelcome: Job<Welcome>;
 	}
 }
 ```
@@ -1127,12 +1131,12 @@ Outside a request, parse with valibot directly:
 
 ```ts
 // jobs/import-posts.ts
-import { useSchema, v, workerState } from 'appbee';
+import { useSchema, v, workerState, type Job } from 'appbee';
 import { schema } from '../modules/posts/model.js';
 
 const { createSchema } = useSchema(schema);
 
-export const importPosts = async (rows: unknown[]): Promise<void> => {
+export const importPosts: Job<unknown[]> = async (rows) => {
 	const { model } = workerState();
 	const Posts = model.Posts({});
 	for (const row of rows) {
@@ -1143,7 +1147,7 @@ export const importPosts = async (rows: unknown[]): Promise<void> => {
 
 declare global {
 	interface Jobs {
-		importPosts: (rows: unknown[]) => Promise<void>;
+		importPosts: Job<unknown[]>;
 	}
 }
 ```
@@ -1545,12 +1549,12 @@ job suits the first three steps, since it needs no tenant's token and can be run
 
 ```ts
 // jobs/add-tenant.ts
-import { workerState } from 'appbee';
+import { workerState, type Job } from 'appbee';
 import { createDatabase, migrate } from '../lib/provision.js'; // your own; safe to run twice
 
 type NewTenant = { name: string; paymentsKey: string };
 
-export const addTenant = async ({ name, paymentsKey }: NewTenant): Promise<void> => {
+export const addTenant: Job<NewTenant> = async ({ name, paymentsKey }) => {
 	if (!/^[a-z][a-z0-9]{2,30}$/.test(name) || name === 'core') {
 		throw new Error(`'${name}' can't be a tenant's name.`);
 	}
@@ -1567,7 +1571,7 @@ export const addTenant = async ({ name, paymentsKey }: NewTenant): Promise<void>
 
 declare global {
 	interface Jobs {
-		addTenant: (tenant: NewTenant) => Promise<void>;
+		addTenant: Job<NewTenant>;
 	}
 }
 ```
@@ -1787,9 +1791,11 @@ requests use that one. To apply a change at once, call `utils.refreshTenant`:
 
 ```ts
 // jobs/suspend-tenant.ts
-import { utils, workerState } from 'appbee';
+import { utils, workerState, type Job } from 'appbee';
 
-export const suspendTenant = async ({ name }: { name: string }): Promise<void> => {
+type Suspension = { name: string };
+
+export const suspendTenant: Job<Suspension> = async ({ name }) => {
 	const { model } = workerState();
 	const { error } = await model.Tenants({}).update({ query: { name }, data: { active: false } });
 	if (error) throw new Error(error);
@@ -1798,7 +1804,7 @@ export const suspendTenant = async ({ name }: { name: string }): Promise<void> =
 
 declare global {
 	interface Jobs {
-		suspendTenant: (input: { name: string }) => Promise<void>;
+		suspendTenant: Job<Suspension>;
 	}
 }
 ```
@@ -2637,9 +2643,9 @@ the worker.
 
 ```ts
 // jobs/purge-drafts.ts
-import { log, workerState } from 'appbee';
+import { log, workerState, type Job } from 'appbee';
 
-export const purgeDrafts = async (role: string): Promise<void> => {
+export const purgeDrafts: Job<string> = async (role) => {
 	const { plugin } = workerState();
 	const acl = plugin.acl();
 	if (!acl.can(role, 'posts:delete')) {
@@ -2651,7 +2657,7 @@ export const purgeDrafts = async (role: string): Promise<void> => {
 
 declare global {
 	interface Jobs {
-		purgeDrafts: (role: string) => Promise<void>;
+		purgeDrafts: Job<string>;
 	}
 }
 ```
@@ -2732,26 +2738,39 @@ get('/:id/label', async (req, res) => {
 
 A job is a function exported from a file in `jobs/`, which the worker runs from a Redis queue
 (BullMQ), so slow work leaves the request. Every named export in `jobs/` becomes a job. Extend the
-global `Jobs` interface with each job's name and its function type; that type is what `job` from
+global `Jobs` interface with each job's name and its type; that type is what `job` from
 `workerState()` holds under that name. The server doesn't load jobs, so `appState()` has no `job`:
 
 ```ts
 // jobs/send-sms.ts
-import { log } from 'appbee';
+import { log, type Job } from 'appbee';
 
 type Sms = { to: string; text: string };
 
-export const sendSms = async ({ to, text }: Sms): Promise<void> => {
+export const sendSms: Job<Sms> = async ({ to, text }) => {
 	log.info(`SMS to ${to}: ${text}`);
 	// call your SMS provider here
 };
 
 declare global {
 	interface Jobs {
-		sendSms: (sms: Sms) => Promise<void>;
+		sendSms: Job<Sms>;
 	}
 }
 ```
+
+`Job` types what a job takes:
+
+| Type        | Call                             | Takes                                  |
+| ----------- | -------------------------------- | -------------------------------------- |
+| `Job<Sms>`  | `job.sendSms({ to, text })`      | an `Sms`; a misspelt field is an error |
+| `Job`       | `job.sendEmail({ to: 'a@b.c' })` | any object, unchecked                  |
+| `Job<void>` | `job.cleanUpSessions()`          | nothing                                |
+
+- Give the function and its `Jobs` entry the same type, as above. TypeScript doesn't compare the two.
+- A `Job` returns nothing. For one whose result you use, write its function type in `Jobs` instead,
+  such as `countPosts: () => Promise<number | undefined>`.
+- A queue's data isn't checked, whatever the type says: parse it in the job when it matters.
 
 The server adds a job to a queue (it needs `config/bus.ts`), and the worker runs it with
 `useWorker('sms').processJob(...)` as shown under [Server and worker](#server-and-worker):
@@ -3048,10 +3067,10 @@ following one:
 
 ```ts
 // jobs/newsletter.ts: e-mail every active user, 500 at a time
-import { log, utils, workerState } from 'appbee';
+import { log, utils, workerState, type Job } from 'appbee';
 import { sendMail } from '../lib/mail.js'; // your own mailer
 
-export const sendNewsletter = (): Promise<void> =>
+export const sendNewsletter: Job<void> = () =>
 	new Promise<void>((done) => {
 		const { model } = workerState();
 		const Users = model.Users({ source: utils.useSource('core') });
@@ -3074,7 +3093,7 @@ export const sendNewsletter = (): Promise<void> =>
 
 declare global {
 	interface Jobs {
-		sendNewsletter: () => Promise<void>;
+		sendNewsletter: Job<void>;
 	}
 }
 ```

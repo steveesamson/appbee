@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { base, clearMocks, mockModules } from '@testapp/index.js';
 import { work, createWorker } from './worker.js';
 import { workerState } from '../tools/app-state.js';
-import { utils } from '$lib/index.js';
+import { utils, type Job, type Params } from '$lib/index.js';
 
 describe('worker.js', async () => {
 	beforeAll(async () => {
@@ -34,6 +34,21 @@ describe('worker.js', async () => {
 			});
 		});
 	});
+	describe('Job', () => {
+		type Sms = { to: string; text: string };
+		it('takes any object, the type it is given, or nothing when that is void', () => {
+			expectTypeOf<Job>().parameters.toEqualTypeOf<[Params]>();
+			expectTypeOf<Job<Sms>>().parameters.toEqualTypeOf<[Sms]>();
+			expectTypeOf<Job<Sms>>().returns.toEqualTypeOf<void | Promise<void>>();
+			const sendSms = vi.fn<Job<Sms>>();
+			const cleanUp = vi.fn<Job<void>>();
+			sendSms({ to: '+2348000000000', text: 'Hi' });
+			// @ts-expect-error a misspelt field
+			sendSms({ too: '+2348000000000', text: 'Hi' });
+			cleanUp();
+			expect(cleanUp).toHaveBeenCalledWith();
+		});
+	});
 	describe('startWorker', async () => {
 		describe('Definition', async () => {
 			it('expects startWorker to be defined ', async () => {
@@ -56,7 +71,8 @@ describe('worker.js', async () => {
 				const workerApp = vi.fn(() => {
 					const { plugin, job } = workerState();
 					expect(plugin.listFolders('any')).toBe('listFolders');
-					expect(job).toHaveProperty('loadSMS', expect.any(Function));
+					expect(job.loadSMS).toBeTypeOf('function');
+					expectTypeOf(job.loadSMS).toEqualTypeOf<Job<void>>();
 				});
 				await work(base, workerApp);
 				expect(workerApp).toHaveBeenCalledOnce();

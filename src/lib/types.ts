@@ -586,6 +586,12 @@ export type Use = {
 
 export type ToObjectId = (value: any) => any | any[];
 
+/**
+ * A function in jobs/, for an app's `Jobs` entries: `Job` takes any object, `Job<Sms>` takes an
+ * `Sms` and `Job<void>` takes nothing. Not BullMQ's Job, which is what a queue hands to a worker.
+ */
+export type Job<T = Params> = (param: T) => void | Promise<void>;
+
 export type WorkerState = {
 	env: {
 		APP_NAME: string;
