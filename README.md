@@ -10,7 +10,8 @@ broadcasts.
 - **Routes** with default CRUD handlers, schema validation ([valibot](https://valibot.dev)) and
   read/write guards against operator injection and table-wide updates.
 - **Real time**: model changes are broadcast over Socket.IO, scaled with a Redis adapter.
-- **Background work**: BullMQ job queues, cron jobs and a worker process.
+- **Background work**: BullMQ job queues, cron jobs, services (schedules managed while the app
+  runs) and a worker process.
 - **Security helpers**: JWT tokens (HS256), scrypt password hashes, captchas, policies and
   multi-tenancy.
 
@@ -44,6 +45,8 @@ Install the drivers for the stores you use:
   `job.sendSms`.
 - `Job` is a new type for the entries of `Jobs` (see [Jobs](#jobs)). Entries written as function types
   still work.
+- New: `services: true` in `config/application.ts` keeps scheduled jobs in a table, with routes to
+  start, stop and disable them (see [Services](#services)).
 
 ## Upgrading from 2.1
 
@@ -2771,6 +2774,8 @@ declare global {
 - A `Job` returns nothing. For one whose result you use, write its function type in `Jobs` instead,
   such as `countPosts: () => Promise<number | undefined>`.
 - A queue's data isn't checked, whatever the type says: parse it in the job when it matters.
+- A job run by a service gets a second argument, `{ source, context: { tenant } }`, to give to a model
+  (see [Services](#services)). It is `undefined` in your own calls unless you pass one.
 
 The server adds a job to a queue (it needs `config/bus.ts`), and the worker runs it with
 `useWorker('sms').processJob(...)` as shown under [Server and worker](#server-and-worker):
@@ -3370,60 +3375,177 @@ add({
 
 ### Schedules kept in the database
 
-Schedules added in code are lost when the worker restarts. To keep schedules that users create, store
-them in a model named `Service`, and call `init` when the worker starts. `init` reads every `Service`
-record whose `status` is `'running'` or `'starting'` and queues each, with `command: 'start'`, on the
-`cronJobs` queue. Your worker turns each job back into a cron:
+Schedules added in code are lost when the worker restarts, and can't be changed while it runs. For
+schedules that people manage, use Services, below.
+
+## Services
+
+A service runs a job on a schedule kept in the database, so people can add, change, start and stop
+schedules while the app runs. Turn services on in `config/application.ts`:
 
 ```ts
-// modules/service/model.ts (SQL; on MongoDB, id: x.objectId())
-import { defineModel, v } from 'appbee';
-
-const schema = v.object({
-	id: v.number(),
-	name: v.string(),
-	action: v.string(), // the job to run, from jobs/
-	cronExpression: v.string(),
-	timeZone: v.string(),
-	params: v.string(), // JSON, passed to the job
-	createdBy: v.number(),
-	status: v.picklist(['running', 'starting', 'stopped'])
-});
-
-export default defineModel<typeof schema>({ schema, insertKey: 'id', uniqueKeys: ['id'] });
+// config/application.ts, among the other settings
+services: true, // or { mountPoint: '/platform/services', concurrency: 10 }
 ```
+
+They need `config/bus.ts`, a running worker, and a SQL or MongoDB `core`. appbee adds a `Services`
+model on `core` and these routes:
+
+| Request                      | Does                                                           |
+| ---------------------------- | -------------------------------------------------------------- |
+| `GET /services/:id?`         | lists services or gives one, with the usual filters and paging |
+| `POST /services`             | creates one, `stopped`                                         |
+| `PUT /services/:id`          | changes one; a running one is rescheduled                      |
+| `DELETE /services/:id`       | takes one off the schedule and deletes it                      |
+| `POST /services/:id/start`   | starts a stopped one                                           |
+| `POST /services/:id/stop`    | stops it                                                       |
+| `POST /services/:id/disable` | stops it, and refuses `start` until it is enabled              |
+| `POST /services/:id/enable`  | makes a disabled one `stopped`                                 |
+
+### Who may use them
+
+Whoever can call these routes can run any job with any params, so the app doesn't start until
+`config/policy.ts` has a rule for each. Global rules (`'*'`) don't count:
 
 ```ts
-// worker.ts
-import { work, workerState, utils } from 'appbee';
+// config/policy.ts
+import { definePolicy } from 'appbee';
 
-await work(import.meta.dirname, () => {
-	const { useWorker, job } = workerState();
-	const { add, init } = utils.useCronMaster;
-
-	const cronJobsWorker = useWorker('cronJobs');
-	cronJobsWorker.processJob(async ({ data }) => {
-		const { id, name, action, cronExpression, timeZone, params, command } = data;
-		if (command === 'start') {
-			const run = job[action as keyof Jobs];
-			add({
-				key: `service-${id}`,
-				name,
-				schedule: cronExpression,
-				timeZone,
-				enabled: true,
-				immediate: false,
-				task: () => run(JSON.parse(params))
-			});
-		}
-	});
-
-	init({ source: utils.useSource('core') });
+export default definePolicy({
+	'*': 'isSignedIn',
+	get: { '/services/:id?': 'isAdmin' },
+	post: {
+		'/services': 'isAdmin',
+		'/services/:id/start': 'isAdmin',
+		'/services/:id/stop': 'isAdmin',
+		'/services/:id/disable': 'isAdmin',
+		'/services/:id/enable': 'isAdmin'
+	},
+	put: { '/services/:id': 'isAdmin' },
+	delete: { '/services/:id': 'isAdmin' }
 });
 ```
 
-Each job's data holds the record's `id`, `name`, `action`, `timeZone`, `cronExpression`, `params`
-and `createdBy`, plus `command`. `init` only queues the jobs; what a job does is up to your worker.
+### The table
+
+MongoDB needs no set-up. On SQL, create the table on `core` with your migrations. On PostgreSQL:
+
+```sql
+create table services (
+	id serial primary key,
+	name varchar(255) not null,
+	"jobName" varchar(255) not null,
+	"cronExpression" varchar(255) not null,
+	"timeZone" varchar(64) not null,
+	params text not null, -- JSON; jobs and clients get an object
+	explanation text not null,
+	tenant varchar(255) not null,
+	status varchar(16) not null,
+	error text not null,
+	"createdAt" varchar(32) not null,
+	"createdBy" varchar(255) not null
+);
+```
+
+### Creating and starting one
+
+```ts
+// POST /services
+//   { "data": { "name": "Weekly digest", "jobName": "sendDigest", "cronExpression": "0 8 * * 1",
+//               "timeZone": "Africa/Lagos", "params": { "top": 5 }, "explanation": "For managers" } }
+//   201 { data: { id: 1, name: 'Weekly digest', ..., status: 'stopped', createdBy: '7' } }
+// POST /services/1/start
+//   200 { data: { id: 1, ..., status: 'starting' } }
+// GET /services/1
+//   200 { data: { id: 1, ..., status: 'running', error: '' } }
+```
+
+- `name`, `jobName` and `cronExpression` are required. `cronExpression` is as in [Crons](#crons), with
+  optional seconds. `timeZone` defaults to the worker's own.
+- appbee sets `status`, `tenant`, `createdAt`, `createdBy` (the token's `id`) and `error`; a client's
+  values for them are ignored.
+- `start` and `stop` answer before the worker has acted, usually with `starting` or `stopping`. Read
+  the service again to see `running` or `stopped`. Without a worker it stays as it is until one runs.
+- Only the worker knows the jobs, so a wrong `jobName` shows after `start`: the service goes back to
+  `stopped`, and `error` says why.
+- A request that doesn't fit the state, such as starting a disabled service, answers 409.
+- Changes to services aren't broadcast to sockets, since `params` may be private.
+
+### The job
+
+The job gets the service's `params`, and what a model needs to reach the right database:
+
+```ts
+// jobs/send-digest.ts
+import { log, workerState, type Job } from 'appbee';
+
+type Digest = { top: number };
+
+export const sendDigest: Job<Digest> = async ({ top }, req = { context: {} }) => {
+	const { model } = workerState();
+	const { data, error } = await model.Posts(req).find({ query: {}, limit: top });
+	if (error) throw new Error(error);
+	log.info(`Digest for ${req.context.tenant ?? 'everyone'}`, data);
+};
+
+declare global {
+	interface Jobs {
+		sendDigest: Job<Digest>;
+	}
+}
+```
+
+- Each run happens once, however many workers there are: the schedule is in Redis. Run the same jobs
+  in every worker, since any of them may run a service or check its `jobName`.
+- `params` are read at each run, so a change counts from the next one. They come from a client and
+  aren't checked against the job's type.
+- A run that fails is logged and not repeated; the next one comes on time. `error` is only about
+  starting.
+- Runs of one service overlap when one takes longer than the time between them.
+- Stopping lets a run that has begun finish.
+- `concurrency` is how many runs one worker process handles at once, 10 by default.
+- Queues in Redis are named after `appName`, so apps sharing a Redis need different names.
+
+### In a multi-tenant app
+
+All services are in one table on `core`, each with its `tenant`. A request reaches only the services of
+its token's tenant, and their jobs get that tenant's connection.
+
+### From your own code
+
+`utils.useServices(tenant)` manages services from the server or the worker, for example to give each
+new tenant its schedules. A single-tenant app leaves `tenant` out; a multi-tenant one must name it.
+
+```ts
+// jobs/add-tenant-schedules.ts
+import { utils, type Job } from 'appbee';
+
+export const addTenantSchedules: Job<string> = async (tenant) => {
+	const { create, start } = utils.useServices(tenant);
+	const { data, error } = await create(
+		{
+			name: 'Weekly digest',
+			jobName: 'sendDigest',
+			cronExpression: '0 8 * * 1',
+			params: { top: 5 }
+		},
+		'provisioning' // createdBy
+	);
+	if (error || !data) throw new Error(error);
+	const started = await start(data.id);
+	if (started.error) throw new Error(started.error);
+};
+
+declare global {
+	interface Jobs {
+		addTenantSchedules: Job<string>;
+	}
+}
+```
+
+It also has `find`, `update(id, input)`, `remove(id)`, `stop`, `disable` and `enable`, which answer with
+`{ data }` or `{ error, status }` as models do. Change services through it or the routes, not through
+the `Services` model, which doesn't tell the worker.
 
 ## Logging
 

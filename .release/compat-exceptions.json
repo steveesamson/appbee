@@ -237,6 +237,11 @@
 				"export": "utils",
 				"check": "value",
 				"reason": "utils.usePlugin is gone; plugin from appState() or workerState() gives the same functions (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
+			},
+			{
+				"export": "Utils",
+				"check": "input",
+				"reason": "Utils gained useServices. Utils is the type of appbee's own utils object, which apps call but never build, so no app code constructs one. Callers are unaffected."
 			}
 		],
 		"tests": [

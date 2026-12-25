@@ -105,4 +105,4 @@ const handleDelete = (getModel: GetModel) => async (req: Request, res: Response)
 	res.status(StatusCodes.OK).json({ data });
 };
 
-export { handleGet, handleCreate, handleUpdate, handleDelete };
+export { sendModelError, handleGet, handleCreate, handleUpdate, handleDelete };

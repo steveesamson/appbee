@@ -10,6 +10,7 @@ import * as usefetch from '$lib/tools/use-fetch.js';
 import resolveAsyncAwait from '$lib/tools/resolve-asyn-await.js';
 import { useDataLoader } from '$lib/tools/data-loader.js';
 import { useDataPager } from '$lib/tools/data-pager.js';
+import { useServices } from '$lib/services/index.js';
 import { useCronMaster } from '$lib/tools/cron-master.js';
 import {
 	listTenants,
@@ -121,6 +122,12 @@ export type {
 	RouteMethods,
 	SecretConfig,
 	SecurityCore,
+	Service,
+	ServiceInput,
+	ServiceResult,
+	Services,
+	ServicesConfig,
+	ServiceStatus,
 	SMTPConfig,
 	Source,
 	SqlPipeline,
@@ -163,6 +170,7 @@ export const utils: Utils = {
 	useConfig,
 	useToken,
 	useSecurity,
+	useServices,
 	useHash,
 	useEncrypt,
 	asArray

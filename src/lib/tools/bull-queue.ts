@@ -11,7 +11,9 @@ import { log } from '$lib/tools/logger.js';
  * app's client: bullmq connects it, takes extra blocking connections from it, and closes it when
  * the queue closes, which must not close the client the bus and the rest of the app share.
  */
-const ownConnection = (client: RedisClientType) => ({ connection: client.duplicate() });
+export const ownConnection = (client: RedisClientType): { connection: RedisClientType } => ({
+	connection: client.duplicate()
+});
 
 class BullQueue implements BeeQueueType {
 	queue: Queue | undefined = undefined;

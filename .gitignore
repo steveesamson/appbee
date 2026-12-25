@@ -29,3 +29,4 @@ vite.config.ts.timestamp-*
 
 # Written by the integration test app when it starts
 /integration/tenant-app/types
+/integration/service-app/types

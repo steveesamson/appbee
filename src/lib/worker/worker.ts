@@ -2,7 +2,14 @@ import { existsSync as x } from 'fs';
 import { join } from 'path';
 import type { Params, WorkerApp } from '$lib/types.js';
 import { workerState } from '../tools/app-state.js';
-import { configureWorker, components, connectTenantBus } from '../utils/configurer.js';
+import {
+	configureWorker,
+	components,
+	connectTenantBus,
+	useSource,
+	useTenant
+} from '../utils/configurer.js';
+import { connectServices, startServices } from '../services/index.js';
 import objectIsEmpty from '../utils/object-is-empty.js';
 import { normalizeSecurity, readTokenSecret } from '../tools/security.js';
 import { runShutdown } from '../tools/shutdown.js';
@@ -62,6 +69,7 @@ export const createWorker = async (
 	const subscriber = await connectDuplicate(redisClient, `${profile}-subscriber`);
 	const useBus = initEventBus({ redisClient, subscriber, profile });
 	connectTenantBus(useBus);
+	await connectServices(components, redisClient);
 	const { useQueue, useWorker } = initQueue(redisClient);
 	workerState({
 		useQueue,
@@ -71,6 +79,8 @@ export const createWorker = async (
 	});
 
 	app();
+	// After the app's own set-up, which the jobs may rely on.
+	await startServices(components, { client: redisClient, useSource, useTenant });
 };
 
 /**

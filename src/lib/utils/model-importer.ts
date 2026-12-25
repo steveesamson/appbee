@@ -6,7 +6,7 @@ import type { BeeBase } from './valibot/schema.js';
 
 const schemas: Record<string, BeeBase> = {};
 
-const addSchema = <T extends BeeBase>(name: string, schema: T) => {
+export const addSchema = <T extends BeeBase>(name: string, schema: T) => {
 	schemas[name] = schema;
 };
 export const getSchema = (modelName: string): BeeBase => {

@@ -300,6 +300,64 @@ export type AppConfig = {
 	bodyLimit?: number;
 	/** Multipart upload limits. Defaults: 10 MiB per file, 10 files, 100 fields, 1 MiB per field. */
 	uploadLimits?: { fileSize?: number; files?: number; fields?: number; fieldSize?: number };
+	/** Scheduled jobs kept in a Services table, with routes to manage them. Default: off. */
+	services?: boolean | ServicesConfig;
+};
+
+export type ServicesConfig = {
+	/** Where the routes go. Default '/services'. */
+	mountPoint?: `/${string}`;
+	/** How many runs one worker process handles at once. Default 10. */
+	concurrency?: number;
+};
+
+export type ServiceStatus = 'stopped' | 'starting' | 'running' | 'stopping' | 'disabled';
+
+/** What describes a service: a job, and when to run it. */
+export type ServiceInput = {
+	name: string;
+	/** A job in jobs/, by its exported name. */
+	jobName: string;
+	cronExpression: string;
+	/** An IANA name such as 'Africa/Lagos'. Default: the worker's own time zone. */
+	timeZone?: string;
+	/** Given to the job. */
+	params?: Params;
+	explanation?: string;
+};
+
+export type Service = Required<ServiceInput> & {
+	/** A number on SQL, an ObjectId on MongoDB. */
+	id: any;
+	status: ServiceStatus;
+	/** Why the service could not start, or ''. */
+	error: string;
+	/** The tenant it belongs to; '' in a single-tenant app. */
+	tenant: string;
+	createdAt: string;
+	createdBy: string;
+};
+
+export type ServiceResult = {
+	data?: Service;
+	error?: string;
+	status?: number;
+};
+
+/** What `utils.useServices(tenant)` gives. */
+export type Services = {
+	find: (options?: FindOptions) => Promise<FindData>;
+	create: (input: ServiceInput, createdBy?: string) => Promise<ServiceResult>;
+	update: (id: unknown, input: Partial<ServiceInput>) => Promise<ServiceResult>;
+	/** Takes it off the schedule and deletes it. */
+	remove: (id: unknown) => Promise<ServiceResult>;
+	/** Asks the worker to schedule a stopped service. */
+	start: (id: unknown) => Promise<ServiceResult>;
+	stop: (id: unknown) => Promise<ServiceResult>;
+	/** Stops it, and refuses `start` until `enable`. */
+	disable: (id: unknown) => Promise<ServiceResult>;
+	/** Makes a disabled service stopped, so it can be started. */
+	enable: (id: unknown) => Promise<ServiceResult>;
 };
 
 export type ViewConfig = {
@@ -569,6 +627,8 @@ export type Utils = {
 	listTenants: () => Promise<string[]>;
 	useToken: () => Promise<Token>;
 	useSecurity: <T extends object = Params>(tenant?: string) => T;
+	/** Manages services; a multi-tenant app names the tenant. Needs `services` in config/application.ts. */
+	useServices: (tenant?: string) => Services;
 	/** Hashes the passwords people sign in with; a hash can't be turned back. */
 	useHash: () => Promise<Hash>;
 	/** Encrypts secrets the app must read back, with `encryptionKey` in config/security.ts. */
@@ -589,8 +649,12 @@ export type ToObjectId = (value: any) => any | any[];
 /**
  * A function in jobs/, for an app's `Jobs` entries: `Job` takes any object, `Job<Sms>` takes an
  * `Sms` and `Job<void>` takes nothing. Not BullMQ's Job, which is what a queue hands to a worker.
+ * A service also gives its job `req`, to hand to a model: `{ source, context: { tenant } }`.
  */
-export type Job<T = Params> = (param: T) => void | Promise<void>;
+export type Job<T = Params> = (
+	param: T,
+	req?: RequestAware<{ tenant?: string }>
+) => void | Promise<void>;
 
 export type WorkerState = {
 	env: {

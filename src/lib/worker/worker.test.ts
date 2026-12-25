@@ -37,8 +37,8 @@ describe('worker.js', async () => {
 	describe('Job', () => {
 		type Sms = { to: string; text: string };
 		it('takes any object, the type it is given, or nothing when that is void', () => {
-			expectTypeOf<Job>().parameters.toEqualTypeOf<[Params]>();
-			expectTypeOf<Job<Sms>>().parameters.toEqualTypeOf<[Sms]>();
+			expectTypeOf<Job>().parameter(0).toEqualTypeOf<Params>();
+			expectTypeOf<Job<Sms>>().parameter(0).toEqualTypeOf<Sms>();
 			expectTypeOf<Job<Sms>>().returns.toEqualTypeOf<void | Promise<void>>();
 			const sendSms = vi.fn<Job<Sms>>();
 			const cleanUp = vi.fn<Job<void>>();

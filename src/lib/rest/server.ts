@@ -1,3 +1,4 @@
+import { connectServices } from '../services/index.js';
 import { join } from 'node:path';
 import express, { Router } from 'express';
 import compression from 'compression';
@@ -96,6 +97,7 @@ export const createRestServer = async (
 		const subscriber = await connectDuplicate(redisClient, `${profile}-subscriber`);
 		const useBus = initEventBus({ redisClient, subscriber, profile });
 		connectTenantBus(useBus);
+		await connectServices(components, redisClient);
 		const { useQueue, useWorker } = initQueue(redisClient);
 		appState({
 			useQueue,

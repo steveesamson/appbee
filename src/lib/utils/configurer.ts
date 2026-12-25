@@ -26,6 +26,7 @@ import restRouter from '../rest/rest-router.js';
 import { asyncHandler } from '../rest/async-handler.js';
 import { configurePolicies } from './configure-policies.js';
 import { useGlobals } from './use-globals.js';
+import { configureServices, configureServiceRoutes } from '$lib/services/index.js';
 import { appState } from '$lib/tools/app-state.js';
 import { decodeToken } from '$lib/rest/middlewares/session-user.js';
 import { AUTHENTICATED_ROOM, tenantRoom } from './model-types/index.js';
@@ -270,6 +271,7 @@ const configureRestServer = async (base: string, extension: Params = {}) => {
 		useSource,
 		multiTenant: configuration.application?.useMultiTenant === true
 	});
+	configureServices(components, useSource);
 	await useGlobals(isDev, base, components.models);
 	//Load middlewares
 	components.modules.middlewares = await loadMiddlewares();
@@ -278,6 +280,7 @@ const configureRestServer = async (base: string, extension: Params = {}) => {
 
 	//Load controllers
 	components.modules.controllers = await loadControllers();
+	configureServiceRoutes(components);
 
 	components.modules.plugins = await loadPlugins();
 };
@@ -300,6 +303,7 @@ const configureWorker = async (base: string, extension: Params = {}) => {
 		useSource,
 		multiTenant: configuration.application?.useMultiTenant === true
 	});
+	configureServices(components, useSource);
 	await useGlobals(isDev, base, components.models);
 	components.modules.plugins = await loadPlugins();
 	components.modules.jobs = await loadJobs();
