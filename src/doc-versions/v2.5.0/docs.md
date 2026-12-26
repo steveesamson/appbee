@@ -62,6 +62,15 @@ Install the drivers for the stores you use:
 | Oracle     | `oracledb`             |
 | Redis bus  | `redis` (5.1 or later) |
 
+## Upgrading from 2.4
+
+- `migrate(base, { connection })` in an app without `useMultiTenant: true` now runs `migrations/core`. It
+  used to run `migrations/tenant` in every app.
+- An app without `useMultiTenant: true` that has a `migrations/tenant` folder now skips it with a warning,
+  instead of stopping every command. It still stops when that is the only folder.
+- `identify` in `config/tenants.ts` is new and optional: it names a tenant from the hostname, so sign-in
+  can live in the multi-tenant app (see Choosing the tenant from the hostname).
+
 ## Upgrading from 2.2
 
 - `utils.usePlugin` is gone. Take `plugin` from `appState()` on the server, or from `workerState()` in
@@ -201,7 +210,9 @@ my-app/
   crons/             defineCron schedules that the worker adds
 ```
 
-Every folder is optional except `config/` and `modules/`. When `NODE_ENV` is `development` appbee
+Every folder is optional except `config/` and `modules/`. Each folder in `modules/` needs a
+`controller.ts`, or the server doesn't start; for a model without routes, put `export {};` in it. A module
+without a `model.ts` is fine: its routes have handlers of their own. When `NODE_ENV` is `development` appbee
 loads the `.ts` files directly; otherwise it loads the compiled `.js` files, so run it from your
 build output in production.
 
@@ -259,6 +270,83 @@ process.on('SIGTERM', async () => {
 Each process has its own state. On the server, `appState()` holds the models, plugins, queues,
 bus and settings. In the worker, take them, and the jobs, from `workerState()`: `appState()` belongs to the server
 and is empty there. Jobs, crons and anything else the worker runs use `workerState()`.
+
+### What the state holds
+
+`appState()` on the server and `workerState()` in the worker give the same things, except where noted:
+
+| Key               | What it is                                                                  |
+| ----------------- | --------------------------------------------------------------------------- |
+| `model`           | The models, by name: `model.Posts(req)` (see Models)                        |
+| `plugin`          | The functions in `plugins/` (see Plugins)                                   |
+| `job`             | The functions in `jobs/`; worker only (see Jobs)                            |
+| `env`             | Settings and folders, listed below                                          |
+| `useBus()`        | Events and broadcasts (see Events between processes)                        |
+| `useQueue(name)`  | A queue to add jobs to; on the server only with `config/bus.ts`             |
+| `useWorker(name)` | The other end of a queue, which runs its jobs                               |
+| `useRedis()`      | The Redis client; on the server only with `config/bus.ts` (see Using Redis) |
+
+`env` saves you from building paths or reading the configuration again:
+
+| `env` key                              | Value                                                                            |
+| -------------------------------------- | -------------------------------------------------------------------------------- |
+| `APP_NAME`                             | `appName` in `config/application.ts`                                             |
+| `BASE_DIR`                             | The folder given to `serve` or `work`                                            |
+| `TEMPLATE_DIR`                         | `templateDir` in `config/application.ts`, inside `BASE_DIR`                      |
+| `UPLOAD_DIR`                           | The upload folder; see the note below                                            |
+| `isMultitenant`                        | Whether `useMultiTenant` is `true`                                               |
+| `APP_HOST`, `APP_PORT`, `MOUNT_PATH`   | Server only: where it listens, with the port it really got, and `mountRestOn`    |
+| `PUBLIC_DIR`, `STATIC_DIR`, `VIEW_DIR` | Server only: the static folder as a full path and as configured, and the views'  |
+| `resources`                            | Server only: `{ id, name, value }` for each module with a controller, and `Core` |
+| `IO`                                   | Server only: the Socket.IO server                                                |
+
+```ts
+// jobs/send-invoice.ts: fills templates/invoice.html, with templateDir: 'templates'
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { log, workerState, type Job } from 'appbee';
+
+type Invoice = { customer: string; total: string };
+
+export const sendInvoice: Job<Invoice> = async ({ customer, total }) => {
+	const { env } = workerState();
+	const template = await readFile(join(env.TEMPLATE_DIR, 'invoice.html'), 'utf8');
+	const html = template.replaceAll('{customer}', customer).replaceAll('{total}', total);
+	log.info(`${env.APP_NAME}: invoice for ${customer}, ${html.length} characters`);
+};
+
+declare global {
+	interface Jobs {
+		sendInvoice: Job<Invoice>;
+	}
+}
+```
+
+`resources` suits a screen where an admin picks what a role may reach:
+
+```ts
+// modules/resources/controller.ts
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { get } = Route('Resources', '/resources');
+
+get('/', (_req, res) => {
+	const { env } = appState();
+	res.status(StatusCodes.OK).json({ data: env.resources });
+	// [{ name: 'Posts', value: 'posts', id: 1 }, ..., { name: 'Core', value: 'core', id: 4 }]
+});
+```
+
+- Call `appState()` and `workerState()` inside handlers, jobs and functions. At the top of a module they
+  are still empty.
+- `UPLOAD_DIR` differs: on the server it is `staticDir` plus `uploadDir` (`public/uploads`), in the
+  worker `uploadDir` alone (`uploads`). To read an upload in a job, send its full path in the job's data.
+- `env` also holds the secrets of `config/security.ts`. Never send it whole to a client.
+
+**Types for your models.** With `NODE_ENV=development`, `serve` and `work` write
+`types/extensions.d.ts` in your app's folder. It declares every model, so `model.Posts` is known to
+TypeScript, and is written again when you add one. Let `tsconfig.json` include it and commit it; don't
+edit it. Your plugins and jobs declare themselves, as shown under Plugins and Jobs.
 
 ## Configuration
 
@@ -811,6 +899,56 @@ In your own handlers, add the condition to the query:
 
 A `PUT` that sets `deleted: true` still answers 404, because the pipeline hides the post once it is
 updated. To mark posts deleted, write a handler of its own that answers with the post as it was.
+
+### Hooks after a write
+
+`postCreate`, `postUpdate` and `postDestroy` run after the default routes have written, for work that
+follows every change: an activity log, a cache to clear, an e-mail to queue. Each receives the request and
+a list of the records, even when there is only one:
+
+```ts
+// modules/posts/model.ts
+import {
+	appState,
+	defineModel,
+	log,
+	v,
+	type AfterData,
+	type Infer,
+	type RequestAware
+} from 'appbee';
+
+const schema = v.object({ id: v.number(), title: v.string() });
+type Post = Infer<typeof schema>;
+
+const record = async (req: RequestAware, action: string, posts: AfterData<Post>) => {
+	const { model } = appState();
+	const Activities = model.Activities(req); // on the request's connection: its tenant's, say
+	for (const { id, title } of posts) {
+		const { error } = await Activities.create({ data: { action, postId: id, title } });
+		if (error) log.error(`Could not record '${action}' of post ${id}: ${error}`);
+	}
+};
+
+export default defineModel<typeof schema>({
+	schema,
+	insertKey: 'id',
+	uniqueKeys: ['id'],
+	postCreate: (req, posts) => record(req, 'create', posts),
+	postUpdate: (req, posts) => record(req, 'update', posts),
+	postDestroy: (req, posts) => record(req, 'destroy', posts)
+});
+```
+
+- They run for the default `post`, `put`, `patch` and `destroy` routes, over HTTP and the socket, and when
+  your own handler calls `publishCreate`, `publishUpdate` or `publishDestroy` (see
+  Realtime). Calling `create`, `update` or `destroy` on a model doesn't run them.
+- `Activities` above is a module of its own, with a `model.ts` and a `controller.ts`.
+- The answer doesn't wait for them, and they can't change it.
+- **Catch your own errors.** Nothing waits for a hook, so an error it throws is an unhandled rejection,
+  which stops Node.js. Model calls don't throw; they give `{ error }`, as above.
+- `req` holds `source`, `context` and, for a socket request, `io`. It has no `currentUser`: to store who
+  made a change, set it on the record in a pre-create routine or your own handler.
 
 ## Connections
 
@@ -1727,6 +1865,66 @@ post('/:id/avatar', async (req, res) => {
 
 Errors thrown or rejected in a handler are answered with a 500 instead of hanging the request.
 `head` and `options` have no default handler: declare them with your own.
+
+### Uploaded files
+
+A `multipart/form-data` request puts its files in `req.files` and its other fields, as strings, in
+`req.context.data`. Each file is a `MultiPartFile`, already saved in the system's temporary folder:
+
+| Property              | Value                                                                      |
+| --------------------- | -------------------------------------------------------------------------- |
+| `fieldname`           | The form field it came in                                                  |
+| `filename`, `ext`     | The name on the user's computer, and its extension with the dot            |
+| `mimetype`            | The type the browser claims; anyone can fake it                            |
+| `encoding`            | The transfer encoding, usually `7bit`                                      |
+| `path`                | Where the temporary file is                                                |
+| `renameTo(dir, name)` | Moves it to stay, and resolves to `{ data: { src, text } }` or `{ error }` |
+
+```ts
+// modules/documents/controller.ts
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { Route, StatusCodes, appState, type MultiPartFile, type PostContext } from 'appbee';
+
+const { post } = Route('Documents', '/documents');
+
+const ALLOWED = ['.pdf', '.docx'];
+const isAllowed = ({ ext }: MultiPartFile) => ALLOWED.includes(ext.toLowerCase());
+
+post('/', async (req, res) => {
+	const files = req.files ?? [];
+	if (!files.length || !files.every(isAllowed)) {
+		return res.status(StatusCodes.BAD_REQUEST).json({ error: 'Attach PDF or Word files.' });
+	}
+	const { folder } = (req.context as PostContext<{ folder: string }>).data;
+	const { env } = appState();
+	const saved: string[] = [];
+	for (const file of files) {
+		const name = `${randomUUID()}${file.ext.toLowerCase()}`;
+		const { error } = await file.renameTo(join(env.UPLOAD_DIR, 'documents'), name);
+		if (error) return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ error });
+		saved.push(`documents/${name}`);
+	}
+	res.status(StatusCodes.CREATED).json({ data: { folder, saved } });
+});
+```
+
+```ts
+// in the browser
+const form = new FormData();
+form.append('folder', 'contracts');
+for (const file of input.files) form.append('documents', file);
+await fetch('/documents', { method: 'POST', body: form }); // no content-type: the browser sets it
+// 201 { data: { folder: 'contracts', saved: ['documents/0b6f….pdf'] } }
+```
+
+- A file you don't move is deleted once the request is answered, so move it before you queue a job that
+  reads it.
+- `renameTo` creates the folder, and replaces a file with the same name. The name can't hold a folder:
+  `'a/b.pdf'` gives `{ error }`. Make the name yourself, as above, rather than use `filename`.
+- Files over `uploadLimits` in `config/application.ts` answer 413
+  `{ error: 'Upload exceeds the allowed size or count.' }`: by default 10 MiB a file and 10 files.
+- Files under `view.staticDir` are public. Set `uploadDir` with that in mind.
 
 ### Validating a request with `use.schema`
 
@@ -3714,6 +3912,148 @@ queue.on('failed', (event) => log.warn(event)); // { jobId: '8', failedReason: '
 
 A completed job is removed from Redis at once; the last 5000 failed jobs are kept.
 
+### Several kinds of job in one queue
+
+`addJob` takes a tag as its second argument, which the worker reads as `name`. Without one, the name is the
+queue's:
+
+```ts
+// modules/orders/controller.ts
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { post } = Route('Orders', '/orders');
+
+post('/:id/receipt', async (req, res) => {
+	const { useQueue } = appState();
+	const job = await useQueue!('mail').addJob({ orderId: Number(req.context.params.id) }, 'receipt');
+	res.status(StatusCodes.ACCEPTED).json({ data: { jobId: job.id } });
+});
+```
+
+```ts
+// worker.ts
+import { work, workerState } from 'appbee';
+
+await work(import.meta.dirname, () => {
+	const { useWorker, job: jobs } = workerState();
+	useWorker('mail').processJob(async ({ name, data }) => {
+		if (name === 'receipt') await jobs.sendReceipt(data);
+		else if (name === 'reminder') await jobs.sendReminder(data);
+		else throw new Error(`mail: unknown job '${name}'`); // it fails, and is kept
+	});
+});
+```
+
+- `useQueue(name)` adds jobs and `useWorker(name)` runs them; the other way round throws. Each gives the
+  same object every time for a name. The worker process has `useQueue` too, so a job can queue another.
+- Both have `on('completed' | 'failed', handler)`, which hears of the queue's jobs whichever process ran
+  them.
+
+## Events between processes
+
+The bus that broadcasts to sockets also carries events between your own processes. `useBus()`, from
+`appState()` or `workerState()`, gives `emit`, `on` and `once`. Here the worker announces that an import
+ended, and every server clears what it kept in memory:
+
+```ts
+// jobs/import-prices.ts
+import { workerState, type Job } from 'appbee';
+
+export const importPrices: Job<{ file: string }> = async ({ file }) => {
+	// ...read the file and store the prices
+	const { useBus } = workerState();
+	useBus().emit('shop:prices-imported', { file, count: 1200 });
+};
+
+declare global {
+	interface Jobs {
+		importPrices: Job<{ file: string }>;
+	}
+}
+```
+
+```ts
+// index.ts
+import { appState, log, serve } from 'appbee';
+import { priceCache } from './lib/price-cache.js'; // your own Map
+
+await serve(import.meta.dirname);
+
+const { useBus } = appState(); // after serve, which connects it
+const bus = useBus();
+
+const stop = bus.on('shop:prices-imported', ({ file, count }) => {
+	priceCache.clear();
+	log.info(`${count} prices from ${file}`);
+});
+bus.once('shop:prices-imported', () => log.info('The first import since start-up'));
+
+// stop() removes that listener only
+```
+
+| Call                      | What it does                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `emit(event, data)`       | Sends an object to every listener of the event, in every process, this one included |
+| `on(event, fn)`           | Calls `fn(data)` each time, and returns a function that stops it                    |
+| `once(event, fn)`         | Calls `fn(data)` the first time only                                                |
+| `broadcast(change, room)` | Sends a `comets` message to browsers instead (see Realtime)                         |
+
+- Without `config/bus.ts` a server's events stay in that process. With it they go through Redis, to every
+  process on that Redis, so start their names with your app's.
+- Data travels as JSON: a `Date` arrives as a string.
+- Events aren't kept. A process that is down misses them, and all that are up receive them. For work that
+  must be done, once, use a queue (see Jobs).
+
+### Using Redis
+
+`useRedis()` gives the connected [node-redis](https://github.com/redis/node-redis) client that appbee uses,
+for a cache or a counter of your own:
+
+```ts
+// plugins/cached.ts: keeps what load() gives for some seconds
+import { appState } from 'appbee';
+
+export const cached = async <T>(key: string, seconds: number, load: () => Promise<T>) => {
+	const { useRedis } = appState();
+	if (!useRedis) return load(); // no config/bus.ts
+	const redis = useRedis();
+	const kept = await redis.get(`shop:${key}`);
+	if (kept) return JSON.parse(kept) as T;
+	const value = await load();
+	await redis.set(`shop:${key}`, JSON.stringify(value), {
+		expiration: { type: 'EX', value: seconds }
+	});
+	return value;
+};
+
+declare global {
+	interface Plugins {
+		cached: <T>(key: string, seconds: number, load: () => Promise<T>) => Promise<T>;
+	}
+}
+```
+
+```ts
+// modules/rates/controller.ts
+import { Route, StatusCodes, appState, utils } from 'appbee';
+
+const { get } = Route('Rates', '/rates');
+
+get('/', async (_req, res) => {
+	const { plugin } = appState();
+	const rates = await plugin.cached('rates', 60, async () => {
+		const { data, error } = await utils.useFetch().get('/rates');
+		if (error) throw new Error(error);
+		return data;
+	});
+	res.status(StatusCodes.OK).json({ data: rates });
+});
+```
+
+- `appState()` is the server's, so this plugin doesn't cache in the worker. There, take `useRedis` from
+  `workerState()`, where it is always set.
+- Don't close the client or subscribe with it: appbee shares and closes it. For messages, use the bus.
+
 ## Loading related records
 
 A model's `resolveResult` receives the records each find returns, and returns them with fields
@@ -4283,6 +4623,771 @@ await serve(import.meta.dirname);
 ```
 
 The logger is set per process: set it in the worker's entry file too.
+
+## Exports
+
+Everything `appbee` exports, with where it is explained or an example. All of it comes from the one
+entry point: `import { serve, type Request } from 'appbee'`.
+
+### Functions and values
+
+| Export                                                                                                            | Use it to                                              | See                      |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------ |
+| `serve`, `close`                                                                                                  | Start and stop the server                              | Server and worker        |
+| `work`, `closeWorker`                                                                                             | Start and stop the worker                              | Server and worker        |
+| `appState`, `workerState`                                                                                         | Reach models, plugins, queues, the bus and settings    | What the state holds     |
+| `defineApp`, `defineStore`, `defineSecret`, `definePolicy`, `defineBus`, `defineView`, `defineSmtp`, `defineLDAP` | Write a file in `config/`                              | Configuration            |
+| `defineTenants`                                                                                                   | Find tenants while the app runs                        | Multi-tenancy            |
+| `defineModel`                                                                                                     | Describe a model                                       | Models                   |
+| `defineCron`                                                                                                      | Describe a schedule                                    | Crons                    |
+| `defineMigration`, `migrate`, `MigrationError`                                                                    | Change databases                                       | Migrations               |
+| `Route`, `definePreCreate`                                                                                        | Declare routes, and add fields before a default create | Routes                   |
+| `useSchema`                                                                                                       | Validate with a model's own rules                      | useSchema                |
+| `v`, `x`                                                                                                          | Write schemas: all of valibot, and `x.objectId()`      | Schemas and status codes |
+| `StatusCodes`                                                                                                     | Name HTTP statuses                                     | Schemas and status codes |
+| `log`, `setLogger`, `setLogLevel`                                                                                 | Log, and choose where to and how much                  | Logging                  |
+| `DEFAULT_MEDIA_RULES`                                                                                             | Build on the default upload rules                      | Uploads to S3            |
+
+`use` holds handlers and middlewares for routes:
+
+| Member              | Use it to                           | See                     |
+| ------------------- | ----------------------------------- | ----------------------- |
+| `use.schema`        | Validate a request                  | Validating a request    |
+| `use.captcha`       | Answer with a captcha               | Captchas                |
+| `use.verifyCaptcha` | Check its answer                    | Captchas                |
+| `use.excelExport`   | Send content back as an Excel file  | Excel downloads         |
+| `use.unlink`        | Delete uploaded files               | Deleting uploaded files |
+| `use.media`         | Sign uploads that go straight to S3 | Uploads to S3           |
+
+`utils` holds functions for handlers, jobs, crons and plugins:
+
+| Member                                 | Use it to                                          | See                             |
+| -------------------------------------- | -------------------------------------------------- | ------------------------------- |
+| `utils.useConfig`                      | Read a file in `config/`                           | Reading configuration           |
+| `utils.useSecurity`                    | Read your own settings, per tenant                 | config/security.ts              |
+| `utils.useSource`                      | Get a connection of `config/store.ts`              | Connections                     |
+| `utils.useTenant`, `utils.listTenants` | Get a tenant's connection, and every tenant's name | Outside a request               |
+| `utils.refreshTenant`                  | Apply a tenant's change at once                    | Suspending or changing a tenant |
+| `utils.useToken`                       | Sign and check tokens                              | Tokens                          |
+| `utils.useHash`                        | Hash and check passwords                           | Password hashes                 |
+| `utils.useEncrypt`                     | Encrypt what the app must read back                | Encrypted fields                |
+| `utils.useDataLoader`                  | Load related records                               | Loading related records         |
+| `utils.useDataPager`                   | Walk through many records                          | Paging through records          |
+| `utils.useFetch`                       | Call another API                                   | Calling other APIs              |
+| `utils.useCronMaster`                  | Add, stop and start schedules                      | Crons                           |
+| `utils.asArray`                        | Take one value or a list                           | One value or a list             |
+| `utils.raa`                            | Await without try/catch                            | Awaiting without try/catch      |
+
+### Schemas and status codes
+
+`v` is the whole of [valibot](https://valibot.dev), so you don't install it. `x` holds what appbee adds to
+it: `x.objectId()`, for MongoDB. `StatusCodes` comes from `http-status-codes`:
+
+```ts
+// lib/parse-order.ts
+import { StatusCodes, v, x } from 'appbee';
+
+const orderSchema = v.object({
+	customer: x.objectId('customer must be a customer id'),
+	email: v.pipe(v.string(), v.trim(), v.toLowerCase(), v.email()),
+	items: v.pipe(
+		v.array(
+			v.object({ sku: v.string(), quantity: v.pipe(v.number(), v.integer(), v.minValue(1)) })
+		),
+		v.minLength(1, 'Order at least one item.')
+	),
+	delivery: v.optional(v.picklist(['standard', 'express']), 'standard')
+});
+export type Order = v.InferOutput<typeof orderSchema>;
+
+export const parseOrder = (input: unknown) => {
+	const { success, output, issues } = v.safeParse(orderSchema, input);
+	return success
+		? { status: StatusCodes.OK, order: output }
+		: { status: StatusCodes.BAD_REQUEST, error: issues.map(({ message }) => message).join('; ') };
+};
+```
+
+```ts
+parseOrder({ customer: '6650c1f2a1b2c3d4e5f60718', email: ' Ann@X.com ', items: [] });
+// { status: 400, error: 'Order at least one item.' }
+```
+
+### Configuration types
+
+Each `define*` function types what you give it, so a config file needs none of these. They are for code
+that builds or reads settings:
+
+| Type                                     | What it types                                                              |
+| ---------------------------------------- | -------------------------------------------------------------------------- |
+| `AppConfig`                              | `config/application.ts`                                                    |
+| `StoreConfig`, `StoreConfigMap`          | One connection, and the whole of `config/store.ts`                         |
+| `SecretConfig<T>`, `SecurityCore`        | `config/security.ts` with your settings `T`, and what appbee reads in it   |
+| `PolicyConfig`                           | `config/policy.ts`                                                         |
+| `RedisStoreConfig`                       | `config/bus.ts`                                                            |
+| `ViewConfig`, `SMTPConfig`, `LdapConfig` | `config/view.ts`, `config/smtp.ts` and `config/ldap.ts`                    |
+| `TenantsConfig`                          | `config/tenants.ts`                                                        |
+| `TenantConfig`                           | What `resolve` gives: `{ store, security? }`                               |
+| `TenantContext`, `TenantRequest`         | What `resolve`, `list` and `identify` get: `{ model }`, and `{ hostname }` |
+| `Configuration`, `ConfigKeys`            | Everything `utils.useConfig` reads, and the names it takes                 |
+
+```ts
+// lib/settings.ts
+import {
+	utils,
+	type AppConfig,
+	type ConfigKeys,
+	type Configuration,
+	type LdapConfig,
+	type PolicyConfig,
+	type RedisStoreConfig,
+	type SMTPConfig,
+	type StoreConfig,
+	type StoreConfigMap,
+	type ViewConfig
+} from 'appbee';
+
+/** What two apps in one repository share; each spreads it into its own defineApp. */
+export const sharedApp: Omit<AppConfig, 'appName' | 'port'> = {
+	host: '0.0.0.0',
+	spa: false,
+	ioTransport: ['websocket'],
+	useMultiTenant: false,
+	bodyLimit: 512 * 1024
+};
+
+export const pg = (database: string): StoreConfig => ({
+	type: 'pg',
+	host: process.env.DB_HOST,
+	user: 'shop',
+	password: process.env.DB_PASSWORD,
+	database
+});
+
+/** defineStore({ core: pg('shop_core'), ...stores(['reports', 'archive']) }) */
+export const stores = (names: string[]): StoreConfigMap =>
+	Object.fromEntries(names.map((name) => [name, pg(`shop_${name}`)]));
+
+/** definePolicy({ '*': 'isSignedIn', delete: adminOnly('/users/:id', '/posts/:id') }) */
+export const adminOnly = (...paths: `/${string}`[]): PolicyConfig['delete'] =>
+	Object.fromEntries(paths.map((path) => [path, ['isSignedIn', 'isAdmin']]));
+
+export const redis: RedisStoreConfig = { url: process.env.REDIS_URL };
+export const views: ViewConfig = { staticDir: 'public', viewDir: 'views' };
+
+/** The options a mail client takes, without appbee's sender. */
+export const mailOptions = ({ sender: _sender, ...options }: SMTPConfig) => options;
+export const ldapUrl = ({ host, port }: LdapConfig) => `ldap://${host}:${port}`;
+
+/** A configuration that must be there: const smtp = requireConfig('smtp') */
+export const requireConfig = <K extends ConfigKeys>(name: K): NonNullable<Configuration[K]> => {
+	const config = utils.useConfig(name);
+	if (!config) throw new Error(`config/${name}.ts is missing.`);
+	return config;
+};
+```
+
+The tenant types let you keep the lookups of `config/tenants.ts` in a file of their own and test them:
+
+```ts
+// lib/tenant-lookup.ts
+import type { SecretConfig, TenantConfig, TenantContext, TenantRequest } from 'appbee';
+import { pg } from './settings.js';
+
+export type Settings = { payments: { apiKey: string } };
+/** The type of config/security.ts: core's secrets, and Settings for core and each tenant. */
+export type Secrets = SecretConfig<Settings>;
+
+type Tenant = { name: string; active: boolean; database: string; paymentsKey: string };
+
+const findOne = async (
+	{ model }: TenantContext,
+	query: Partial<Tenant> & { hostname?: string }
+) => {
+	const { data, error } = await model.Tenants({}).find<Tenant>({ query });
+	if (error) throw new Error(error); // a failed lookup, not a missing tenant
+	return data;
+};
+
+export const resolve = async (name: string, context: TenantContext) => {
+	const tenant = await findOne(context, { name });
+	if (!tenant?.active) return undefined;
+	const found: TenantConfig = {
+		store: pg(tenant.database),
+		security: { payments: { apiKey: tenant.paymentsKey } }
+	};
+	return found;
+};
+
+export const identify = async ({ hostname }: TenantRequest, context: TenantContext) =>
+	(await findOne(context, { hostname }))?.name ?? false;
+```
+
+```ts
+// config/tenants.ts
+import { defineTenants, type TenantsConfig } from 'appbee';
+import { identify, resolve } from '../lib/tenant-lookup.js';
+
+const config: TenantsConfig = { identify, resolve, recheckEvery: 30 };
+
+export default defineTenants(config);
+```
+
+### Request types
+
+| Type                                  | What it types                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------ |
+| `Request`, `Response`, `NextFunction` | Express's, plus appbee's `context`, `currentUser`, `files`, `io` and `aware()` |
+| `RequestHandler`                      | A handler, guard, policy or middleware                                         |
+| `GetContext<T>`                       | `req.context` of a GET: `params`, `query` and the paging options               |
+| `PostContext<T>`                      | Of a POST: `params` and `data`                                                 |
+| `PutContext<T>`                       | Of a PUT or PATCH: `params`, `query` and `data`                                |
+| `DeleteContext<T>`                    | Of a DELETE: `params` and `query`                                              |
+| `Context<T>`                          | Any of the four; the type of `req.context`                                     |
+| `PreCreate`                           | The function `definePreCreate` takes                                           |
+| `MultiPartFile`                       | An uploaded file (see Uploaded files)                                          |
+| `RouteMethods`                        | What `Route()` gives: `get`, `post`, `put`, `patch`, `destroy`...              |
+| `HTTP_METHODS`                        | `'get' \| 'post' \| 'put' \| 'patch' \| 'delete' \| 'head' \| 'options'`       |
+| `Params<T>`                           | An object with any keys, and values of type `T` (`any` when left out)          |
+
+`req.context` is a union, so narrow it to the method's own type to read `data` or `query`. The types
+describe the request; they don't check it. Below, the model's schema declares `ownerId`. Guards, pre-create routines and whole sets of routes can then
+be shared between modules:
+
+```ts
+// lib/routes.ts
+import {
+	StatusCodes,
+	type Context,
+	type DeleteContext,
+	type GetContext,
+	type HTTP_METHODS,
+	type Params,
+	type PreCreate,
+	type PutContext,
+	type Request,
+	type RequestHandler,
+	type RouteMethods
+} from 'appbee';
+
+/** A guard made from its options: put('/:id', requireRole('admin', 'editor')) */
+export const requireRole =
+	(...roles: string[]): RequestHandler =>
+	(req, res, next) => {
+		if (!roles.includes(req.currentUser?.role)) {
+			return res.status(StatusCodes.FORBIDDEN).json({ error: 'You may not do that.' });
+		}
+		next?.();
+	};
+
+/** Limits a default get, put, patch or destroy to the caller's own records. */
+export const ownOnly: RequestHandler = (req, res, next) => {
+	if (!req.currentUser) {
+		return res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Please sign in.' });
+	}
+	const context = req.context as GetContext | PutContext | DeleteContext;
+	context.query = { ...context.query, ownerId: req.currentUser.id };
+	next?.();
+};
+
+/** Fields for new records: post('/', definePreCreate(stamp)) */
+export const stamp: PreCreate = (req: Request): Params => ({ ownerId: req.currentUser?.id });
+
+/** Declares a read-only set of routes: readOnly(Route('Plans', '/plans')) */
+export const readOnly = ({ get }: RouteMethods) => get('/:id?');
+
+const WRITES: HTTP_METHODS[] = ['post', 'put', 'patch', 'delete'];
+export const isWrite = ({ method }: Request) =>
+	WRITES.includes(method.toLowerCase() as HTTP_METHODS);
+
+/** The tenant and route parameters are in every kind of context. */
+export const describe = ({ tenant, params }: Context) => `${tenant ?? 'core'} ${params.id ?? '-'}`;
+```
+
+```ts
+// modules/documents/controller.ts
+import { Route, definePreCreate } from 'appbee';
+import { ownOnly, requireRole, stamp } from '../../lib/routes.js';
+
+const { get, post, put, destroy } = Route('Documents', '/documents');
+
+get('/:id?', ownOnly);
+post('/', definePreCreate(stamp));
+put('/:id', ownOnly);
+destroy('/:id', requireRole('admin'));
+```
+
+### Model types
+
+| Type                                | What it types                                                      |
+| ----------------------------------- | ------------------------------------------------------------------ |
+| `Infer<typeof schema>`              | One record (see Record types)                                      |
+| `Model<T>`                          | What `defineModel` takes, with `T` the schema's type               |
+| `AppModel`                          | A model ready to use: `model.Posts(req)`                           |
+| `GetModel`                          | The function that gives one: `model.Posts`                         |
+| `DBAware`                           | What that function takes: `{ source? }`, such as a request         |
+| `Source`, `DataSource`              | A connection, and connections by name                              |
+| `FindOptions<T>`, `FindData<T>`     | What `find` takes and gives                                        |
+| `CreateOptions<T>`, `CreateData<T>` | The same for `create`                                              |
+| `UpdateOptions`, `UpdateData<T>`    | The same for `update`: `SqlUpdateOptions` or `MongoUpdateOptions`  |
+| `DeleteOptions<T>`, `DeleteData<T>` | The same for `destroy`                                             |
+| `MongoUpdateType`                   | `'$set' \| '$inc' \| '$unset' \| '$setOnInsert' \| '$currentDate'` |
+| `Result`                            | What `utils.raa` gives: `{ data?, error?, status?, recordCount? }` |
+| `SqlPipeline`, `MongoPipeline`      | A model's `pipeline` (see Pipelines)                               |
+| `ResolveData<T>`, `IncludeMap`      | What `resolveResult` takes (see Loading related records)           |
+| `RequestAware`, `AfterData<T>`      | What a hook takes (see Hooks after a write)                        |
+| `PubData<T>`                        | What `publishCreate` and the others take: a record or a list       |
+
+`find`, `create`, `update` and `destroy` take the type of their result, so `data` isn't `any`. Give the
+record's type for a unique key, and a list for any other filter:
+
+```ts
+// lib/posts.ts
+import { appState, type DBAware, type FindData, type FindOptions, type Infer } from 'appbee';
+import type { schema } from '../modules/posts/model.js';
+
+export type Post = Infer<typeof schema>;
+
+export const latestPosts = (
+	req: DBAware,
+	options: FindOptions<Post> = {}
+): Promise<FindData<Post[]>> => {
+	const { model } = appState();
+	return model.Posts(req).find<Post[]>({
+		limit: 10,
+		orderBy: 'id',
+		orderDirection: 'desc',
+		...options
+	});
+};
+
+export const findPost = async (req: DBAware, id: number): Promise<Post | undefined> => {
+	const { model } = appState();
+	const { data, error } = await model.Posts(req).find<Post>({ query: { id } });
+	if (error) throw new Error(error);
+	return data;
+};
+```
+
+Helpers that work with any model take an `AppModel`, or a `GetModel` when they pick the connection:
+
+```ts
+// lib/model-helpers.ts
+import {
+	utils,
+	type AppModel,
+	type CreateData,
+	type CreateOptions,
+	type DeleteData,
+	type DeleteOptions,
+	type GetModel,
+	type MongoUpdateOptions,
+	type MongoUpdateType,
+	type Params,
+	type PubData,
+	type RequestAware,
+	type Result,
+	type Source,
+	type SqlUpdateOptions,
+	type UpdateData
+} from 'appbee';
+
+/** Creates a record, or gives the one that already has these unique values. */
+export const findOrCreate = async <T>(
+	Model: AppModel,
+	key: Partial<T>,
+	{ data }: CreateOptions<T>
+): Promise<CreateData<T>> => {
+	const existing = await Model.find<T>({ query: key });
+	return existing.error || existing.data ? existing : Model.create<T>({ data });
+};
+
+/** Inserts or updates one row (SQL). */
+export const save = <T>(Model: AppModel, query: Params, data: Params): Promise<UpdateData<T>> => {
+	const options: SqlUpdateOptions = { query, data, upsert: true };
+	return Model.update<T>(options);
+};
+
+/** Adds to a number without reading it first (MongoDB): change(Notes, { id }, '$inc', { views: 1 }) */
+export const change = <T>(Model: AppModel, query: Params, how: MongoUpdateType, values: Params) => {
+	const options: MongoUpdateOptions = { query, [how]: values };
+	return Model.update<T>(options);
+};
+
+/** Deletes, and counts what is gone. No match is 0 here, not an error. */
+export const remove = async <T>(Model: AppModel, options: DeleteOptions<T>): Promise<number> => {
+	const { data, error, status }: DeleteData<T | T[]> = await Model.destroy<T | T[]>(options);
+	if (error && status !== 404) throw new Error(error);
+	return utils.asArray(data).length;
+};
+
+/** Copies a table from one connection to another: copy(model.Posts, core, archive) */
+export const copy = async (getModel: GetModel, from: Source, to: Source): Promise<Result> => {
+	const { data, error } = await getModel({ source: from }).find<Params[]>({ limit: 0 });
+	if (error || !data?.length) return { error, recordCount: 0 };
+	const created = await getModel({ source: to }).create({ data });
+	return { error: created.error, recordCount: created.error ? 0 : data.length };
+};
+
+/** Announces a change your own handler made: announce(Posts, req.aware(), data) */
+export const announce = (Model: AppModel, req: RequestAware, data?: PubData) => {
+	if (data) Model.publishUpdate(req, data);
+};
+```
+
+`Model` types a part that several models share:
+
+```ts
+// lib/model-defaults.ts: defineModel<typeof schema>({ ...keyed, schema })
+import type { Model } from 'appbee';
+
+export const keyed: Partial<Model> = {
+	insertKey: 'id',
+	uniqueKeys: ['id'],
+	excludes: ['deletedBy'],
+	orderBy: 'id',
+	orderDirection: 'DESC'
+};
+```
+
+### Loader and pager types
+
+`LoaderJob` is one entry of the loader's `pipeline`, and `DataLoaderOptions` is all it takes.
+`DataPagerOptions` is what the pager takes. `DataLoader` and `DataPager` are the types of
+`utils.useDataLoader` and `utils.useDataPager` themselves:
+
+```ts
+// lib/loading.ts
+import {
+	appState,
+	utils,
+	type AppModel,
+	type DataLoader,
+	type DataLoaderOptions,
+	type DataPager,
+	type DataPagerOptions,
+	type DBAware,
+	type LoaderJob
+} from 'appbee';
+
+/** The author of any record with an authorId, for several models' pipelines. */
+export const withAuthor = (aware: DBAware): LoaderJob => ({
+	model: appState().model.Users(aware),
+	from: 'authorId',
+	to: 'id',
+	includes: 'name,avatar',
+	map: 'name=>authorName'
+});
+
+export const loadAuthors = <T>(
+	input: T[],
+	aware: DBAware,
+	use: DataLoader = utils.useDataLoader
+) => {
+	const options: DataLoaderOptions<T> = { name: 'authors', input, pipeline: [withAuthor(aware)] };
+	return use<T>()(options);
+};
+
+/** Runs work on every page, and resolves after the last. */
+export const eachPage = <T>(
+	model: AppModel,
+	work: (page: T[]) => Promise<void>,
+	params: DataPagerOptions<T>['params'] = {},
+	usePager: DataPager = utils.useDataPager
+) =>
+	new Promise<void>((resolve, reject) => {
+		const { start } = usePager<T>({
+			model,
+			params,
+			onError: (error) => reject(new Error(error)),
+			onPage: (page, next) => {
+				work(page).then(() => (next ? next() : resolve()), reject);
+			}
+		});
+		start();
+	});
+```
+
+```ts
+await eachPage<{ email: string }>(model.Users({}), async (users) => {
+	for (const { email } of users) await sendMail(email);
+});
+```
+
+### Worker, queue and bus types
+
+| Type                           | What it types                                                            |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| `AppState`, `WorkerState`      | What `appState()` and `workerState()` give                               |
+| `Resource`                     | One entry of `env.resources`: `{ id, name, value }`                      |
+| `WorkerApp`                    | The function `work` calls once it is connected                           |
+| `Job<T>`                       | A function in `jobs/` (see Jobs)                                         |
+| `BeeQueueType`                 | What `useQueue` and `useWorker` give: `addJob`, `processJob` and `on`    |
+| `JobEvent`                     | `'completed' \| 'failed'`                                                |
+| `JobEventData`                 | What each event carries, by its name                                     |
+| `JobEventHandler`              | The function `on` takes                                                  |
+| `EventBusType`, `EventHandler` | What `useBus` gives, and the function its `on` and `once` take           |
+| `CronConfig`                   | What `defineCron` and `add` take                                         |
+| `CronMaster`, `AddCronReturn`  | `utils.useCronMaster`, and what its `add` gives: a function that cancels |
+
+```ts
+// lib/worker-parts.ts: a worker in pieces you can test one by one
+import {
+	log,
+	utils,
+	workerState,
+	type AddCronReturn,
+	type AppState,
+	type BeeQueueType,
+	type CronConfig,
+	type CronMaster,
+	type EventBusType,
+	type EventHandler,
+	type JobEvent,
+	type JobEventData,
+	type JobEventHandler,
+	type Resource,
+	type WorkerApp,
+	type WorkerState
+} from 'appbee';
+
+/** Logs how a queue's jobs end: watch(useQueue('mail'), 'mail') */
+export const watch = (queue: BeeQueueType, name: string) => {
+	const report: JobEventHandler = (event) => {
+		if ('failedReason' in event) log.warn(`${name} ${event.jobId}: ${event.failedReason}`);
+		else log.info(`${name} ${event.jobId}: done`);
+	};
+	const events: JobEvent[] = ['completed', 'failed'];
+	for (const event of events) queue.on(event, report);
+};
+
+export const reasonOf = ({ failedReason }: JobEventData['failed']) => failedReason;
+
+/** Listens to several events, and gives one function that stops them all. */
+export const listen = (bus: EventBusType, handlers: Record<string, EventHandler>) => {
+	const stops = Object.entries(handlers).map(([event, handler]) => bus.on(event, handler));
+	return () => stops.forEach((stop) => stop());
+};
+
+/** A schedule in the shop's time zone, running from the start. */
+export const daily = (key: string, hour: number, task: CronConfig['task']): CronConfig => ({
+	key,
+	name: key,
+	schedule: `0 ${hour} * * *`,
+	timeZone: 'Africa/Lagos',
+	enabled: true,
+	immediate: false,
+	task
+});
+
+export const schedule = (crons: CronConfig[], master: CronMaster = utils.useCronMaster) => {
+	const cancels: AddCronReturn[] = crons.map((cron) => master.add(cron));
+	return () => cancels.forEach((cancel) => cancel?.()); // undefined for an invalid schedule
+};
+
+/** Works on the server and in the worker: folders(appState()), folders(workerState()) */
+export const folders = ({ env }: Pick<AppState, 'env'> | Pick<WorkerState, 'env'>) => [
+	env.UPLOAD_DIR,
+	env.TEMPLATE_DIR
+];
+
+export const resourceNames = (resources: Resource[]) => resources.map(({ name }) => name);
+
+/** work(import.meta.dirname, startWorker) */
+export const startWorker: WorkerApp = () => {
+	const { useQueue, useBus } = workerState();
+	watch(useQueue('mail'), 'mail');
+	listen(useBus(), { 'shop:prices-imported': ({ count }) => log.info(`${count} prices`) });
+	schedule([daily('nightly-report', 2, () => log.info('Building the report'))]);
+};
+```
+
+### Security types
+
+`Token`, `Hash` and `Encrypt` are what `utils.useToken()`, `utils.useHash()` and `utils.useEncrypt()`
+resolve to. Take them as parameters to test code without a running app, and use `SecurityCore` for the
+settings appbee reads from `core`:
+
+```ts
+// lib/accounts.ts
+import { utils, type Encrypt, type Hash, type SecurityCore, type Token } from 'appbee';
+
+type Account = { id: number; role: string; password: string };
+
+/** The token for a right password, or undefined. */
+export const signIn = async (
+	account: Account | undefined,
+	password: string,
+	hash: Pick<Hash, 'verify'>,
+	token: Pick<Token, 'sign'>
+) => {
+	if (!account || !(await hash.verify(password, account.password))) return undefined;
+	return token.sign({ id: account.id, role: account.role });
+};
+
+export const signInHere = async (account: Account | undefined, password: string) =>
+	signIn(account, password, await utils.useHash(), await utils.useToken());
+
+/** Encrypts the named fields of a record before it is stored. */
+export const seal = async <T extends object>(
+	{ encrypt }: Pick<Encrypt, 'encrypt'>,
+	record: T,
+	fields: (keyof T)[]
+): Promise<T> => {
+	const sealed = { ...record };
+	for (const field of fields) {
+		sealed[field] = (await encrypt(`${record[field]}`)) as T[keyof T];
+	}
+	return sealed;
+};
+
+/** defineSecret({ core: { ...secrets(process.env), payments: { ... } } }) */
+export const secrets = (env: NodeJS.ProcessEnv): SecurityCore => {
+	if (!env.APP_SECRET) throw new Error('Set APP_SECRET.');
+	return {
+		tokenSecret: env.APP_SECRET,
+		encryptionKey: env.APP_ENCRYPTION_KEY,
+		tokenExpiresIn: '2h'
+	};
+};
+```
+
+```ts
+// lib/accounts.test.ts
+import { expect, it } from 'vitest';
+import { signIn } from './accounts.js';
+
+const ann = { id: 1, role: 'admin', password: 'hashed' };
+const token = { sign: async ({ id }: Record<string, unknown>) => `token-${id}` };
+
+it('signs in with the right password only', async () => {
+	expect(await signIn(ann, 'right', { verify: async () => true }, token)).toBe('token-1');
+	expect(await signIn(ann, 'wrong', { verify: async () => false }, token)).toBeUndefined();
+});
+```
+
+### Migration types
+
+`Migration<T>` is a file in `migrations/`, `MigrateOptions` is what `migrate` takes, `MigrationResult` is
+what it gives for one database, and `MigrationFailure` is one entry of a `MigrationError`'s `failures`:
+
+```ts
+// lib/migrate-all.ts
+import {
+	migrate,
+	MigrationError,
+	type MigrateOptions,
+	type Migration,
+	type MigrationFailure,
+	type MigrationResult
+} from 'appbee';
+import type { Knex } from 'knex';
+
+const line = ({ store, ran, pending }: MigrationResult) =>
+	`${store}: ${ran.length} ran, ${pending.length} pending`;
+const problem = ({ store, error }: MigrationFailure) => `${store}: failed, ${error}`;
+
+/** One line for each database, whether it succeeded or failed. */
+export const report = async (base: string, options: MigrateOptions = {}): Promise<string[]> => {
+	try {
+		return (await migrate(base, options)).map(line);
+	} catch (error) {
+		if (!(error instanceof MigrationError)) throw error;
+		return [...error.results.map(line), ...error.failures.map(problem)];
+	}
+};
+
+/** A migration made from its parts: export default addIndex('posts', 'authorId') */
+export const addIndex = (table: string, column: string): Migration<Knex> => ({
+	up: (db) => db.schema.alterTable(table, (t) => void t.index([column])),
+	down: (db) => db.schema.alterTable(table, (t) => void t.dropIndex([column]))
+});
+```
+
+### Logging, upload and helper types
+
+| Type                        | What it types                                                    |
+| --------------------------- | ---------------------------------------------------------------- |
+| `Logger`, `LogLevel`        | What `setLogger` and `setLogLevel` take                          |
+| `MediaOptions`              | What `use.media` takes (see Uploads to S3)                       |
+| `MediaRule`, `MediaContext` | One rule, and what `authorize` gives: `{ keyPrefix? }`           |
+| `MediaRoutes`               | What `use.media` gives: a function that takes the route's `post` |
+| `Use`, `Utils`              | The `use` and `utils` objects                                    |
+
+```ts
+// lib/uploads.ts: the same upload rules for several modules
+import {
+	DEFAULT_MEDIA_RULES,
+	use,
+	type MediaContext,
+	type MediaOptions,
+	type MediaRoutes,
+	type MediaRule,
+	type Request
+} from 'appbee';
+
+const audio: MediaRule = { category: 'audio', mimeTypes: ['audio/*'], maxSize: 100 * 1024 * 1024 };
+
+const ownFolder = (req: Request): MediaContext | false =>
+	req.currentUser ? { keyPrefix: `users/${req.currentUser.id}/` } : false;
+
+/** uploads()(post), or uploads({ bucket: 'other' })(post) */
+export const uploads = (options: Partial<MediaOptions> = {}): MediaRoutes =>
+	use.media({
+		bucket: 'shop-uploads',
+		rules: [...DEFAULT_MEDIA_RULES, audio],
+		authorize: ownFolder,
+		...options
+	});
+```
+
+```ts
+// lib/logging.ts
+import {
+	log,
+	setLogger,
+	setLogLevel,
+	type Logger,
+	type LogLevel,
+	type Use,
+	type Utils
+} from 'appbee';
+
+const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error', 'silent'];
+
+/** Sets the level from a string, such as a command's option, if it is one. */
+export const chooseLevel = (level: string) => {
+	if (!LEVELS.includes(level as LogLevel)) return log.warn(`No such level: ${level}`);
+	setLogLevel(level as LogLevel);
+};
+
+/** Keeps messages in a list, for a test to read. */
+export const captureLogs = () => {
+	const lines: string[] = [];
+	const keep = (...args: unknown[]) => void lines.push(args.join(' '));
+	const logger: Logger = { debug: keep, info: keep, warn: keep, error: keep };
+	setLogger(logger);
+	return { lines, stop: () => setLogger(console) };
+};
+
+/** Only the parts of use and utils a function needs, so a test can give its own. */
+export type Tools = Pick<Utils, 'useFetch' | 'raa'> & Pick<Use, 'schema'>;
+```
+
+### Types appbee uses itself
+
+These describe appbee's own insides. They are exported so that your editor can show them, and your code
+doesn't need them:
+
+| Type                                       | What it types                                                          |
+| ------------------------------------------ | ---------------------------------------------------------------------- |
+| `Components`, `Modules`                    | Everything loaded from the app's folders                               |
+| `RouteMap`, `RouteConfig`                  | The routes the controllers declared                                    |
+| `IORoutes`, `IORequest`, `IOSocketRequest` | Those routes on the socket, and a message to one                       |
+| `ModelFactory`                             | What models are built with                                             |
+| `DB`, `DbFinalizer`, `ToObjectId`          | Steps of a query: the database handle, its last options, id conversion |
+| `CronJob`                                  | A schedule the cron master holds                                       |
+| `BeeQConfig`, `EventBusOptions`            | Settings of queues, and of the bus                                     |
 
 ## Development
 
