@@ -11,6 +11,7 @@ broadcasts.
   read/write guards against operator injection and table-wide updates.
 - **Real time**: model changes are broadcast over Socket.IO, scaled with a Redis adapter.
 - **Background work**: BullMQ job queues, cron jobs and a worker process.
+- **Migrations** for SQL and MongoDB, for one database or every tenant's.
 - **Security helpers**: JWT tokens (HS256), scrypt password hashes, captchas, policies and
   multi-tenancy.
 
@@ -166,6 +167,7 @@ my-app/
     users/
       model.ts       defineModel: schema, store, keys, search paths, excludes
       controller.ts  Route('Users', '/users') and its handlers
+  migrations/        database changes, a folder per connection (see Migrations)
   policies/          request guards named in config/policy.ts
   middlewares/       handlers that run before every route
   plugins/           shared helpers, available to the server and the worker
@@ -866,6 +868,630 @@ For what the filters can't say, such as joins, extra columns or grouping, give t
 `pipeline` (see Pipelines). In a multi-tenant app, `await utils.useTenant(tenant)` is the tenant's connection
 (see Multi-tenancy).
 
+## Migrations
+
+A migration is a file that changes a database: it creates a table, adds an index, or rewrites
+records. appbee records in each database which ones ran there, so each runs once.
+
+Put them in `migrations/`, in a folder named like the connection in `config/store.ts`:
+
+```
+migrations/
+  core/
+    20261226120000_create_users.ts
+    20261227090000_add_users_phone.ts
+```
+
+A file's name starts with a number, and the lowest runs first. A date and time keeps two people from
+picking the same one.
+
+On SQL, `up` and `down` receive a [knex](https://knexjs.org/guide/schema-builder.html) instance:
+
+```ts
+// migrations/core/20261226120000_create_users.ts
+import { defineMigration } from 'appbee';
+import type { Knex } from 'knex';
+
+export default defineMigration<Knex>({
+	up: (db) =>
+		db.schema.createTable('users', (table) => {
+			table.increments('id');
+			table.string('email').notNullable().unique();
+		}),
+	down: (db) => db.schema.dropTable('users')
+});
+```
+
+```ts
+// migrations/core/20261227090000_add_users_phone.ts
+import { defineMigration } from 'appbee';
+import type { Knex } from 'knex';
+
+export default defineMigration<Knex>({
+	up: (db) =>
+		db.schema.alterTable('users', (table) => {
+			table.string('phone');
+		}),
+	down: (db) =>
+		db.schema.alterTable('users', (table) => {
+			table.dropColumn('phone');
+		})
+});
+```
+
+On MongoDB they receive the driver's `Db`:
+
+```ts
+// migrations/core/20261226120000_index_users.ts
+import { defineMigration } from 'appbee';
+import type { Db } from 'mongodb';
+
+export default defineMigration<Db>({
+	up: (db) => db.collection('users').createIndex({ email: 1 }, { unique: true, name: 'email' }),
+	down: (db) => db.collection('users').dropIndex('email')
+});
+```
+
+Return the work, as above, or make the function `async` and `await` it. A function that does neither
+is refused, because its work might never run.
+
+### Running them
+
+appbee comes with a command for it. Run it in your app's folder, the one with `config/`:
+
+```sh
+npx appbee migrate                      # run what is pending
+npx appbee migrate status               # list what is pending
+npx appbee migrate down --store core    # revert the last run
+```
+
+This is a session on PostgreSQL with the two files above in `migrations/core`:
+
+![A terminal session. Status lists create_users and add_users_phone as pending. The command runs both, and the users table then has id, email and phone. A second run does nothing. down reverts both, and the users table is gone.](diagrams/migrate-session.svg)
+
+`down` reverted both files because one `up` ran both. Had they run on different days, it
+would have reverted only the newer one.
+
+Migrate once per deploy, before the new version starts (see In a deploy). `serve` and `work` never
+migrate on their own.
+
+Once a migration has run anywhere that matters, don't edit, rename or delete it: write a new one.
+The command stops when an applied migration's file is gone.
+
+### The migrate command
+
+```
+npx appbee migrate [action] [options]
+```
+
+| Action   | What it does                                                    |
+| -------- | --------------------------------------------------------------- |
+| `up`     | Runs what is pending. The default, so you can leave it out      |
+| `down`   | Reverts what the last `up` ran on that database, newest first   |
+| `status` | Lists what is pending, and changes nothing in your data         |
+| `unlock` | Removes the lock a killed run left (see When a migration fails) |
+
+| Option            | Meaning                                                                  |
+| ----------------- | ------------------------------------------------------------------------ |
+| `--store <name>`  | Only this connection in `config/store.ts`, from the folder with its name |
+| `--tenant <name>` | Only this tenant, or `'*'` for every tenant, from `migrations/tenant`    |
+| `--dir <folder>`  | The app's folder, when it isn't the current one                          |
+| `--env <file>`    | Reads environment variables from this file first; those already set win  |
+| `--help`          | Shows the actions and options                                            |
+
+Give `--store` or `--tenant`, not both. Without either, `up` and `status` take every database. `down` and
+`unlock` refuse to, so nobody reverts every database by accident.
+
+**One database.** Handy while you write a migration: run it, revert it, change it and run it again.
+
+```console
+$ npx appbee migrate --store core
+core: ran 20261227090000_add_users_phone; pending none
+$ npx appbee migrate down --store core
+core: reverted 20261227090000_add_users_phone; pending 20261227090000_add_users_phone
+```
+
+**Settings from a file.** When `config/store.ts` reads `process.env`, name the file that holds the values:
+
+```sh
+npx appbee migrate --env .env
+npx appbee migrate status --env .env.staging
+```
+
+**An app in another folder**, such as `src/` in development or your build output in production:
+
+```sh
+npx appbee migrate --dir src
+npx appbee migrate --dir dist
+```
+
+**TypeScript or JavaScript.** With `NODE_ENV` unset, the command reads the `.ts` files of a folder whose
+config is only in `.ts`, as if `NODE_ENV` were `development`. Otherwise it follows `NODE_ENV`, like `serve`:
+`.ts` for `development`, and `.js` for anything else. Node.js 22.18 or later runs `.ts` files itself, unless
+they import each other as `.js`. If your app runs with a loader such as tsx, use it here too:
+
+```sh
+NODE_OPTIONS='--import tsx' npx appbee migrate
+```
+
+**Short names.** Put the options you always use in `package.json`:
+
+```json
+{
+	"scripts": {
+		"db": "appbee migrate --env .env"
+	}
+}
+```
+
+```sh
+npm run db                          # up
+npm run db -- status
+npm run db -- down --store core     # your own options go after --
+```
+
+**Exit codes.** It exits with 0 when everything succeeded, and with 1 when a migration failed or the command
+was wrong. `status` exits with 0 even when something is pending.
+
+**Logs.** It prints one line per database and leaves out appbee's log. To see the log as well, set its level:
+`APPBEE_LOG_LEVEL=info npx appbee migrate`.
+
+When it refuses to run, the message says why:
+
+| Message                                                            | What to do                                                            |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `there is no config/store in ...`                                  | Run it in the app's folder, or name that with `--dir`                 |
+| `NODE_ENV is 'production', which needs ...`                        | Build first and give `--dir dist`, or unset `NODE_ENV`                |
+| `Cannot find module ...`                                           | Use your TypeScript loader through `NODE_OPTIONS`, as above           |
+| `there is no migrations folder in ...`                             | Create `migrations/`, or make your build include it                   |
+| `migrations/... matches no ... connection`                         | Name the folder like a connection in `config/store.ts`                |
+| `'down' needs a store, tenant or connection`                       | Add `--store` or `--tenant`                                           |
+| `'acme' is a tenant`, or `... no SQL or MongoDB connection 'acme'` | Use `--tenant acme` instead of `--store acme`                         |
+| `another process is migrating this database`                       | Wait for it. If it was killed, run `unlock`                           |
+| `... ran on this database, but the file is gone`                   | Put the file back                                                     |
+| `... can't be reverted: there is no down()`                        | Write a new migration that undoes it                                  |
+| `up() must return its work, ...`                                   | Return the knex or MongoDB call, or `await` it in an `async` function |
+
+### Examples on SQL
+
+**A table that belongs to another**, with a foreign key and an index:
+
+```ts
+// migrations/core/20261228090000_create_posts.ts
+import { defineMigration } from 'appbee';
+import type { Knex } from 'knex';
+
+export default defineMigration<Knex>({
+	up: (db) =>
+		db.schema.createTable('posts', (table) => {
+			table.increments('id');
+			table.integer('userId').unsigned().notNullable();
+			table.string('title').notNullable();
+			table.text('body');
+			table.timestamp('createdAt').notNullable().defaultTo(db.fn.now());
+			table.foreign('userId').references('users.id').onDelete('CASCADE');
+			table.index(['userId', 'createdAt']);
+		}),
+	down: (db) => db.schema.dropTable('posts')
+});
+```
+
+**A required column on a table that has records.** Add it empty, fill it, then make it required:
+
+```ts
+// migrations/core/20261229090000_add_users_name.ts
+import { defineMigration } from 'appbee';
+import type { Knex } from 'knex';
+
+export default defineMigration<Knex>({
+	async up(db) {
+		await db.schema.alterTable('users', (table) => {
+			table.string('name');
+		});
+		await db('users').update({ name: db.ref('email') });
+		await db.schema.alterTable('users', (table) => {
+			table.dropNullable('name');
+		});
+	},
+	down: (db) =>
+		db.schema.alterTable('users', (table) => {
+			table.dropColumn('name');
+		})
+});
+```
+
+**Records the app needs**, such as its plans:
+
+```ts
+// migrations/core/20261230090000_create_plans.ts
+import { defineMigration } from 'appbee';
+import type { Knex } from 'knex';
+
+export default defineMigration<Knex>({
+	async up(db) {
+		await db.schema.createTable('plans', (table) => {
+			table.string('code').primary();
+			table.integer('price').notNullable();
+		});
+		await db('plans').insert([
+			{ code: 'free', price: 0 },
+			{ code: 'pro', price: 2000 }
+		]);
+	},
+	down: (db) => db.schema.dropTable('plans')
+});
+```
+
+**A column with a new name.** The old version of the app still uses the old name while you deploy, so
+do it in two releases. The first adds the new column and copies the values, and its code writes both:
+
+```ts
+// migrations/core/20261231090000_add_posts_headline.ts
+import { defineMigration } from 'appbee';
+import type { Knex } from 'knex';
+
+export default defineMigration<Knex>({
+	async up(db) {
+		await db.schema.alterTable('posts', (table) => {
+			table.string('headline');
+		});
+		await db('posts').update({ headline: db.ref('title') });
+	},
+	down: (db) =>
+		db.schema.alterTable('posts', (table) => {
+			table.dropColumn('headline');
+		})
+});
+```
+
+The next one drops the old column, once nothing uses it. It copies again, for records the old version
+wrote during the first deploy. The values it drops can't be brought back, so it has no `down`, and
+`migrate` refuses to revert it:
+
+```ts
+// migrations/core/20270115090000_drop_posts_title.ts
+import { defineMigration } from 'appbee';
+import type { Knex } from 'knex';
+
+export default defineMigration<Knex>({
+	async up(db) {
+		await db('posts')
+			.whereNull('headline')
+			.update({ headline: db.ref('title') });
+		await db.schema.alterTable('posts', (table) => {
+			table.dropColumn('title');
+		});
+	}
+});
+```
+
+**Tables that exist already**, when you start using migrations on a live app. Create only what isn't
+there, so the same file works on the live database and on a new one:
+
+```ts
+// migrations/core/20261225090000_create_orders.ts
+import { defineMigration } from 'appbee';
+import type { Knex } from 'knex';
+
+export default defineMigration<Knex>({
+	async up(db) {
+		if (await db.schema.hasTable('orders')) return;
+		await db.schema.createTable('orders', (table) => {
+			table.increments('id');
+			table.integer('total').notNullable();
+		});
+	}
+});
+```
+
+It has no `down`, so nobody drops the live table by reverting it.
+
+### Examples on MongoDB
+
+A migration that fails half way runs again from its start, so write each one so that it can. The
+filters below skip the documents already done.
+
+**A field every document should have:**
+
+```ts
+// migrations/core/20261227090000_add_users_active.ts
+import { defineMigration } from 'appbee';
+import type { Db } from 'mongodb';
+
+export default defineMigration<Db>({
+	up: (db) =>
+		db.collection('users').updateMany({ active: { $exists: false } }, { $set: { active: true } }),
+	down: (db) => db.collection('users').updateMany({}, { $unset: { active: '' } })
+});
+```
+
+**A field with a new name.** As on SQL, code that still uses the old name breaks, so rename a field
+only when no running version needs it:
+
+```ts
+// migrations/core/20261228090000_rename_users_tel.ts
+import { defineMigration } from 'appbee';
+import type { Db } from 'mongodb';
+
+export default defineMigration<Db>({
+	up: (db) =>
+		db.collection('users').updateMany({ tel: { $exists: true } }, { $rename: { tel: 'phone' } }),
+	down: (db) =>
+		db.collection('users').updateMany({ phone: { $exists: true } }, { $rename: { phone: 'tel' } })
+});
+```
+
+**A value worked out from others.** An update with a pipeline does it in the database:
+
+```ts
+// migrations/core/20261229090000_add_users_full_name.ts
+import { defineMigration } from 'appbee';
+import type { Db } from 'mongodb';
+
+export default defineMigration<Db>({
+	up: (db) =>
+		db
+			.collection('users')
+			.updateMany({ fullName: { $exists: false } }, [
+				{ $set: { fullName: { $concat: ['$firstName', ' ', '$lastName'] } } }
+			]),
+	down: (db) => db.collection('users').updateMany({}, { $unset: { fullName: '' } })
+});
+```
+
+**A value only your code can work out.** Read with a cursor and write in groups, so a large collection
+doesn't fill the memory:
+
+```ts
+// migrations/core/20261230090000_add_posts_slug.ts
+import { defineMigration } from 'appbee';
+import type { AnyBulkWriteOperation, Db } from 'mongodb';
+
+const slug = (title: string) =>
+	title
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-|-$/g, '');
+
+export default defineMigration<Db>({
+	async up(db) {
+		const posts = db.collection('posts');
+		let writes: AnyBulkWriteOperation[] = [];
+		for await (const { _id, title } of posts.find({ slug: { $exists: false } })) {
+			writes.push({ updateOne: { filter: { _id }, update: { $set: { slug: slug(title) } } } });
+			if (writes.length === 1000) {
+				await posts.bulkWrite(writes);
+				writes = [];
+			}
+		}
+		if (writes.length) await posts.bulkWrite(writes);
+	},
+	down: (db) => db.collection('posts').updateMany({}, { $unset: { slug: '' } })
+});
+```
+
+Here are the five MongoDB migrations on this page, run on a small database. `tel` becomes `phone`, and
+`active`, `fullName` and `slug` are filled in:
+
+![A terminal session. The users have email, tel, firstName and lastName, and the posts have a title. After the command runs five migrations, the users have active, phone and fullName as well, tel is gone, and each post has a slug.](diagrams/migrate-mongodb.svg)
+
+### When a migration fails
+
+The command prints each database that failed and its error, and exits with 1, so a deploy can stop. Here
+someone had already added the `phone` column by hand. The failed migration stays pending, and runs once
+the cause is gone:
+
+![A terminal session. The migration fails because the column phone already exists, and the exit code is 1. Status shows add_users_phone still pending. After the column is dropped by hand, it runs.](diagrams/migrate-failure.svg)
+
+Fix the cause and run the command again.
+
+What a failed run leaves behind depends on the database:
+
+| Database                       | After a failure                                                        |
+| ------------------------------ | ---------------------------------------------------------------------- |
+| PostgreSQL, SQLite, SQL Server | The whole run on that database is undone                               |
+| MySQL, Oracle                  | Migrations before the failed one stay; the failed one may be half done |
+| MongoDB                        | The same: migrations don't run in a transaction                        |
+
+On MySQL, Oracle and MongoDB, make one change per migration, so there is little to be half done.
+
+Some statements can't run in a transaction, such as PostgreSQL's `create index concurrently`. Turn it
+off for that migration:
+
+```ts
+export default defineMigration<Knex>({
+	transaction: false,
+	up: (db) => db.raw('create index concurrently users_email on users (email)'),
+	down: (db) => db.raw('drop index concurrently users_email')
+});
+```
+
+A run with such a migration pending isn't undone as a whole: the others get a transaction each.
+
+A lock keeps two runs off the same database. If a run is killed, the lock can stay, and the next one
+says that another process is migrating. When you are sure none is, remove it:
+
+```sh
+npx appbee migrate unlock --store core
+```
+
+The history is in `appbee_migrations` and the lock in `appbee_migrations_lock`, a table or a
+collection each. Leave both to appbee.
+
+### Migrating tenants
+
+In a multi-tenant app, `migrations/tenant` holds the migrations every tenant gets, and
+`migrations/core` those of the shared data:
+
+```
+migrations/
+  core/     20261226120000_create_tenants.ts
+  tenant/   20261226120500_create_posts.ts
+```
+
+Here is the first of each, for the `Tenants` model in Adding tenants without a restart:
+
+```ts
+// migrations/core/20261226120000_create_tenants.ts
+import { defineMigration } from 'appbee';
+import type { Knex } from 'knex';
+
+export default defineMigration<Knex>({
+	up: (db) =>
+		db.schema.createTable('tenants', (table) => {
+			table.increments('id');
+			table.string('name').notNullable().unique();
+			table.boolean('active').notNullable();
+			table.string('database').notNullable();
+			table.string('paymentsKey').notNullable();
+		}),
+	down: (db) => db.schema.dropTable('tenants')
+});
+```
+
+```ts
+// migrations/tenant/20261226120500_create_posts.ts
+import { defineMigration } from 'appbee';
+import type { Knex } from 'knex';
+
+export default defineMigration<Knex>({
+	up: (db) =>
+		db.schema.createTable('posts', (table) => {
+			table.increments('id');
+			table.string('title').notNullable();
+		}),
+	down: (db) => db.schema.dropTable('posts')
+});
+```
+
+`npx appbee migrate` migrates the connections first, `core` before the others, then every
+tenant: those in `config/store.ts`, and those that `list` in `config/tenants.ts` gives. It asks
+`resolve` for each one's connection.
+
+To try a migration on one tenant first, name it, then run the rest:
+
+```sh
+npx appbee migrate --tenant acme        # one tenant
+npx appbee migrate                      # core, then every tenant
+npx appbee migrate down --tenant '*'    # revert every tenant's last run
+```
+
+This session has the tenants `acme` and `globex` registered, and a second migration in
+`migrations/tenant`:
+
+![A terminal session. add_posts_likes is pending for acme and globex. It runs for acme alone, then a full run applies it to globex, whose posts table now has likes. down with a star reverts it for both.](diagrams/migrate-tenants.svg)
+
+- A connection in `config/store.ts` with a folder of its own is not a tenant. Every other one is taken
+  for a tenant, so if yours has a connection that is neither, give it a folder with a migration that
+  does nothing: `up: async () => {}`. An empty folder won't do, since builds and Git leave it out.
+- If a connection fails, the run stops there. If a tenant fails, the others are still migrated, and the
+  command prints which failed and exits with 1.
+- A tenant that `list` leaves out, such as a suspended one, is not migrated. Before you activate it
+  again, migrate it from code, by its `connection`:
+
+  ```ts
+  import { migrate } from 'appbee';
+  import { pg } from './lib/connections.js'; // the pg() of config/tenants.ts, moved to a file both use
+
+  await migrate(import.meta.dirname, { connection: pg('shop_initech') });
+  ```
+
+The new version of your app must work with a tenant's database as soon as it starts, so migrate the
+tenants before you start it, and add columns before the code that needs them.
+
+For a new tenant, see Adding tenants without a restart.
+
+### In a deploy
+
+In production, `--dir` names your build output, and the command reads the compiled `.js` files there.
+Make sure your build includes `migrations/`. In `package.json`, with a build that writes to `dist/`:
+
+```json
+{
+	"scripts": {
+		"migrate": "appbee migrate --dir dist",
+		"start": "node dist/index.js"
+	}
+}
+```
+
+```sh
+npm run build
+npm run migrate && npm start   # doesn't start when a migration fails
+```
+
+With several servers, run `npm run migrate` once, as a step of its own, and then start them all. The old
+version keeps running meanwhile, so each migration must suit both versions: add first, and remove in a
+later release, as with the renamed column above.
+
+### From code
+
+`migrate(base, options)` does the same from your own code, such as a job or a test. It opens and closes
+its own connections, so it also works inside a running server or worker:
+
+```ts
+import { migrate, MigrationError } from 'appbee';
+
+try {
+	const results = await migrate(import.meta.dirname, { action: 'up', store: 'core' });
+	// [{ store: 'core', ran: ['20261227090000_add_users_phone'], applied: [...], pending: [] }]
+} catch (error) {
+	if (!(error instanceof MigrationError)) throw error; // a wrong option, or a missing file
+	error.failures; // [{ store, error, cause }], the databases that failed
+	error.results; // the databases that succeeded
+}
+```
+
+| Option       | Meaning                                                              |
+| ------------ | -------------------------------------------------------------------- |
+| `action`     | `'up'` (the default), `'down'`, `'status'` or `'unlock'`             |
+| `store`      | Only this connection in `config/store.ts`                            |
+| `tenant`     | Only this tenant, or `'*'` for every tenant                          |
+| `connection` | Only the database with these settings, using the tenants' migrations |
+
+Give at most one of `store`, `tenant` and `connection`. Here `NODE_ENV` decides which files are read, as
+it does for `serve`: `.ts` when it is `development`, otherwise `.js`.
+
+### In tests
+
+`migrate` closes what it opened, so a test can migrate an empty database and then start the app on it.
+Set `NODE_ENV` to `development` for the run, so appbee loads the `.ts` files:
+
+```ts
+// posts.test.ts
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { close, migrate, serve } from 'appbee';
+
+let app: Awaited<ReturnType<typeof serve>>;
+
+beforeAll(async () => {
+	await migrate(import.meta.dirname);
+	app = await serve(import.meta.dirname, { port: 0 });
+});
+afterAll(() => close(app));
+
+it('has nothing left to migrate', async () => {
+	const [core] = await migrate(import.meta.dirname, { action: 'status', store: 'core' });
+	expect(core.pending).toEqual([]);
+});
+```
+
+Point `config/store.ts` at a database for tests only, with an environment variable for its name.
+
+### What is tested
+
+appbee runs its migration tests on real databases. Running, reverting, failing and locking are tested on
+SQLite, PostgreSQL, MySQL and MongoDB. Two more tests, for simultaneous runs and `transaction: false`,
+run on PostgreSQL only:
+
+![The test run: 30 tests of migrations pass on SQLite, PostgreSQL, MySQL and MongoDB.](diagrams/migrate-tests.svg)
+
+Migrating an app with tenants is tested on SQLite, PostgreSQL and MongoDB:
+
+![The test run: 42 tests of migrating an app with tenants pass on SQLite, PostgreSQL and MongoDB.](diagrams/migrate-tests-tenants.svg)
+
+SQL Server and Oracle go through the same knex code, but are not tested.
+
 ## Routes
 
 Each `modules/<module>/controller.ts` declares its routes with `Route(module, mountPoint)`. The
@@ -1544,13 +2170,16 @@ To add a tenant, do these in order. Its next request works:
 4. Issue tokens with its name as the `tenant` claim, signed with the same `tokenSecret`. Do this outside
    the multi-tenant app, where every request already needs a tenant's token.
 
-appbee doesn't create databases or run migrations; do both with the tools you already use. A worker
-job suits the first three steps, since it needs no tenant's token and can be run again when it fails:
+appbee doesn't create databases; do that with the tools you already use. For the second step, give
+`migrate` the new database's `connection`, since the tenant has no record yet: it runs
+`migrations/tenant` there (see Migrations). A worker job suits the first three steps, since it needs no
+tenant's token and can be run again when it fails:
 
 ```ts
 // jobs/add-tenant.ts
-import { workerState, type Job } from 'appbee';
-import { createDatabase, migrate } from '../lib/provision.js'; // your own; safe to run twice
+import { migrate, workerState, type Job } from 'appbee';
+import { createDatabase } from '../lib/provision.js'; // your own; safe to run twice
+import { pg } from '../lib/connections.js'; // the pg() of config/tenants.ts, moved to a file both use
 
 type NewTenant = { name: string; paymentsKey: string };
 
@@ -1560,9 +2189,9 @@ export const addTenant: Job<NewTenant> = async ({ name, paymentsKey }) => {
 	}
 	const database = `shop_${name}`;
 	await createDatabase(database);
-	await migrate(database);
+	const { env, model } = workerState();
+	await migrate(env.BASE_DIR, { connection: pg(database) });
 
-	const { model } = workerState();
 	const { error } = await model.Tenants({}).create({
 		data: { name, database, paymentsKey, active: true }
 	});

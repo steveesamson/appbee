@@ -305,7 +305,23 @@ const configureWorker = async (base: string, extension: Params = {}) => {
 	components.modules.jobs = await loadJobs();
 };
 
+/**
+ * What `migrate` needs outside a running app: the config, and the models on `core` that
+ * config/tenants.ts finds tenants with. No other connection is opened.
+ */
+const configureMigrations = async (base: string) => {
+	clearComponents(base);
+	const { loadConfig, loadModels } = loader(base);
+	const configuration: Configuration = await loadConfig();
+	components.configuration = configuration;
+	const { store, application, tenants } = configuration;
+	if (application?.useMultiTenant !== true || !tenants || !store?.core) return;
+	components.dataSources = await configureSources({ core: store.core });
+	components.models = await loadModels({ store, useSource, multiTenant: true });
+};
+
 export {
+	configureMigrations,
 	configureRealtimeRoutes,
 	configureRestRoutes,
 	configureRestServer,

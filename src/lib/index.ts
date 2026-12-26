@@ -40,6 +40,7 @@ export {
 export { useSchema } from '$lib/utils/valibot/schema.js';
 export { v, x } from '$lib/common/valibot.js';
 export { work, closeWorker } from '$lib/worker/worker.js';
+export { defineMigration, migrate, MigrationError } from '$lib/tools/migrate.js';
 export { serve } from '$lib/rest/rest-server.js';
 export { log, setLogger, setLogLevel } from '$lib/tools/logger.js';
 export type { Logger, LogLevel } from '$lib/tools/logger.js';
@@ -98,6 +99,10 @@ export type {
 	JobEventHandler,
 	LdapConfig,
 	LoaderJob,
+	MigrateOptions,
+	Migration,
+	MigrationFailure,
+	MigrationResult,
 	Model,
 	ModelFactory,
 	Modules,

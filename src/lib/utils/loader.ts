@@ -10,6 +10,7 @@ import type {
 import { denyAll, allowAll } from '$lib/rest/policies/index.js';
 import { routes } from '$lib/rest/route.js';
 import importModel from './model-importer.js';
+import type { NamedMigration } from '$lib/tools/migration-runner.js';
 import { log } from '$lib/tools/logger.js';
 
 export const isDev = process.env.NODE_ENV === 'development' || process.env.TEST === 'true';
@@ -137,8 +138,34 @@ const loader = (base: string) => {
 		});
 	};
 
+	/** The migrations in one folder of `migrations/`, oldest first. */
+	const loadMigrations = async (folder: string): Promise<NamedMigration[]> => {
+		const dir = resolve(base, 'migrations', folder);
+		const files = fetchTypeFiles(dir).filter((file) => !file.endsWith('.d.ts'));
+		const migrations = await Promise.all(
+			files.map(async (file) => {
+				const name = basename(file, ext);
+				const where = `migrations/${folder}/${file}`;
+				if (!/^\d+_/.test(name)) {
+					throw new Error(
+						`${where}: the name must start with a number, like 20260131090000_${name}.`
+					);
+				}
+				const { default: migration } = await import(resolve(dir, file));
+				if (typeof migration?.up !== 'function') {
+					throw new Error(`${where} must default-export defineMigration({ up, down }).`);
+				}
+				return { ...migration, name };
+			})
+		);
+		return migrations.sort(
+			(a, b) => parseInt(a.name, 10) - parseInt(b.name, 10) || (a.name < b.name ? -1 : 1)
+		);
+	};
+
 	return {
 		loadConfig,
+		loadMigrations,
 		loadPolicy,
 		loadMiddlewares,
 		loadControllers,

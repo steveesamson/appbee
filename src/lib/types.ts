@@ -273,6 +273,42 @@ export type TenantsConfig = {
 	idleTimeout?: number;
 };
 
+/** A file in `migrations/`. `T` is `Knex` from knex on SQL, `Db` from mongodb on MongoDB. */
+export type Migration<T = any> = {
+	/** Makes the change. Return or await everything it starts. */
+	up: (db: T) => unknown;
+	/** Reverts it. Without one, the migration can't be reverted. */
+	down?: (db: T) => unknown;
+	/** SQL only: `false` runs it outside a transaction, which some statements need. Default true. */
+	transaction?: boolean;
+};
+
+export type MigrateOptions = {
+	/**
+	 * `up` (the default) runs what is pending, `down` reverts what the last `up` ran, `status` only
+	 * lists, and `unlock` removes the lock a killed process left.
+	 */
+	action?: 'up' | 'down' | 'status' | 'unlock';
+	/** Only this connection in config/store.ts, from the folder with its name. */
+	store?: string;
+	/** Only this tenant, or `'*'` for every tenant, from `migrations/tenant`. */
+	tenant?: string;
+	/** Only this database, from `migrations/tenant`: a new tenant's, before it is registered. */
+	connection?: StoreConfig;
+};
+
+/** What `migrate` did on one database. Names are file names without the extension. */
+export type MigrationResult = {
+	/** The connection's or tenant's name; the database's for a `connection`. */
+	store: string;
+	/** What ran, or was reverted, this time. */
+	ran: string[];
+	applied: string[];
+	pending: string[];
+};
+
+export type MigrationFailure = { store: string; error: string; cause: unknown };
+
 type SocketType = 'polling' | 'websocket';
 
 export type AppConfig = {
