@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="678" viewBox="0 0 760 678" role="img" aria-labelledby="title desc">
+	<title id="title">Migrating tenants</title>
+	<desc id="desc">A new migration is tried on the tenant acme, then runs for the others. Each tenant's database has the new column, and down with a star reverts it for all.</desc>
+	<style>
+		text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-size: 12.5px; white-space: pre; }
+	</style>
+	<rect x="0.5" y="0.5" width="759" height="677" rx="10" fill="#1E1E26" stroke="#3A3A46"/>
+	<circle cx="22" cy="18" r="5" fill="#FF8A80"/><circle cx="40" cy="18" r="5" fill="#F2CC7A"/><circle cx="58" cy="18" r="5" fill="#8BE0A4"/>
+	<g fill="#E6E6EA">
+		<text x="20" y="52" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="52" textLength="112.5" font-weight="600">ls migrations/*</text>
+		<text x="20" y="70" textLength="120">migrations/core:</text>
+		<text x="20" y="88" textLength="240">20261226120000_create_tenants.ts</text>
+		<text x="20" y="124" textLength="135">migrations/tenant:</text>
+		<text x="20" y="142" textLength="225">20261226120500_create_posts.ts</text>
+		<text x="20" y="160" textLength="247.5">20261227100000_add_posts_likes.ts</text>
+		<text x="20" y="196" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="196" textLength="187.5" font-weight="600">npx appbee migrate status</text>
+		<text x="20" y="214" textLength="135">core: pending none</text>
+		<text x="20" y="232" textLength="330">acme: pending 20261227100000_add_posts_likes</text>
+		<text x="20" y="250" textLength="345">globex: pending 20261227100000_add_posts_likes</text>
+		<text x="20" y="286" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="286" textLength="240" font-weight="600">npx appbee migrate --tenant acme</text>
+		<text x="20" y="304" textLength="405">acme: ran 20261227100000_add_posts_likes; pending none</text>
+		<text x="20" y="340" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="340" textLength="135" font-weight="600">npx appbee migrate</text>
+		<text x="20" y="358" textLength="232.5">core: ran nothing; pending none</text>
+		<text x="20" y="376" textLength="232.5">acme: ran nothing; pending none</text>
+		<text x="20" y="394" textLength="420">globex: ran 20261227100000_add_posts_likes; pending none</text>
+		<text x="20" y="430" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="430" textLength="247.5" font-weight="600">psql -d shop_globex -c '\d posts'</text>
+		<text x="290" y="448" textLength="150">Table "public.posts"</text>
+		<text x="27.5" y="466" textLength="577.5">Column |          Type          | Collation | Nullable |              Default</text>
+		<text x="20" y="484" textLength="690">--------+------------------------+-----------+----------+-----------------------------------</text>
+		<text x="27.5" y="502" textLength="675">id     | integer                |           | not null | nextval('posts_id_seq'::regclass)</text>
+		<text x="27.5" y="520" textLength="420">title  | character varying(255) |           | not null |</text>
+		<text x="27.5" y="538" textLength="420">likes  | integer                |           |          |</text>
+		<text x="20" y="556" textLength="60">Indexes:</text>
+		<text x="50" y="574" textLength="270">"posts_pkey" PRIMARY KEY, btree (id)</text>
+		<text x="20" y="610" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="610" textLength="270" font-weight="600">npx appbee migrate down --tenant '*'</text>
+		<text x="20" y="628" textLength="637.5">acme: reverted 20261227100000_add_posts_likes; pending 20261227100000_add_posts_likes</text>
+		<text x="20" y="646" textLength="652.5">globex: reverted 20261227100000_add_posts_likes; pending 20261227100000_add_posts_likes</text>
+	</g>
+</svg>

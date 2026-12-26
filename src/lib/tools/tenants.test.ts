@@ -67,6 +67,42 @@ describe('tenants.js', () => {
 		setLogLevel(undefined);
 	});
 
+	describe('identify', () => {
+		const resolve = async (name: string) => tenant(name);
+
+		it('is off unless config/tenants.ts has it', async () => {
+			const { identifies, identify } = registry({ resolve });
+			expect(identifies).toBe(false);
+			expect(await identify('acme.example.com')).toBeUndefined();
+		});
+		it("gives the app's answer for the hostname, with the models", async () => {
+			const answer = vi.fn(async ({ hostname }: { hostname: string }) => hostname.split('.')[0]);
+			const { identifies, identify } = registry({ resolve, identify: answer });
+			expect(identifies).toBe(true);
+			expect(await identify('acme.example.com')).toBe('acme');
+			expect(answer).toHaveBeenCalledExactlyOnceWith({ hostname: 'acme.example.com' }, { model });
+		});
+		it('tells a refusal from no answer', async () => {
+			expect(await registry({ resolve, identify: () => false }).identify('x')).toBe(false);
+			for (const none of [undefined, null, '']) {
+				expect(await registry({ resolve, identify: () => none }).identify('x')).toBeUndefined();
+			}
+		});
+		it('throws on an answer that is not a name', async () => {
+			const { identify } = registry({ resolve, identify: (() => ({ name: 'acme' })) as never });
+			await expect(identify('x')).rejects.toThrow(/must give a tenant's name/);
+		});
+		it('fails when it takes longer than 10 seconds', async () => {
+			const { identify } = registry({ resolve, identify: () => new Promise<string>(() => {}) });
+			const failed = expect(identify('x')).rejects.toThrow(/longer than 10 seconds/);
+			await vi.advanceTimersByTimeAsync(10 * SECOND);
+			await failed;
+		});
+		it('refuses a config whose identify is not a function', () => {
+			expect(() => registry({ resolve, identify: 'acme' as never })).toThrow(/identify/);
+		});
+	});
+
 	describe('opening', () => {
 		it('opens a tenant on first use and keeps it', async () => {
 			const resolve = vi.fn(async (name: string) => tenant(name));

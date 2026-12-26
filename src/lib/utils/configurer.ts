@@ -31,6 +31,7 @@ import { decodeToken } from '$lib/rest/middlewares/session-user.js';
 import { AUTHENTICATED_ROOM, tenantRoom } from './model-types/index.js';
 
 import { clearTenantSecurity } from '$lib/tools/security.js';
+import { socketHostname } from '$lib/rest/request-hostname.js';
 import { createTenantRegistry, type TenantRegistry } from '$lib/tools/tenants.js';
 
 import { log } from '$lib/tools/logger.js';
@@ -80,6 +81,12 @@ const useSource = (source: string): Source => {
 
 /** Whether tenants outside config/store.ts can be found (config/tenants.ts). */
 const findsTenants = () => tenantRegistry !== undefined;
+
+/** Whether config/tenants.ts names a request's tenant (`identify`). */
+const identifiesTenants = () => tenantRegistry?.identifies === true;
+
+/** The tenant `identify` names for a hostname, false to refuse, undefined to leave it to the token. */
+const identifyTenant = async (hostname: string) => tenantRegistry?.identify(hostname);
 
 /** A tenant's connection: the one in config/store.ts, else the one config/tenants.ts finds. */
 const useTenant = async (tenant: string): Promise<Source | undefined> => {
@@ -172,9 +179,10 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
  * Puts a socket in the rooms that model broadcasts go to, based only on a verified token, never
  * on anything the client claims: the authenticated room, and in a multi-tenant app its tenant's
  * room. The socket leaves those rooms when the token expires, so an expired session stops
- * receiving changes even if the connection stays open.
+ * receiving changes even if the connection stays open. Where `identify` names tenants, a socket on
+ * a hostname that is refused or another tenant's joins nothing, as its requests are refused.
  */
-export const joinVerifiedRooms = async (socket: Socket, token: string) => {
+export const joinVerifiedRooms = async (socket: Socket, token: string, hostname = '') => {
 	const holder: { currentUser?: Params; context?: Params } = {};
 	await decodeToken(token, holder as unknown as IOSocketRequest);
 	if (!holder.currentUser) {
@@ -182,6 +190,12 @@ export const joinVerifiedRooms = async (socket: Socket, token: string) => {
 	}
 	const rooms = [AUTHENTICATED_ROOM];
 	const tenant = holder.context?.tenant;
+	if (identifiesTenants()) {
+		const named = await identifyTenant(hostname);
+		if (named !== undefined && named !== tenant) {
+			return;
+		}
+	}
 	if (appState().env?.isMultitenant && tenant) {
 		rooms.push(tenantRoom(tenant));
 	}
@@ -198,7 +212,7 @@ export const joinVerifiedRooms = async (socket: Socket, token: string) => {
 			() => {
 				leave();
 				if (remaining > MAX_TIMER_MS && socket.connected) {
-					joinVerifiedRooms(socket, token).catch((e: unknown) => log.error(e));
+					joinVerifiedRooms(socket, token, hostname).catch((e: unknown) => log.error(e));
 				}
 			},
 			Math.min(remaining, MAX_TIMER_MS)
@@ -214,20 +228,22 @@ const configureRealtimeRoutes = (app: Application) => {
 			socket.disconnect();
 		});
 		const authToken = socket.handshake.auth.token;
+		const hostname = socketHostname(socket.request, app.get('trust proxy fn'));
 
 		if (authToken) {
-			joinVerifiedRooms(socket, authToken).catch((e: unknown) => log.error(e));
+			joinVerifiedRooms(socket, authToken, hostname).catch((e: unknown) => log.error(e));
 		}
 
 		['get', 'post', 'delete', 'put', 'patch', 'options'].forEach((method: string) => {
 			socket.on(method, (req: IOSocketRequest, cb: (re: Params) => void) => {
 				// Only the path and body come from the client. Anything else on the socket message
 				// (currentUser, context, source, headers...) would let a client forge identity, so
-				// it is dropped here.
+				// it is dropped here. The hostname is the handshake's.
 				const request: IORequest = {
 					req: {
 						path: req?.path,
 						body: req?.body,
+						hostname,
 						headers: authToken
 							? {
 									authorization: `Bearer ${authToken}`
@@ -331,6 +347,8 @@ export {
 	refreshTenant,
 	listTenants,
 	findsTenants,
+	identifiesTenants,
+	identifyTenant,
 	connectTenantBus,
 	useConfig,
 	components

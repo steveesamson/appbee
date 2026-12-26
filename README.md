@@ -112,7 +112,8 @@ group below against your app.
   number of seconds, or `false` for tokens that never expire).
 - Tokens are signed and checked with HS256 only. A `tokenSecret` shorter than 32 characters stops the
   server when `NODE_ENV` is `production`, and logs a warning otherwise.
-- The tenant comes only from a verified token, never from the request body or query.
+- The tenant comes only from a verified token, or from `identify` in `config/tenants.ts`, never from
+  the request body or query.
 - Model changes reach only sockets that connected with a valid token, and in a multi-tenant app only
   sockets of the same tenant. `publicBroadcasts: true` in `config/application.ts` sends
   single-tenant changes to every socket again.
@@ -2063,10 +2064,12 @@ An app can use both. In either case:
 
 - Every request, over HTTP or the socket, needs a token with a `tenant` claim. Without one it
   answers 401, and with a tenant that neither `config/store.ts` nor `config/tenants.ts` knows, 403.
-  The tenant comes only from the verified token, never from the body or query.
+  The tenant never comes from the body or query.
 - That includes sign-in: a route that hands out tokens answers 401 too when the caller has none.
-  Issue tokens from a service outside the multi-tenant app, such as a separate single-tenant appbee
-  app, with the same `tokenSecret`.
+  When each tenant has its own hostname, let `identify` name the tenant, and sign-in and public
+  routes work without a token (see Choosing the tenant from the hostname). Otherwise issue tokens
+  from a service outside the multi-tenant app, such as a separate single-tenant appbee app, with the
+  same `tokenSecret`.
 - A tenant's own settings, such as its API keys, are read with
   `utils.useSecurity(req.context.tenant)` (see config/security.ts).
 - Outside a request, `await utils.useTenant(tenant)` gives the tenant's connection (see Outside a
@@ -2252,8 +2255,9 @@ To add a tenant, do these in order. Its next request works:
 2. Run your migrations on it.
 3. Create its `Tenants` record. The tenant is live from here, so keep this after the first two: a
    request must not reach a database that isn't ready.
-4. Issue tokens with its name as the `tenant` claim, signed with the same `tokenSecret`. Do this outside
-   the multi-tenant app, where every request already needs a tenant's token.
+4. Issue tokens with its name as the `tenant` claim, signed with the same `tokenSecret`. With
+   `identify`, the tenant's own sign-in route can do this. Without it, do this outside the
+   multi-tenant app, where every request already needs a tenant's token.
 
 appbee doesn't create databases; do that with the tools you already use. For the second step, give
 `migrate` the new database's `connection`, since the tenant has no record yet: it runs
@@ -2319,12 +2323,76 @@ a 503 is logged, not sent.
 Send a request with the tenant's token to check that it works. When it doesn't, the answer says where
 to look:
 
-| Answer                    | Likely cause                                                                                                         |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| 401                       | The token is missing, expired or signed with another `tokenSecret`, or has no `tenant`                               |
-| 403 `Unknown tenant.`     | `resolve` gave nothing: no record with that name, or it isn't active                                                 |
-| 503 `Tenant unavailable.` | `resolve` failed, its `store` is of the wrong kind, or MongoDB refused the connection; see the log                   |
-| 500                       | On SQL, a wrong login or missing tables: a SQL connection is only made at the first query, after the tenant is found |
+| Answer                                  | Likely cause                                                                                                         |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| 401                                     | The token is missing, expired or signed with another `tokenSecret`, or has no `tenant`                               |
+| 403 `Unknown tenant.`                   | `resolve` gave nothing: no record with that name, or it isn't active; or `identify` gave `false`                     |
+| 403 `This token is for another tenant.` | The token's `tenant` isn't the one `identify` named for the hostname                                                 |
+| 503 `Tenant unavailable.`               | `resolve` failed, its `store` is of the wrong kind, or MongoDB refused the connection; see the log                   |
+| 500                                     | On SQL, a wrong login or missing tables: a SQL connection is only made at the first query, after the tenant is found |
+
+#### Choosing the tenant from the hostname
+
+When each tenant has its own address, such as `acme.example.com` or a domain it owns, add `identify` to
+`config/tenants.ts`. appbee calls it on every request with the hostname, and it names the tenant.
+Requests without a token then reach that tenant's database, so sign-in, registration and public pages
+can live in the multi-tenant app:
+
+```ts
+// config/tenants.ts
+import { defineTenants } from 'appbee';
+
+export default defineTenants({
+	async identify({ hostname }, { model }) {
+		// hostname is a unique key of the Tenants model here, so find gives the one record
+		const { data: tenant, error } = await model.Tenants({}).find({ query: { hostname } });
+		if (error) throw new Error(error);
+		return tenant?.name ?? false;
+	},
+	resolve // as above
+});
+```
+
+**A hostname never signs anyone in.** Anyone can open an address, so it only picks the database.
+`req.currentUser` still comes only from a valid token, and stays undefined without one. Protect routes
+with policies as in any app, and check `req.currentUser` in them, never `req.context.tenant`, which is
+now set for visitors too:
+
+```ts
+// config/policy.ts
+import { definePolicy } from 'appbee';
+
+export default definePolicy({
+	'*': 'isSignedIn', // everything needs a token
+	post: { '/sessions': true }, // except signing in
+	get: { '/catalogue': true } // and what anyone may see
+});
+```
+
+Check this before you add `identify` to an app you already have. Until then, a request without a token
+answers 401 even on a route whose policy is `true`; afterwards it runs.
+
+| `identify` gives           | Without a token           | With a valid token                                                                     |
+| -------------------------- | ------------------------- | -------------------------------------------------------------------------------------- |
+| a tenant's name            | that tenant's database    | the same if the token is for that tenant, else 403 `This token is for another tenant.` |
+| `false`                    | 403 `Unknown tenant.`     | 403 `Unknown tenant.`                                                                  |
+| `undefined` or `null`      | 401                       | the token's tenant, as without `identify`                                              |
+| throws, or takes over 10 s | 503 `Tenant unavailable.` | 503 `Tenant unavailable.`                                                              |
+
+- Give `false` for a hostname you don't know. Give nothing only for an address that tenants share, such
+  as `api.example.com`, where the token decides.
+- A token without a `tenant` is refused on a tenant's hostname. An expired or altered one counts as no
+  token.
+- The name `identify` gives is then looked up as usual: in `config/store.ts` first, then with `resolve`.
+  So don't cut it out of the hostname unchecked: `core.example.com` would give visitors the `core`
+  database. Name `core` only on purpose, for an operator's own address, and with strict policies.
+- `hostname` is in lower case and has no port. Behind a proxy it comes from `X-Forwarded-Host`, if
+  `trustProxy` in `config/application.ts` trusts that proxy. Trust only your own proxy, and make sure it
+  replaces the header instead of passing on what the client sent.
+- A socket uses the hostname it connected to for as long as it is open. It gets a tenant's changes only
+  with a valid token for that tenant, never for being on its hostname.
+- appbee doesn't keep what `identify` gives. If the query on every request is too much, keep the answers
+  for a short time yourself.
 
 #### Where the connection settings come from
 
@@ -2755,7 +2823,8 @@ GET /users/me     Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
 - A token can't be withdrawn before it expires, so keep the expiry short for powerful claims.
 - Anyone holding a token can read its claims: they are signed, not encrypted. Put ids and roles in
   it, never passwords or other secrets.
-- In a multi-tenant app, the `tenant` claim picks the tenant (see Multi-tenancy).
+- In a multi-tenant app, the `tenant` claim picks the tenant, or must match the one the hostname
+  names (see Multi-tenancy).
 
 `verify(token)` checks a token yourself, for one that arrives another way, such as a link in an
 e-mail. It resolves to the claims, or `undefined` for a bad or expired token:

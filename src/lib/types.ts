@@ -258,6 +258,15 @@ export type TenantConfig = {
 	security?: Params;
 };
 
+/** What `identify` in config/tenants.ts is given about a request or a socket. */
+export type TenantRequest = {
+	/**
+	 * The hostname the client asked for: lower case, no port, '' when it sent none. Behind a proxy it
+	 * is X-Forwarded-Host, if `trustProxy` in config/application.ts trusts that proxy.
+	 */
+	hostname: string;
+};
+
 /** config/tenants.ts: finds the tenants that config/store.ts doesn't name, when they are used. */
 export type TenantsConfig = {
 	/** The tenant's connection and settings, or nothing when there is no such tenant. Throw when the lookup fails. */
@@ -265,6 +274,16 @@ export type TenantsConfig = {
 		tenant: string,
 		context: TenantContext
 	) => Promise<TenantConfig | null | undefined> | TenantConfig | null | undefined;
+	/**
+	 * Names the tenant a request is for, so that requests without a token reach its database. It never
+	 * signs anyone in: `req.currentUser` still comes only from a token, which must be for this tenant.
+	 * Give nothing to leave the tenant to the token, or `false` to refuse the request. Throw when the
+	 * lookup fails.
+	 */
+	identify?: (
+		request: TenantRequest,
+		context: TenantContext
+	) => Promise<string | false | null | undefined> | string | false | null | undefined;
 	/** Every tenant's name, for `utils.listTenants()`. */
 	list?: (context: TenantContext) => Promise<string[]> | string[];
 	/** Seconds before a tenant in use is looked up again. Default 60; 0 looks it up on every use. */

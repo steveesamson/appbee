@@ -25,6 +25,11 @@ export default defineTenants({
 		const settings: TenantSettings = { apiKey: await decrypt(row.apiKey), plan: row.plan };
 		return { store: connection(name), security: settings };
 	},
+	// acme.shop.test is acme's site. closed.test is refused; any other host leaves it to the token.
+	identify({ hostname }) {
+		if (hostname === 'closed.test') return false;
+		return hostname.endsWith('.shop.test') ? hostname.slice(0, -'.shop.test'.length) : undefined;
+	},
 	async list({ model }) {
 		const { data, error } = await tenants(model).find({ query: {} });
 		if (error) throw new Error(error);

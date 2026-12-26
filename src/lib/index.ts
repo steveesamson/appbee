@@ -134,6 +134,7 @@ export type {
 	StoreConfigMap,
 	TenantConfig,
 	TenantContext,
+	TenantRequest,
 	TenantsConfig,
 	ToObjectId,
 	Token,
