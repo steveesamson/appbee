@@ -312,7 +312,10 @@ export type MigrateOptions = {
 	store?: string;
 	/** Only this tenant, or `'*'` for every tenant, from `migrations/tenant`. */
 	tenant?: string;
-	/** Only this database, from `migrations/tenant`: a new tenant's, before it is registered. */
+	/**
+	 * Only this database. In a multi-tenant app it is a tenant's, such as a new one's before it is
+	 * registered, and takes `migrations/tenant`; in any other app it takes `migrations/core`.
+	 */
 	connection?: StoreConfig;
 };
 
