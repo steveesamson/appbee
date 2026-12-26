@@ -10,7 +10,7 @@ import { log } from '$lib/tools/logger.js';
 /** Seconds a tenant is used before it is looked up again, unless `recheckEvery` says otherwise. */
 const DEFAULT_RECHECK = 60;
 /** A lookup that takes longer than this fails, so a stuck registry can't hold requests forever. */
-const RESOLVE_TIMEOUT_MS = 10_000;
+const TIMEOUT_MS = 10_000;
 /** After a failed re-check the open connection stays in use this long before the next try. */
 const RETRY_MS = 5_000;
 /** A replaced or removed tenant's connection closes once it has been unused for this long. */
@@ -70,6 +70,9 @@ const withTimeout = async <T>(work: Promise<T>, ms: number, message: string): Pr
 export const createTenantRegistry = ({ config, coreType, context }: TenantRegistryOptions) => {
 	if (typeof config?.resolve !== 'function') {
 		throw new Error('config/tenants.ts must export defineTenants({ resolve }).');
+	}
+	if (config.identify !== undefined && typeof config.identify !== 'function') {
+		throw new Error('config/tenants.ts: identify must be a function.');
 	}
 	if (coreType !== 'mongodb' && !isSql(coreType)) {
 		throw new Error(
@@ -153,8 +156,8 @@ export const createTenantRegistry = ({ config, coreType, context }: TenantRegist
 			const refreshed = refreshes.get(name);
 			const found = await withTimeout(
 				Promise.resolve(config.resolve(name, context())),
-				RESOLVE_TIMEOUT_MS,
-				`resolve('${name}') took longer than ${RESOLVE_TIMEOUT_MS / 1000} seconds.`
+				TIMEOUT_MS,
+				`resolve('${name}') took longer than ${TIMEOUT_MS / 1000} seconds.`
 			);
 			if (closed) throw new Error('the app is shutting down.');
 			if (refreshes.get(name) !== refreshed) continue;
@@ -272,6 +275,25 @@ export const createTenantRegistry = ({ config, coreType, context }: TenantRegist
 		});
 	};
 
+	/**
+	 * The tenant `identify` names for a hostname, false when it refuses the request, or undefined
+	 * when it leaves the tenant to the token. Throws when it fails.
+	 */
+	const identify = async (hostname: string): Promise<string | false | undefined> => {
+		if (!config.identify) return undefined;
+		const named: unknown = await withTimeout(
+			Promise.resolve(config.identify({ hostname }, context())),
+			TIMEOUT_MS,
+			`identify took longer than ${TIMEOUT_MS / 1000} seconds for '${hostname}'.`
+		);
+		if (named === false) return false;
+		if (named === undefined || named === null || named === '') return undefined;
+		if (typeof named !== 'string') {
+			throw new Error("identify must give a tenant's name, false or nothing.");
+		}
+		return named;
+	};
+
 	const list = async (): Promise<string[]> => {
 		if (typeof config.list !== 'function') {
 			throw new Error('listTenants: config/tenants.ts has no list().');
@@ -289,7 +311,7 @@ export const createTenantRegistry = ({ config, coreType, context }: TenantRegist
 	};
 	onShutdown('tenants', close);
 
-	return { use, refresh, connectBus, list };
+	return { use, refresh, connectBus, list, identify, identifies: !!config.identify };
 };
 
 export type TenantRegistry = ReturnType<typeof createTenantRegistry>;

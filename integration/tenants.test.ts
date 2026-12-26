@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'node:fs/promises';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -275,6 +276,119 @@ describe.each(selected)('tenants found while running, on %s', (name) => {
 			}
 		}
 	);
+
+	describe('named by the hostname', () => {
+		type As = { tenant?: string; forwardedHost?: string };
+
+		/** fetch can't set Host, so this is a plain request. */
+		const on = (host: string, path: string, { tenant, forwardedHost }: As = {}) =>
+			new Promise<{ status?: number; body: Params }>((resolve, reject) => {
+				const headers = {
+					host,
+					...(tenant ? { authorization: `Bearer ${token(tenant)}` } : {}),
+					...(forwardedHost ? { 'x-forwarded-host': forwardedHost } : {})
+				};
+				request(`${url}${path}`, { headers }, async (res) => {
+					let text = '';
+					for await (const chunk of res) text += chunk;
+					resolve({ status: res.statusCode, body: JSON.parse(text) as Params });
+				})
+					.on('error', reject)
+					.end();
+			});
+		const socketOn = (host: string, tenant?: string) =>
+			connect(url, {
+				auth: tenant ? { token: token(tenant) } : {},
+				extraHeaders: { host },
+				transports: ['websocket'],
+				forceNew: true
+			});
+
+		/** What a tenant's own token reads. */
+		let acme: string[];
+		let globex: string[];
+		beforeAll(async () => {
+			acme = titles((await get('/notes', 'acme')).body);
+			globex = titles((await get('/notes', 'globex')).body);
+			expect(acme).not.toEqual(globex);
+		});
+
+		it("reads that tenant's database without a token", async () => {
+			expect(titles((await on('acme.shop.test', '/notes')).body)).toEqual(acme);
+			expect(titles((await on('GLOBEX.shop.test:8080', '/notes')).body)).toEqual(globex);
+		});
+
+		it('does not sign anyone in', async () => {
+			const anonymous = await on('acme.shop.test', '/notes/mine');
+			expect(anonymous).toEqual({ status: 401, body: { error: 'Please sign in.' } });
+			const signedIn = await on('acme.shop.test', '/notes/mine', { tenant: 'acme' });
+			expect(signedIn.body.data).toMatchObject({ user: { id: 1 }, tenant: 'acme' });
+		});
+
+		it("refuses another tenant's token, an unknown tenant and a refused host", async () => {
+			expect(await on('acme.shop.test', '/notes', { tenant: 'globex' })).toEqual({
+				status: 403,
+				body: { error: 'This token is for another tenant.' }
+			});
+			const unknown = { status: 403, body: { error: 'Unknown tenant.' } };
+			expect(await on('nobody.shop.test', '/notes')).toEqual(unknown);
+			expect(await on('closed.test', '/notes', { tenant: 'acme' })).toEqual(unknown);
+		});
+
+		it('ignores X-Forwarded-Host from a client that trustProxy does not name', async () => {
+			const { body } = await on('acme.shop.test', '/notes', { forwardedHost: 'globex.shop.test' });
+			expect(titles(body)).toEqual(acme);
+		});
+
+		it('works the same over the socket, from its handshake', async () => {
+			const visitor = socketOn('acme.shop.test');
+			const stranger = socketOn('acme.shop.test', 'globex');
+			try {
+				const ask = (socket: typeof visitor, message: Params) =>
+					socket.timeout(5000).emitWithAck('get', message);
+				expect(titles(await ask(visitor, { path: '/notes' }))).toEqual(acme);
+				expect((await ask(visitor, { path: '/notes/mine' })).status).toBe(401);
+				// What the message claims is dropped.
+				const forged = { path: '/notes', hostname: 'globex.shop.test', currentUser: { id: 1 } };
+				expect(titles(await ask(visitor, forged))).toEqual(acme);
+				expect((await ask(stranger, { path: '/notes' })).status).toBe(403);
+			} finally {
+				visitor.disconnect();
+				stranger.disconnect();
+			}
+		});
+
+		it("sends a tenant's changes only to its own signed-in sockets on its own host", async () => {
+			const member = socketOn('acme.shop.test', 'acme');
+			const visitor = socketOn('acme.shop.test');
+			const elsewhere = socketOn('globex.shop.test', 'acme');
+			const refused = socketOn('closed.test', 'acme');
+			const sockets = { member, visitor, elsewhere, refused };
+			const heard: string[] = [];
+			try {
+				await Promise.all(
+					Object.entries(sockets).map(async ([who, socket]) => {
+						socket.on('comets', () => heard.push(who));
+						await socket.timeout(5000).emitWithAck('get', { path: '/notes' });
+					})
+				);
+				const { env } = server.appState();
+				await vi.waitFor(async () => {
+					const joined = await env.IO.in('tenant:acme').fetchSockets();
+					expect(joined.map(({ id }: { id: string }) => id)).toEqual([member.id]);
+				}, 5000);
+				server
+					.appState()
+					.useBus()
+					.broadcast({ verb: 'create', room: 'notes', data: {} }, 'tenant:acme');
+				await vi.waitFor(() => expect(heard).toContain('member'), 5000);
+				await new Promise((done) => setTimeout(done, 200));
+				expect(heard).toEqual(['member']);
+			} finally {
+				Object.values(sockets).forEach((socket) => socket.disconnect());
+			}
+		});
+	});
 
 	it('uses fields the app added to its Tenants model, and keeps the key out of other reads', async () => {
 		expect(await get('/notes/pro', 'acme')).toEqual({

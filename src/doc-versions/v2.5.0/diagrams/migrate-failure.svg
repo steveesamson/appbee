@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="390" viewBox="0 0 760 390" role="img" aria-labelledby="title desc">
+	<title id="title">A migration that fails</title>
+	<desc id="desc">Someone added the phone column by hand, so the migration that adds it fails and the exit code is 1. Status shows it is still pending, and once the column is gone it runs.</desc>
+	<style>
+		text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-size: 12.5px; white-space: pre; }
+	</style>
+	<rect x="0.5" y="0.5" width="759" height="389" rx="10" fill="#1E1E26" stroke="#3A3A46"/>
+	<circle cx="22" cy="18" r="5" fill="#FF8A80"/><circle cx="40" cy="18" r="5" fill="#F2CC7A"/><circle cx="58" cy="18" r="5" fill="#8BE0A4"/>
+	<g fill="#E6E6EA">
+		<text x="20" y="52" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="52" textLength="427.5" font-weight="600">psql -d shop -c 'alter table users add column phone text'</text>
+		<text x="20" y="70" textLength="82.5">ALTER TABLE</text>
+		<text x="20" y="106" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="106" textLength="135" font-weight="600">npx appbee migrate</text>
+		<text x="20" y="124" textLength="720">core: 20261227090000_add_users_phone: alter table "users" add column "phone" varchar(255) - colu</text>
+		<text x="20" y="142" textLength="337.5">mn "phone" of relation "users" already exists</text>
+		<text x="20" y="178" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="178" textLength="52.5" font-weight="600">echo $?</text>
+		<text x="20" y="196" textLength="7.5">1</text>
+		<text x="20" y="232" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="232" textLength="187.5" font-weight="600">npx appbee migrate status</text>
+		<text x="20" y="250" textLength="330">core: pending 20261227090000_add_users_phone</text>
+		<text x="20" y="286" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="286" textLength="397.5" font-weight="600">psql -d shop -c 'alter table users drop column phone'</text>
+		<text x="20" y="304" textLength="82.5">ALTER TABLE</text>
+		<text x="20" y="340" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="340" textLength="135" font-weight="600">npx appbee migrate</text>
+		<text x="20" y="358" textLength="405">core: ran 20261227090000_add_users_phone; pending none</text>
+	</g>
+</svg>
