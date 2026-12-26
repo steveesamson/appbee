@@ -920,8 +920,8 @@ export default defineModel<typeof schema>({
   [Realtime](#realtime)). Calling `create`, `update` or `destroy` on a model doesn't run them.
 - `Activities` above is a module of its own, with a `model.ts` and a `controller.ts`.
 - The answer doesn't wait for them, and they can't change it.
-- **Catch your own errors.** Nothing waits for a hook, so an error it throws is an unhandled rejection,
-  which stops Node.js. Model calls don't throw; they give `{ error }`, as above.
+- An error a hook throws is logged as `Posts: postCreate failed:`. The record stays written, and sockets
+  are still told. Model calls don't throw; they give `{ error }`, so check it, as above.
 - `req` holds `source`, `context` and, for a socket request, `io`. It has no `currentUser`: to store who
   made a change, set it on the record in a pre-create routine or your own handler.
 

@@ -1,10 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { appState } from '$lib/tools/app-state.js';
+import { log } from '$lib/tools/logger.js';
 import { cleanDataKey, commonModel, getUniqueKeyChecker, removeModelExcludes } from './common.js';
 import { mockModules, clearMocks, fixture } from '@testapp/index.js';
 import type {
 	AppModel,
 	CreateOptions,
 	DeleteOptions,
+	EventBusType,
 	RequestAware,
 	UpdateOptions
 } from '$lib/types.js';
@@ -80,6 +83,43 @@ describe('common.js', () => {
 			expect(model.publishDestroy).toBeTypeOf('function');
 			model.publishDestroy({ context: {}, io: {}, db: {} } as unknown as RequestAware, {});
 			model.publishDestroy({ context: {}, io: {}, db: {} } as unknown as RequestAware, [{}]);
+		});
+	});
+
+	describe('a hook that fails', () => {
+		const cases = [
+			['publishCreate', 'postCreate', 'create'],
+			['publishUpdate', 'postUpdate', 'update'],
+			['publishDestroy', 'postDestroy', 'destroy']
+		] as const;
+
+		it.each(cases)('%s logs what %s throws and still broadcasts', async (publish, hook, verb) => {
+			const broadcast = vi.fn();
+			const previous = { ...appState() };
+			appState({ useBus: () => fixture<EventBusType>({ broadcast }) });
+			const logged = vi.spyOn(log, 'error').mockImplementation(() => {});
+			const failure = new Error('hook boom');
+			const failures = [
+				() => Promise.reject(failure),
+				() => {
+					throw failure;
+				}
+			];
+			try {
+				for (const fail of failures) {
+					const model = commonModel('users') as AppModel;
+					model[hook] = fail;
+					const req = { context: {}, io: {} } as unknown as RequestAware;
+					await expect(model[publish](req, { id: 1 })).resolves.toBeUndefined();
+				}
+				expect(logged).toHaveBeenCalledTimes(2);
+				expect(logged).toHaveBeenCalledWith(`Users: ${hook} failed:`, failure);
+				expect(broadcast).toHaveBeenCalledTimes(2);
+				expect(broadcast.mock.calls[0][0]).toEqual({ verb, room: 'users', data: { id: 1 } });
+			} finally {
+				logged.mockRestore();
+				appState({ useBus: previous.useBus });
+			}
 		});
 	});
 
