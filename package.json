@@ -1,6 +1,6 @@
 {
 	"name": "appbee",
-	"version": "2.4.0",
+	"version": "2.5.0",
 	"description": "Application Back-End Engine: a TypeScript framework for REST and Socket.IO APIs on Express, with MongoDB and SQL models",
 	"license": "MIT",
 	"repository": {
