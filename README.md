@@ -1387,19 +1387,97 @@ This session has the tenants `acme` and `globex` registered, and a second migrat
 - If a connection fails, the run stops there. If a tenant fails, the others are still migrated, and the
   command prints which failed and exits with 1.
 - A tenant that `list` leaves out, such as a suspended one, is not migrated. Before you activate it
-  again, migrate it from code, by its `connection`:
-
-  ```ts
-  import { migrate } from 'appbee';
-  import { pg } from './lib/connections.js'; // the pg() of config/tenants.ts, moved to a file both use
-
-  await migrate(import.meta.dirname, { connection: pg('shop_initech') });
-  ```
+  again, migrate it by its connection (see Migrating by connection).
 
 The new version of your app must work with a tenant's database as soon as it starts, so migrate the
 tenants before you start it, and add columns before the code that needs them.
 
 For a new tenant, see Adding tenants without a restart.
+
+### Migrating by connection
+
+The command finds a tenant's connection in `config/store.ts` or with `resolve`. When neither gives it yet,
+as for a tenant that isn't registered or is suspended, call `migrate` from code with the connection. It
+runs `migrations/tenant` there, and doesn't look the tenant up.
+
+The examples share this helper:
+
+```ts
+// lib/connections.ts
+export const pg = (database: string) =>
+	({
+		type: 'pg',
+		host: process.env.DB_HOST,
+		user: 'shop',
+		password: process.env.DB_PASSWORD,
+		database
+	}) as const;
+```
+
+**A script for any tenant's database**, next to `index.ts`:
+
+```ts
+// migrate-tenant.ts
+import { migrate, type MigrateOptions } from 'appbee';
+import { pg } from './lib/connections.js';
+
+const [database, action] = process.argv.slice(2);
+if (!database) throw new Error('Usage: migrate-tenant <database> [up|down|status|unlock]');
+
+const [result] = await migrate(import.meta.dirname, {
+	action: action as MigrateOptions['action'], // none given: 'up'
+	connection: pg(database)
+});
+console.log(result);
+// { store: 'shop_initech', ran: ['20261226120500_create_posts'], applied: ['20261226120500_create_posts'], pending: [] }
+```
+
+```sh
+NODE_ENV=development npx tsx migrate-tenant.ts shop_initech
+NODE_ENV=development npx tsx migrate-tenant.ts shop_initech status
+node dist/migrate-tenant.js shop_initech                             # compiled
+```
+
+**A new tenant.** Create its database, migrate it, and register the tenant last, so that no request
+reaches a database that isn't ready. The job in Adding tenants without a restart does all three.
+
+**A suspended tenant.** Bring its database up to date before you activate it:
+
+```ts
+// jobs/reactivate-tenant.ts
+import { migrate, utils, workerState, type Job } from 'appbee';
+import { pg } from '../lib/connections.js';
+
+type Suspended = { name: string; database: string };
+
+export const reactivateTenant: Job<Suspended> = async ({ name, database }) => {
+	const { env, model } = workerState();
+	await migrate(env.BASE_DIR, { connection: pg(database) }); // throws when it fails
+
+	const { error } = await model.Tenants({}).update({ query: { name }, data: { active: true } });
+	if (error) throw new Error(error);
+	await utils.refreshTenant(name);
+};
+
+declare global {
+	interface Jobs {
+		reactivateTenant: Job<Suspended>;
+	}
+}
+```
+
+**On MongoDB**, only the connection differs:
+
+```ts
+await migrate(import.meta.dirname, {
+	connection: { type: 'mongodb', connectionString: process.env.MONGO_URL, database: 'shop_initech' }
+});
+```
+
+- The first argument is the folder that holds `migrations/`. In the worker that is `env.BASE_DIR`; from a
+  file in a subfolder, `import.meta.dirname` is the wrong one.
+- From code, `.ts` migrations are read only when `NODE_ENV` is `development`, and `.js` ones otherwise.
+- Don't give `store` or `tenant` together with `connection`.
 
 ### In a deploy
 
