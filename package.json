@@ -42,6 +42,9 @@
 	"default": "./dist/index.js",
 	"types": "./dist/index.d.ts",
 	"type": "module",
+	"bin": {
+		"appbee": "./dist/cli.js"
+	},
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",

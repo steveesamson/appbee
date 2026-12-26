@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="506" viewBox="0 0 680 506" role="img" aria-labelledby="title desc">
+	<title id="title">How appbee finds a tenant</title>
+	<desc id="desc">A name in config/store.ts wins, then a connection that is already open and was checked lately. Otherwise resolve decides.</desc>
+	<style>
+		text { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-anchor: middle; }
+		.title { font-size: 15px; font-weight: 600; }
+		.sub { font-size: 13px; }
+		.arrow { fill: none; stroke: #6B6B76; stroke-width: 1.5; marker-end: url(#head); }
+	</style>
+	<defs>
+		<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+			<path d="M0 0L10 5L0 10z" fill="#6B6B76"/>
+		</marker>
+	</defs>
+	<rect x="0.5" y="0.5" width="679" height="505" rx="12" fill="#FFFFFF" stroke="#D9D9E0"/>
+	<rect x="40" y="30" width="300" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="190" y="54" fill="#2C2C33">A request names its tenant</text>
+	<text class="sub" x="190" y="73" fill="#6B6B76">In its token</text>
+	<rect x="40" y="128" width="300" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="190" y="152" fill="#085041">Is it in config/store.ts?</text>
+	<text class="sub" x="190" y="171" fill="#0F6E56">resolve is never called for it</text>
+	<rect x="420" y="128" width="220" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="530" y="152" fill="#2C2C33">Use that connection</text>
+	<text class="sub" x="530" y="171" fill="#6B6B76">Open since start-up</text>
+	<rect x="40" y="226" width="300" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="190" y="250" fill="#085041">Is it open and checked lately?</text>
+	<text class="sub" x="190" y="269" fill="#0F6E56">Within recheckEvery, 60 seconds</text>
+	<rect x="420" y="226" width="220" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="530" y="250" fill="#2C2C33">Use the open connection</text>
+	<text class="sub" x="530" y="269" fill="#6B6B76">No lookup</text>
+	<rect x="40" y="324" width="300" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7"/>
+	<text class="title" x="190" y="348" fill="#3C3489">Your resolve(name)</text>
+	<text class="sub" x="190" y="367" fill="#534AB7">config/tenants.ts</text>
+	<rect x="420" y="324" width="220" height="56" rx="8" fill="#FCEBEB" stroke="#A32D2D"/>
+	<text class="title" x="530" y="348" fill="#791F1F">It gives nothing</text>
+	<text class="sub" x="530" y="367" fill="#A32D2D">403 Unknown tenant.</text>
+	<rect x="420" y="420" width="220" height="56" rx="8" fill="#FCEBEB" stroke="#A32D2D"/>
+	<text class="title" x="530" y="444" fill="#791F1F">It fails</text>
+	<text class="sub" x="530" y="463" fill="#A32D2D">503, unless already open</text>
+	<rect x="40" y="420" width="300" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="190" y="444" fill="#2C2C33">It gives a store</text>
+	<text class="sub" x="190" y="463" fill="#6B6B76">Open it, or keep it if unchanged</text>
+	<path class="arrow" d="M342 156H418"/>
+	<text class="sub" x="380" y="148" fill="#55555F">Yes</text>
+	<path class="arrow" d="M342 254H418"/>
+	<text class="sub" x="380" y="246" fill="#55555F">Yes</text>
+	<path class="arrow" d="M190 88V126"/>
+	<path class="arrow" d="M190 186V224"/>
+	<path class="arrow" d="M190 284V322"/>
+	<text class="sub" x="210" y="210" fill="#55555F">No</text>
+	<text class="sub" x="210" y="308" fill="#55555F">No</text>
+	<path class="arrow" d="M342 352H418"/>
+	<path class="arrow" d="M190 382V418"/>
+	<path class="arrow" d="M380 352V448H418"/>
+</svg>

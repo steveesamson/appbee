@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="790" height="948" viewBox="0 0 790 948" role="img" aria-labelledby="title desc">
+	<title id="title">Migration tests, for tenants</title>
+	<desc id="desc">Every test of migrating an app with tenants passes on SQLite, PostgreSQL and MongoDB.</desc>
+	<style>
+		text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-size: 12.5px; white-space: pre; }
+	</style>
+	<rect x="0.5" y="0.5" width="789" height="947" rx="10" fill="#1E1E26" stroke="#3A3A46"/>
+	<circle cx="22" cy="18" r="5" fill="#FF8A80"/><circle cx="40" cy="18" r="5" fill="#F2CC7A"/><circle cx="58" cy="18" r="5" fill="#8BE0A4"/>
+	<g fill="#E6E6EA">
+		<text x="20" y="52" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="52" textLength="735" font-weight="600">npx vitest run --config vitest.integration.config.ts --reporter=tree -t 'tenants on' migrations 2&gt;</text>
+		<text x="20" y="70" textLength="240" font-weight="600">/dev/null | grep -E '✓|×|Tests '</text>
+		<text x="27.5" y="88" textLength="570">✓ |integration| integration/migrations.test.ts (78 tests | 36 skipped) 907ms</text>
+		<text x="42.5" y="106" textLength="367.5">✓ migrate, for an app with tenants on sqlite (14)</text>
+		<text x="57.5" y="124" textLength="457.5">✓ migrates core, then the tenants, on a new installation 35ms</text>
+		<text x="57.5" y="142" textLength="465">✓ migrates a new tenant's database before it is registered 8ms</text>
+		<text x="57.5" y="160" textLength="427.5">✓ goes on past a tenant that fails, and reports both 12ms</text>
+		<text x="57.5" y="178" textLength="547.5">✓ does not migrate a suspended tenant by name, but does by connection 5ms</text>
+		<text x="57.5" y="196" textLength="547.5">✓ uses what a running app has loaded, and leaves its connections open 3ms</text>
+		<text x="57.5" y="214" textLength="270">✓ lists and reverts one database 5ms</text>
+		<text x="57.5" y="232" textLength="232.5">✓ refuses {"action":"down"} 1ms</text>
+		<text x="57.5" y="250" textLength="247.5">✓ refuses {"action":"unlock"} 0ms</text>
+		<text x="57.5" y="268" textLength="345">✓ refuses {"store":"core","tenant":"acme"} 0ms</text>
+		<text x="57.5" y="286" textLength="202.5">✓ refuses {"tenant":""} 0ms</text>
+		<text x="57.5" y="304" textLength="232.5">✓ refuses {"store":"fixed"} 1ms</text>
+		<text x="57.5" y="322" textLength="232.5">✓ refuses {"store":"cache"} 0ms</text>
+		<text x="57.5" y="340" textLength="232.5">✓ refuses {"tenant":"core"} 0ms</text>
+		<text x="57.5" y="358" textLength="337.5">✓ refuses {"connection":{"type":"redis"}} 0ms</text>
+		<text x="42.5" y="376" textLength="337.5">✓ migrate, for an app with tenants on pg (14)</text>
+		<text x="57.5" y="394" textLength="457.5">✓ migrates core, then the tenants, on a new installation 97ms</text>
+		<text x="57.5" y="412" textLength="472.5">✓ migrates a new tenant's database before it is registered 72ms</text>
+		<text x="57.5" y="430" textLength="427.5">✓ goes on past a tenant that fails, and reports both 87ms</text>
+		<text x="57.5" y="448" textLength="555">✓ does not migrate a suspended tenant by name, but does by connection 44ms</text>
+		<text x="57.5" y="466" textLength="555">✓ uses what a running app has loaded, and leaves its connections open 21ms</text>
+		<text x="57.5" y="484" textLength="277.5">✓ lists and reverts one database 34ms</text>
+		<text x="57.5" y="502" textLength="232.5">✓ refuses {"action":"down"} 1ms</text>
+		<text x="57.5" y="520" textLength="247.5">✓ refuses {"action":"unlock"} 0ms</text>
+		<text x="57.5" y="538" textLength="345">✓ refuses {"store":"core","tenant":"acme"} 0ms</text>
+		<text x="57.5" y="556" textLength="202.5">✓ refuses {"tenant":""} 0ms</text>
+		<text x="57.5" y="574" textLength="232.5">✓ refuses {"store":"fixed"} 2ms</text>
+		<text x="57.5" y="592" textLength="232.5">✓ refuses {"store":"cache"} 1ms</text>
+		<text x="57.5" y="610" textLength="232.5">✓ refuses {"tenant":"core"} 1ms</text>
+		<text x="57.5" y="628" textLength="337.5">✓ refuses {"connection":{"type":"redis"}} 0ms</text>
+		<text x="42.5" y="646" textLength="375">✓ migrate, for an app with tenants on mongodb (14)</text>
+		<text x="57.5" y="664" textLength="457.5">✓ migrates core, then the tenants, on a new installation 42ms</text>
+		<text x="57.5" y="682" textLength="472.5">✓ migrates a new tenant's database before it is registered 20ms</text>
+		<text x="57.5" y="700" textLength="427.5">✓ goes on past a tenant that fails, and reports both 26ms</text>
+		<text x="57.5" y="718" textLength="555">✓ does not migrate a suspended tenant by name, but does by connection 12ms</text>
+		<text x="57.5" y="736" textLength="547.5">✓ uses what a running app has loaded, and leaves its connections open 8ms</text>
+		<text x="57.5" y="754" textLength="277.5">✓ lists and reverts one database 12ms</text>
+		<text x="57.5" y="772" textLength="232.5">✓ refuses {"action":"down"} 0ms</text>
+		<text x="57.5" y="790" textLength="247.5">✓ refuses {"action":"unlock"} 0ms</text>
+		<text x="57.5" y="808" textLength="345">✓ refuses {"store":"core","tenant":"acme"} 0ms</text>
+		<text x="57.5" y="826" textLength="202.5">✓ refuses {"tenant":""} 0ms</text>
+		<text x="57.5" y="844" textLength="232.5">✓ refuses {"store":"fixed"} 2ms</text>
+		<text x="57.5" y="862" textLength="232.5">✓ refuses {"store":"cache"} 2ms</text>
+		<text x="57.5" y="880" textLength="232.5">✓ refuses {"tenant":"core"} 2ms</text>
+		<text x="57.5" y="898" textLength="337.5">✓ refuses {"connection":{"type":"redis"}} 0ms</text>
+		<text x="65" y="916" textLength="255">Tests  42 passed | 36 skipped (78)</text>
+	</g>
+</svg>
