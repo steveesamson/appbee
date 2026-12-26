@@ -21,10 +21,39 @@ import { v } from '$lib/common/valibot.js';
 
 import { log } from '$lib/tools/logger.js';
 
+/** The model's hook that follows each kind of write. */
+const HOOKS = { create: 'postCreate', update: 'postUpdate', destroy: 'postDestroy' } as const;
+
 export const commonModel = (modelName: string, preferredCollection?: string): Model => {
 	const instance = capitalize(modelName),
 		_modelName = instance.toLowerCase(),
 		_collection = preferredCollection ? preferredCollection : _modelName;
+
+	/**
+	 * Runs the model's hook, then tells sockets. Callers don't wait for it, and the record is already
+	 * written, so an error is logged: thrown, it would be an unhandled rejection and stop the process.
+	 */
+	const publish = async (
+		model: Partial<AppModel>,
+		verb: keyof typeof HOOKS,
+		{ source, io, context }: RequestAware,
+		data: PubData
+	): Promise<void> => {
+		const dat = Array.isArray(data) ? data : [data];
+		const hook = HOOKS[verb];
+		try {
+			await model[hook]!({ source, io, context }, dat);
+		} catch (e) {
+			log.error(`${instance}: ${hook} failed:`, e);
+		}
+		if (!io) return;
+		try {
+			broadcast(getBroadcastPayload({ data: dat, verb, room: _modelName }), context?.tenant);
+			log.debug(`Published ${verb} to ${_modelName}`);
+		} catch (e) {
+			log.error(`${instance}: broadcasting ${verb} failed:`, e);
+		}
+	};
 
 	const base: Model = {
 		storeType: '',
@@ -43,35 +72,13 @@ export const commonModel = (modelName: string, preferredCollection?: string): Mo
 		async postUpdate(req: RequestAware, data: AfterData): Promise<void> {},
 		async postDestroy(req: RequestAware, data: AfterData): Promise<void> {},
 		async publishCreate(req: RequestAware, data: PubData): Promise<void> {
-			const { source, io, context } = req;
-			const dat = Array.isArray(data) ? data : [data];
-			await this.postCreate!({ source, io, context }, dat);
-			if (io) {
-				const payload = getBroadcastPayload({ data: dat, verb: 'create', room: _modelName });
-				broadcast(payload, context?.tenant);
-				log.debug('PublishCreate to %s', _modelName);
-			}
+			await publish(this, 'create', req, data);
 		},
 		async publishUpdate(req: RequestAware, data: PubData): Promise<void> {
-			const { source, io, context } = req;
-			const dat = Array.isArray(data) ? data : [data];
-			await this.postUpdate!({ source, io, context }, dat);
-			if (io) {
-				const payload = getBroadcastPayload({ data: dat, verb: 'update', room: _modelName });
-				broadcast(payload, context?.tenant);
-				log.debug('PublishUpdate to %s', _modelName);
-			}
+			await publish(this, 'update', req, data);
 		},
 		async publishDestroy(req: RequestAware, data: PubData): Promise<void> {
-			const { source, io, context } = req;
-			const dat = Array.isArray(data) ? data : [data];
-
-			await this.postDestroy!({ source, io, context }, dat);
-			if (io) {
-				const payload = getBroadcastPayload({ data: dat, verb: 'destroy', room: _modelName });
-				broadcast(payload, context?.tenant);
-				log.debug('PublishDestroy to %s', _modelName);
-			}
+			await publish(this, 'destroy', req, data);
 		},
 		async find<T>(options: FindOptions<T>): Promise<FindData<T>> {
 			return { data: undefined, recordCount: 0 };
