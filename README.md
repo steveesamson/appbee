@@ -919,6 +919,13 @@ export default defineMigration<Knex>({
 });
 ```
 
+The `Knex` type comes from the `knex` package. appbee installs it for itself, and pnpm keeps that copy out
+of your code's reach, so add it for the types:
+
+```sh
+pnpm add -D knex@^3
+```
+
 On MongoDB they receive the driver's `Db`:
 
 ```ts
