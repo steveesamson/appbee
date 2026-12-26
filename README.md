@@ -1046,19 +1046,20 @@ was wrong. `status` exits with 0 even when something is pending.
 
 When it refuses to run, the message says why:
 
-| Message                                                            | What to do                                                            |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| `there is no config/store in ...`                                  | Run it in the app's folder, or name that with `--dir`                 |
-| `NODE_ENV is 'production', which needs ...`                        | Build first and give `--dir dist`, or unset `NODE_ENV`                |
-| `Cannot find module ...`                                           | Use your TypeScript loader through `NODE_OPTIONS`, as above           |
-| `there is no migrations folder in ...`                             | Create `migrations/`, or make your build include it                   |
-| `migrations/... matches no ... connection`                         | Name the folder like a connection in `config/store.ts`                |
-| `'down' needs a store, tenant or connection`                       | Add `--store` or `--tenant`                                           |
-| `'acme' is a tenant`, or `... no SQL or MongoDB connection 'acme'` | Use `--tenant acme` instead of `--store acme`                         |
-| `another process is migrating this database`                       | Wait for it. If it was killed, run `unlock`                           |
-| `... ran on this database, but the file is gone`                   | Put the file back                                                     |
-| `... can't be reverted: there is no down()`                        | Write a new migration that undoes it                                  |
-| `up() must return its work, ...`                                   | Return the knex or MongoDB call, or `await` it in an `async` function |
+| Message                                                            | What to do                                                                                    |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `there is no config/store in ...`                                  | Run it in the app's folder, or name that with `--dir`                                         |
+| `NODE_ENV is 'production', which needs ...`                        | Build first and give `--dir dist`, or unset `NODE_ENV`                                        |
+| `Cannot find module ...`                                           | Use your TypeScript loader through `NODE_OPTIONS`, as above                                   |
+| `there is no migrations folder in ...`                             | Create `migrations/`, or make your build include it                                           |
+| `migrations/... matches no ... connection`                         | Name the folder like a connection in `config/store.ts`                                        |
+| `migrations/tenant is ignored`                                     | Set `useMultiTenant: true` in `config/application.ts`, or move the files to `migrations/core` |
+| `'down' needs a store, tenant or connection`                       | Add `--store` or `--tenant`                                                                   |
+| `'acme' is a tenant`, or `... no SQL or MongoDB connection 'acme'` | Use `--tenant acme` instead of `--store acme`                                                 |
+| `another process is migrating this database`                       | Wait for it. If it was killed, run `unlock`                                                   |
+| `... ran on this database, but the file is gone`                   | Put the file back                                                                             |
+| `... can't be reverted: there is no down()`                        | Write a new migration that undoes it                                                          |
+| `up() must return its work, ...`                                   | Return the knex or MongoDB call, or `await` it in an `async` function                         |
 
 ### Examples on SQL
 
@@ -1394,6 +1395,8 @@ This session has the tenants `acme` and `globex` registered, and a second migrat
   does nothing: `up: async () => {}`. An empty folder won't do, since builds and Git leave it out.
 - If a connection fails, the run stops there. If a tenant fails, the others are still migrated, and the
   command prints which failed and exits with 1.
+- Without `useMultiTenant: true` in `config/application.ts`, `migrations/tenant` is not run, with a warning
+  in the log (the command shows it with `APPBEE_LOG_LEVEL=warn`). It is an error when it is the only folder.
 - A tenant that `list` leaves out, such as a suspended one, is not migrated. Before you activate it
   again, migrate it by its connection (see Migrating by connection).
 
@@ -1407,6 +1410,9 @@ For a new tenant, see Adding tenants without a restart.
 The command finds a tenant's connection in `config/store.ts` or with `resolve`. When neither gives it yet,
 as for a tenant that isn't registered or is suspended, call `migrate` from code with the connection. It
 runs `migrations/tenant` there, and doesn't look the tenant up.
+
+In an app without `useMultiTenant: true` there are no tenants, so a connection gets `migrations/core`
+instead: handy for a copy of the app's database, such as one for tests.
 
 The examples share this helper:
 
@@ -1528,12 +1534,12 @@ try {
 }
 ```
 
-| Option       | Meaning                                                              |
-| ------------ | -------------------------------------------------------------------- |
-| `action`     | `'up'` (the default), `'down'`, `'status'` or `'unlock'`             |
-| `store`      | Only this connection in `config/store.ts`                            |
-| `tenant`     | Only this tenant, or `'*'` for every tenant                          |
-| `connection` | Only the database with these settings, using the tenants' migrations |
+| Option       | Meaning                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `action`     | `'up'` (the default), `'down'`, `'status'` or `'unlock'`                                                                 |
+| `store`      | Only this connection in `config/store.ts`                                                                                |
+| `tenant`     | Only this tenant, or `'*'` for every tenant                                                                              |
+| `connection` | Only the database with these settings, from `migrations/tenant` in a multi-tenant app and `migrations/core` in any other |
 
 Give at most one of `store`, `tenant` and `connection`. Here `NODE_ENV` decides which files are read, as
 it does for `serve`: `.ts` when it is `development`, otherwise `.js`.
