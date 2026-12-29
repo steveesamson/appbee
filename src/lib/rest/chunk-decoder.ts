@@ -43,7 +43,9 @@ const useChunkDecoder =
 			})
 			.on('end', () => {
 				if (aborted) return;
-				const chunk = Buffer.concat(chunks).toString('utf8');
+				// Kept as sent: a signature is made over these bytes, and the parsed body can't give them back.
+				req.rawBody = Buffer.concat(chunks);
+				const chunk = req.rawBody.toString('utf8');
 				if (isJson && chunk) {
 					try {
 						req.body = JSON.parse(chunk);

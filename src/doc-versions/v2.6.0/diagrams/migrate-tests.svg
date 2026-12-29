@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="790" height="750" viewBox="0 0 790 750" role="img" aria-labelledby="title desc">
+	<title id="title">Migration tests, per database</title>
+	<desc id="desc">Every test of running, reverting and locking migrations passes on SQLite, PostgreSQL, MySQL and MongoDB.</desc>
+	<style>
+		text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-size: 12.5px; white-space: pre; }
+	</style>
+	<rect x="0.5" y="0.5" width="789" height="749" rx="10" fill="#1E1E26" stroke="#3A3A46"/>
+	<circle cx="22" cy="18" r="5" fill="#FF8A80"/><circle cx="40" cy="18" r="5" fill="#F2CC7A"/><circle cx="58" cy="18" r="5" fill="#8BE0A4"/>
+	<g fill="#E6E6EA">
+		<text x="20" y="52" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="52" textLength="735" font-weight="600">npx vitest run --config vitest.integration.config.ts --reporter=tree -t 'migrations on' migrations</text>
+		<text x="27.5" y="70" textLength="255" font-weight="600">2&gt;/dev/null | grep -E '✓|×|Tests '</text>
+		<text x="27.5" y="88" textLength="570">✓ |integration| integration/migrations.test.ts (78 tests | 48 skipped) 804ms</text>
+		<text x="42.5" y="106" textLength="195">✓ migrations on sqlite (9)</text>
+		<text x="57.5" y="124" textLength="525">✓ runs what is pending once, in order, and reverts the last batch 19ms</text>
+		<text x="57.5" y="142" textLength="352.5">✓ runs an older migration that arrives late 4ms</text>
+		<text x="57.5" y="160" textLength="495">✓ stops at a failure, names it, and can go on once it is fixed 5ms</text>
+		<text x="57.5" y="178" textLength="532.5">✓ refuses a step that returns nothing, since its work may never run 2ms</text>
+		<text x="57.5" y="196" textLength="652.5">✓ refuses to revert a batch with a migration that has no down, before reverting any 3ms</text>
+		<text x="57.5" y="214" textLength="420">✓ refuses to go on when an applied migration is gone 3ms</text>
+		<text x="57.5" y="232" textLength="465">✓ is locked while another process migrates, until unlocked 6ms</text>
+		<text x="42.5" y="250" textLength="165">✓ migrations on pg (9)</text>
+		<text x="57.5" y="268" textLength="525">✓ runs what is pending once, in order, and reverts the last batch 98ms</text>
+		<text x="57.5" y="286" textLength="360">✓ runs an older migration that arrives late 30ms</text>
+		<text x="57.5" y="304" textLength="502.5">✓ stops at a failure, names it, and can go on once it is fixed 44ms</text>
+		<text x="57.5" y="322" textLength="540">✓ refuses a step that returns nothing, since its work may never run 17ms</text>
+		<text x="57.5" y="340" textLength="660">✓ refuses to revert a batch with a migration that has no down, before reverting any 17ms</text>
+		<text x="57.5" y="358" textLength="427.5">✓ refuses to go on when an applied migration is gone 18ms</text>
+		<text x="57.5" y="376" textLength="472.5">✓ is locked while another process migrates, until unlocked 33ms</text>
+		<text x="57.5" y="394" textLength="487.5">✓ runs each migration once when two processes start together 28ms</text>
+		<text x="57.5" y="412" textLength="420">✓ runs a migration outside a transaction when asked 29ms</text>
+		<text x="42.5" y="430" textLength="187.5">✓ migrations on mysql (9)</text>
+		<text x="57.5" y="448" textLength="525">✓ runs what is pending once, in order, and reverts the last batch 89ms</text>
+		<text x="57.5" y="466" textLength="360">✓ runs an older migration that arrives late 32ms</text>
+		<text x="57.5" y="484" textLength="502.5">✓ stops at a failure, names it, and can go on once it is fixed 46ms</text>
+		<text x="57.5" y="502" textLength="540">✓ refuses a step that returns nothing, since its work may never run 19ms</text>
+		<text x="57.5" y="520" textLength="660">✓ refuses to revert a batch with a migration that has no down, before reverting any 24ms</text>
+		<text x="57.5" y="538" textLength="427.5">✓ refuses to go on when an applied migration is gone 27ms</text>
+		<text x="57.5" y="556" textLength="472.5">✓ is locked while another process migrates, until unlocked 43ms</text>
+		<text x="42.5" y="574" textLength="202.5">✓ migrations on mongodb (9)</text>
+		<text x="57.5" y="592" textLength="525">✓ runs what is pending once, in order, and reverts the last batch 31ms</text>
+		<text x="57.5" y="610" textLength="360">✓ runs an older migration that arrives late 13ms</text>
+		<text x="57.5" y="628" textLength="502.5">✓ stops at a failure, names it, and can go on once it is fixed 14ms</text>
+		<text x="57.5" y="646" textLength="532.5">✓ refuses a step that returns nothing, since its work may never run 4ms</text>
+		<text x="57.5" y="664" textLength="652.5">✓ refuses to revert a batch with a migration that has no down, before reverting any 9ms</text>
+		<text x="57.5" y="682" textLength="420">✓ refuses to go on when an applied migration is gone 9ms</text>
+		<text x="57.5" y="700" textLength="472.5">✓ is locked while another process migrates, until unlocked 12ms</text>
+		<text x="65" y="718" textLength="255">Tests  30 passed | 48 skipped (78)</text>
+	</g>
+</svg>

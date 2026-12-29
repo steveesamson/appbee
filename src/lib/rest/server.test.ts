@@ -36,6 +36,10 @@ vi.mock('../utils/configurer.js', async () => {
 			router.all('/echo', (req, res) => {
 				res.json({ method: req.method, protocol: req.protocol, ip: req.ip, body: req.body });
 			});
+			router.all('/raw', (req, res) => {
+				const { rawBody } = req as unknown as { rawBody?: Buffer };
+				res.json({ raw: rawBody?.toString('base64') ?? null, body: req.body });
+			});
 			router.get('/boom', () => {
 				throw new Error('database password is hunter2');
 			});
@@ -196,6 +200,47 @@ describe('server.js options', () => {
 		state.application = {};
 		state.view = { staticDir: '..' };
 		await expect(createRestServer(base, { port: 0 })).rejects.toThrow(/inside the app/);
+	});
+
+	describe('rawBody', () => {
+		const send = async (init: RequestInit) => {
+			const url = await start();
+			const { raw, body } = await (await fetch(`${url}/raw`, init)).json();
+			return { raw: raw === null ? undefined : Buffer.from(raw, 'base64'), body };
+		};
+
+		it('is the JSON as it was sent, which stringifying the parsed body is not', async () => {
+			const sent = '{ "amount": 1.0,\n "url": "https:\\/\\/a.test", "name": "\\u00e9é" }';
+			const { raw, body } = await send({
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: sent
+			});
+			expect(raw?.toString()).toBe(sent);
+			expect(body).toEqual({ amount: 1, url: 'https://a.test', name: 'éé' });
+			expect(JSON.stringify(body)).not.toBe(sent);
+		});
+
+		it('keeps bytes that are not text', async () => {
+			const bytes = Buffer.from([0x00, 0xff, 0xc3, 0x28]);
+			const { raw } = await send({ method: 'PUT', body: bytes });
+			expect(raw).toEqual(bytes);
+		});
+
+		it('is there for a form, and empty for an empty body', async () => {
+			const form = await send({ method: 'POST', body: new URLSearchParams({ a: 'b c' }) });
+			expect(form.raw?.toString()).toBe('a=b+c');
+			await closeRestServer(app!);
+			expect((await send({ method: 'POST' })).raw).toHaveLength(0);
+		});
+
+		it('is undefined for uploads and for requests with no body to read', async () => {
+			const upload = new FormData();
+			upload.append('a', new Blob(['one']), 'a.txt');
+			expect((await send({ method: 'POST', body: upload })).raw).toBeUndefined();
+			await closeRestServer(app!);
+			expect((await send({ method: 'GET' })).raw).toBeUndefined();
+		});
 	});
 
 	it('applies bodyLimit', async () => {

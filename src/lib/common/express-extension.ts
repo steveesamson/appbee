@@ -64,6 +64,11 @@ export interface Request extends ExpressRequest {
 
 	// ── Augmented field ──
 	context: Context;
+	/**
+	 * The body exactly as it was sent, before parsing, for checking a webhook's signature. Undefined
+	 * for `multipart/form-data`, for GET, HEAD and DELETE, and over the socket.
+	 */
+	rawBody?: Buffer;
 	files?: MultiPartFile[];
 	source?: Source;
 	io?: Socket;

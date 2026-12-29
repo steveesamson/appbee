@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="732" viewBox="0 0 760 732" role="img" aria-labelledby="title desc">
+	<title id="title">A first session</title>
+	<desc id="desc">Both migrations are pending, then run, then are up to date. The users table has the phone column, and down reverts both.</desc>
+	<style>
+		text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-size: 12.5px; white-space: pre; }
+	</style>
+	<rect x="0.5" y="0.5" width="759" height="731" rx="10" fill="#1E1E26" stroke="#3A3A46"/>
+	<circle cx="22" cy="18" r="5" fill="#FF8A80"/><circle cx="40" cy="18" r="5" fill="#F2CC7A"/><circle cx="58" cy="18" r="5" fill="#8BE0A4"/>
+	<g fill="#E6E6EA">
+		<text x="20" y="52" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="52" textLength="135" font-weight="600">ls migrations/core</text>
+		<text x="20" y="70" textLength="225">20261226120000_create_users.ts</text>
+		<text x="20" y="88" textLength="247.5">20261227090000_add_users_phone.ts</text>
+		<text x="20" y="124" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="124" textLength="187.5" font-weight="600">npx appbee migrate status</text>
+		<text x="20" y="142" textLength="547.5">core: pending 20261226120000_create_users, 20261227090000_add_users_phone</text>
+		<text x="20" y="178" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="178" textLength="135" font-weight="600">npx appbee migrate</text>
+		<text x="20" y="196" textLength="622.5">core: ran 20261226120000_create_users, 20261227090000_add_users_phone; pending none</text>
+		<text x="20" y="232" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="232" textLength="195" font-weight="600">psql -d shop -c '\d users'</text>
+		<text x="290" y="250" textLength="150">Table "public.users"</text>
+		<text x="27.5" y="268" textLength="577.5">Column |          Type          | Collation | Nullable |              Default</text>
+		<text x="20" y="286" textLength="690">--------+------------------------+-----------+----------+-----------------------------------</text>
+		<text x="27.5" y="304" textLength="675">id     | integer                |           | not null | nextval('users_id_seq'::regclass)</text>
+		<text x="27.5" y="322" textLength="420">email  | character varying(255) |           | not null |</text>
+		<text x="27.5" y="340" textLength="420">phone  | character varying(255) |           |          |</text>
+		<text x="20" y="358" textLength="60">Indexes:</text>
+		<text x="50" y="376" textLength="270">"users_pkey" PRIMARY KEY, btree (id)</text>
+		<text x="50" y="394" textLength="397.5">"users_email_unique" UNIQUE CONSTRAINT, btree (email)</text>
+		<text x="20" y="430" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="430" textLength="442.5" font-weight="600">psql -d shop -c 'select name, batch from appbee_migrations'</text>
+		<text x="125" y="448" textLength="187.5">name              | batch</text>
+		<text x="20" y="466" textLength="300">--------------------------------+-------</text>
+		<text x="27.5" y="484" textLength="285">20261226120000_create_users    |     1</text>
+		<text x="27.5" y="502" textLength="285">20261227090000_add_users_phone |     1</text>
+		<text x="20" y="520" textLength="60">(2 rows)</text>
+		<text x="20" y="556" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="556" textLength="135" font-weight="600">npx appbee migrate</text>
+		<text x="20" y="574" textLength="232.5">core: ran nothing; pending none</text>
+		<text x="20" y="610" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="610" textLength="270" font-weight="600">npx appbee migrate down --store core</text>
+		<text x="20" y="628" textLength="720">core: reverted 20261227090000_add_users_phone, 20261226120000_create_users; pending 202612261200</text>
+		<text x="20" y="646" textLength="352.5">00_create_users, 20261227090000_add_users_phone</text>
+		<text x="20" y="682" textLength="7.5" fill="#8BE0A4">$</text>
+		<text x="35" y="682" textLength="195" font-weight="600">psql -d shop -c '\d users'</text>
+		<text x="20" y="700" textLength="300">Did not find any relation named "users".</text>
+	</g>
+</svg>

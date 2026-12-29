@@ -37,6 +37,12 @@ Install the drivers for the stores you use:
 | Oracle     | `oracledb`             |
 | Redis bus  | `redis` (5.1 or later) |
 
+## Upgrading from 2.5
+
+- `req.rawBody` is new: the body exactly as it was sent, for checking a webhook's signature (see
+  [Checking a webhook's signature](#checking-a-webhooks-signature)). If a middleware of yours sets a
+  `rawBody` of its own, it can go.
+
 ## Upgrading from 2.4
 
 - `migrate(base, { connection })` in an app without `useMultiTenant: true` now runs `migrations/core`. It
@@ -1900,6 +1906,59 @@ await fetch('/documents', { method: 'POST', body: form }); // no content-type: t
 - Files over `uploadLimits` in `config/application.ts` answer 413
   `{ error: 'Upload exceeds the allowed size or count.' }`: by default 10 MiB a file and 10 files.
 - Files under `view.staticDir` are public. Set `uploadDir` with that in mind.
+
+### Checking a webhook's signature
+
+A payment provider or other service signs the webhooks it sends, usually with an HMAC over the exact
+bytes of the body. `req.body` is already parsed, and `JSON.stringify(req.body)` may differ from what was
+sent in its spacing, escapes or numbers, so check the signature against `req.rawBody`, a `Buffer` with
+the body as it arrived:
+
+```ts
+// modules/webhooks/controller.ts
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { Route, StatusCodes, appState } from 'appbee';
+
+const { post } = Route('Webhooks', '/webhooks');
+
+const isSigned = (rawBody?: Buffer, signature?: string) => {
+	if (!rawBody || !signature) return false;
+	const expected = createHmac('sha256', process.env.WEBHOOK_SECRET!).update(rawBody).digest();
+	const given = Buffer.from(signature, 'hex');
+	// timingSafeEqual throws when the lengths differ.
+	return given.length === expected.length && timingSafeEqual(given, expected);
+};
+
+post('/orders', async (req, res) => {
+	if (!isSigned(req.rawBody, req.headers['x-signature'])) {
+		return res.status(StatusCodes.UNAUTHORIZED).json({ error: 'Wrong signature.' });
+	}
+	// Only now is the body worth reading.
+	const { useQueue } = appState();
+	await useQueue!('orders').addJob(req.body);
+	res.status(StatusCodes.OK).json({ data: { received: true } });
+});
+```
+
+The sender has no token, so open the route in `config/policy.ts`, and let the signature decide:
+
+```ts
+import { definePolicy } from 'appbee';
+
+export default definePolicy({
+	'*': 'isSignedIn',
+	post: { '/webhooks/orders': true }
+});
+```
+
+The header's name, the hash and what is signed differ between services: some sign a timestamp and the
+body together. Follow the sender's documentation, and expect the same event more than once.
+
+- It is set for JSON, form and any other body up to `bodyLimit`, and is an empty `Buffer` when the body
+  is empty.
+- It is `undefined` for `multipart/form-data`, for GET, HEAD and DELETE, and for requests over Socket.IO,
+  so treat a missing one as unsigned, as above.
+- Schema validation changes `req.context`, never `req.rawBody`.
 
 ### Validating a request with `use.schema`
 

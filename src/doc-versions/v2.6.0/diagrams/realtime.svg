@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="222" viewBox="0 0 680 222" role="img" aria-labelledby="title desc">
+	<title id="title">How a change reaches other clients</title>
+	<desc id="desc">A write sent over the socket is saved by the server, which sends a comet to the sockets in the room, directly and through Redis to other servers.</desc>
+	<style>
+		text { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-anchor: middle; }
+		.title { font-size: 15px; font-weight: 600; }
+		.sub { font-size: 13px; }
+		.arrow { fill: none; stroke: #6B6B76; stroke-width: 1.5; marker-end: url(#head); }
+	</style>
+	<defs>
+		<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+			<path d="M0 0L10 5L0 10z" fill="#6B6B76"/>
+		</marker>
+	</defs>
+	<rect x="0.5" y="0.5" width="679" height="221" rx="12" fill="#FFFFFF" stroke="#D9D9E0"/>
+	<rect x="30" y="30" width="180" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="120" y="54" fill="#2C2C33">A client writes</text>
+	<text class="sub" x="120" y="73" fill="#6B6B76">socket.emit(&#x27;post&#x27;, …)</text>
+	<rect x="250" y="30" width="180" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="340" y="54" fill="#085041">Its server</text>
+	<text class="sub" x="340" y="73" fill="#0F6E56">Validates and saves</text>
+	<rect x="470" y="30" width="180" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="560" y="54" fill="#2C2C33">Sockets in the room</text>
+	<text class="sub" x="560" y="73" fill="#6B6B76">Get a comets event</text>
+	<rect x="250" y="136" width="180" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="340" y="160" fill="#085041">Redis</text>
+	<text class="sub" x="340" y="179" fill="#0F6E56">With config/bus.ts</text>
+	<rect x="470" y="136" width="180" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="560" y="160" fill="#2C2C33">On other servers</text>
+	<text class="sub" x="560" y="179" fill="#6B6B76">Get it too</text>
+	<path class="arrow" d="M212 58H248"/>
+	<path class="arrow" d="M432 58H468"/>
+	<path class="arrow" d="M340 88V134"/>
+	<path class="arrow" d="M432 164H468"/>
+</svg>

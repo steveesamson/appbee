@@ -341,6 +341,7 @@ describe('12. request bodies', () => {
 		req.emit('end');
 		expect(next).toHaveBeenCalled();
 		expect(req.body).toEqual({ name: 'é' });
+		expect(req.rawBody).toEqual(bytes);
 	});
 
 	it('answers 413 past the limit and 400 for bad JSON', () => {
