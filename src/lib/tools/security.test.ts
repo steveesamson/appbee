@@ -65,11 +65,34 @@ describe('security.js', () => {
 		});
 	});
 
+	describe('previousEncryptionKeys', () => {
+		const core = { tokenSecret: 't'.repeat(32), encryptionKey: 'e'.repeat(32) };
+		it('may be left out, empty or a list of keys', () => {
+			for (const more of [{}, { previousEncryptionKeys: [] }, { previousEncryptionKeys: ['k'] }]) {
+				expect(readTokenSecret({ ...core, ...more })).toBe(core.tokenSecret);
+			}
+		});
+		it('stops the app when it is anything else', () => {
+			for (const previousEncryptionKeys of ['key', [''], [undefined], null]) {
+				expect(() => readTokenSecret({ ...core, previousEncryptionKeys })).toThrow(
+					'must be a list of keys'
+				);
+			}
+		});
+		it('belongs on core only', () => {
+			expect(() => normalizeSecurity({ core, acme: { previousEncryptionKeys: ['k'] } })).toThrow(
+				'previousEncryptionKeys belong on core only'
+			);
+		});
+	});
+
 	describe('Encrypt', async () => {
-		const { encrypt, decrypt } = await useEncrypt();
+		const { encrypt, decrypt, reencrypt } = await useEncrypt();
 		const KEY = 'an-encryption-key-of-32-characters!!';
-		const withKey = (encryptionKey?: unknown) =>
-			appState({ env: fixture({ SECRET: 'secret', security: { encryptionKey } }) });
+		const withKey = (encryptionKey?: unknown, ...previousEncryptionKeys: string[]) =>
+			appState({
+				env: fixture({ SECRET: 'secret', security: { encryptionKey, previousEncryptionKeys } })
+			});
 		let original: ReturnType<typeof appState>['env'];
 		beforeAll(() => {
 			original = appState().env;
@@ -120,6 +143,33 @@ describe('security.js', () => {
 			const stored = await encrypt('s3cret');
 			withKey('another-encryption-key-of-32-chars!!');
 			await expect(decrypt(stored)).rejects.toThrow('encryptionKey is a different one');
+		});
+		it('reads what a previous key encrypted, and encrypts with the current one only', async () => {
+			const [NEW, OLDER] = ['a-new-encryption-key-of-32-chars!!!', 'the-oldest-key'];
+			withKey(OLDER);
+			const oldest = await encrypt('first');
+			withKey(KEY);
+			const old = await encrypt('second');
+			withKey(NEW, KEY, OLDER);
+			expect(await decrypt(oldest)).toBe('first');
+			expect(await decrypt(old)).toBe('second');
+			const made = await encrypt('third');
+			withKey(NEW);
+			expect(await decrypt(made)).toBe('third');
+			await expect(decrypt(old)).rejects.toThrow('encryptionKey is a different one');
+		});
+		it('re-encrypts only what the current key did not make', async () => {
+			const NEW = 'a-new-encryption-key-of-32-chars!!!';
+			const old = await encrypt('s3cret');
+			withKey(NEW, KEY);
+			const moved = await reencrypt(old);
+			expect(moved).not.toBe(old);
+			// Again, as after a command that was stopped halfway.
+			expect(await reencrypt(moved)).toBe(moved);
+			withKey(NEW);
+			expect(await decrypt(moved)).toBe('s3cret');
+			await expect(reencrypt(old)).rejects.toThrow('encryptionKey is a different one');
+			await expect(reencrypt('s3cret')).rejects.toThrow('not made by encrypt');
 		});
 		it('refuses what encrypt did not make, plain text and hashes included', async () => {
 			const { hash } = await useHash();

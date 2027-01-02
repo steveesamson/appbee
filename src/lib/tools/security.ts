@@ -79,7 +79,7 @@ export const checkSecretStrength = (
  * token already issued.
  */
 export const readTokenSecret = (core: Params): string | undefined => {
-	const { tokenSecret, secret, encryptionKey } = core;
+	const { tokenSecret, secret, encryptionKey, previousEncryptionKeys = [] } = core;
 	if (tokenSecret && secret && tokenSecret !== secret) {
 		throw new Error(
 			'security.core has both tokenSecret and secret, with different values. Keep tokenSecret, holding the value that signs your tokens, and remove secret.'
@@ -90,6 +90,13 @@ export const readTokenSecret = (core: Params): string | undefined => {
 	}
 	checkSecretStrength(tokenSecret || secret, undefined, tokenSecret ? 'tokenSecret' : 'secret');
 	checkSecretStrength(encryptionKey, undefined, 'encryptionKey');
+	// Their length is not checked: a key that is too short is a reason to replace it.
+	if (
+		!Array.isArray(previousEncryptionKeys) ||
+		previousEncryptionKeys.some((key) => typeof key !== 'string' || !key)
+	) {
+		throw new Error('security.previousEncryptionKeys must be a list of keys, without empty ones.');
+	}
 	return tokenSecret || secret;
 };
 
@@ -98,7 +105,8 @@ export const CORE_ONLY_SECURITY_KEYS = [
 	'tokenSecret',
 	'secret',
 	'tokenExpiresIn',
-	'encryptionKey'
+	'encryptionKey',
+	'previousEncryptionKeys'
 ] as const;
 
 const isSettings = (value: unknown): value is Params =>
@@ -192,6 +200,9 @@ const TAG_BYTES = 16;
 const ENCRYPTED_PREFIX = 'v1.';
 
 /** The AES key, derived from `encryptionKey` so that it can be a string of any length. */
+const deriveKey = (encryptionKey: string): Buffer =>
+	Buffer.from(hkdfSync('sha256', encryptionKey, '', 'appbee:encrypt:v1', 32));
+
 const cipherKey = (): Buffer => {
 	const encryptionKey = securityEnv().security?.encryptionKey;
 	if (typeof encryptionKey !== 'string' || !encryptionKey) {
@@ -199,7 +210,45 @@ const cipherKey = (): Buffer => {
 			'useEncrypt: no key; set encryptionKey on core in config/security.ts, and call it after serve or work.'
 		);
 	}
-	return Buffer.from(hkdfSync('sha256', encryptionKey, '', 'appbee:encrypt:v1', 32));
+	return deriveKey(encryptionKey);
+};
+
+const seal = (plain: string): string => {
+	const iv = randomBytes(IV_BYTES);
+	const cipher = createCipheriv(CIPHER, cipherKey(), iv, { authTagLength: TAG_BYTES });
+	const text = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+	const sealed = Buffer.concat([iv, cipher.getAuthTag(), text]);
+	return `${ENCRYPTED_PREFIX}${sealed.toString('base64url')}`;
+};
+
+const openWith = (key: Buffer, sealed: Buffer): string => {
+	const tagEnd = IV_BYTES + TAG_BYTES;
+	const decipher = createDecipheriv(CIPHER, key, sealed.subarray(0, IV_BYTES), {
+		authTagLength: TAG_BYTES
+	});
+	decipher.setAuthTag(sealed.subarray(IV_BYTES, tagEnd));
+	// final() throws unless the tag matches, so a changed value or a wrong key is never returned.
+	return Buffer.concat([decipher.update(sealed.subarray(tagEnd)), decipher.final()]).toString(
+		'utf8'
+	);
+};
+
+/** The value, and whether the current key opened it or one of `previousEncryptionKeys` did. */
+const open = (stored: string): { plain: string; current: boolean } => {
+	if (typeof stored !== 'string' || !stored.startsWith(ENCRYPTED_PREFIX)) {
+		throw new Error('decrypt: the value was not made by encrypt.');
+	}
+	const current = cipherKey();
+	const previous: string[] = securityEnv().security?.previousEncryptionKeys ?? [];
+	const sealed = Buffer.from(stored.slice(ENCRYPTED_PREFIX.length), 'base64url');
+	for (const key of [current, ...previous.map(deriveKey)]) {
+		try {
+			return { plain: openWith(key, sealed), current: key === current };
+		} catch {
+			// Not this key's.
+		}
+	}
+	throw new Error('decrypt: the encryptionKey is a different one, or the value was changed.');
 };
 
 const useToken = async (): Promise<Token> => {
@@ -266,7 +315,7 @@ const useToken = async (): Promise<Token> => {
 	},
 	/**
 	 * Two-way: for secrets that the app must read back, such as a tenant's database password.
-	 * Both functions throw rather than answer undefined, so that a failure is never stored or used.
+	 * The functions throw rather than answer undefined, so that a failure is never stored or used.
 	 */
 	useEncrypt = async (): Promise<Encrypt> => {
 		return {
@@ -274,34 +323,14 @@ const useToken = async (): Promise<Token> => {
 				if (typeof plain !== 'string') {
 					throw new TypeError('encrypt: the value must be a string.');
 				}
-				const iv = randomBytes(IV_BYTES);
-				const cipher = createCipheriv(CIPHER, cipherKey(), iv, { authTagLength: TAG_BYTES });
-				const text = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-				const sealed = Buffer.concat([iv, cipher.getAuthTag(), text]);
-				return `${ENCRYPTED_PREFIX}${sealed.toString('base64url')}`;
+				return seal(plain);
 			},
 			async decrypt(stored: string): Promise<string> {
-				if (typeof stored !== 'string' || !stored.startsWith(ENCRYPTED_PREFIX)) {
-					throw new Error('decrypt: the value was not made by encrypt.');
-				}
-				const key = cipherKey();
-				try {
-					const sealed = Buffer.from(stored.slice(ENCRYPTED_PREFIX.length), 'base64url');
-					const tagEnd = IV_BYTES + TAG_BYTES;
-					const decipher = createDecipheriv(CIPHER, key, sealed.subarray(0, IV_BYTES), {
-						authTagLength: TAG_BYTES
-					});
-					decipher.setAuthTag(sealed.subarray(IV_BYTES, tagEnd));
-					// final() throws unless the tag matches, so a changed value is never returned.
-					return Buffer.concat([
-						decipher.update(sealed.subarray(tagEnd)),
-						decipher.final()
-					]).toString('utf8');
-				} catch {
-					throw new Error(
-						'decrypt: the encryptionKey is a different one, or the value was changed.'
-					);
-				}
+				return open(stored).plain;
+			},
+			async reencrypt(stored: string): Promise<string> {
+				const { plain, current } = open(stored);
+				return current ? stored : seal(plain);
 			}
 		};
 	};
