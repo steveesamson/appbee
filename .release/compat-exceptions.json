@@ -257,5 +257,19 @@
 				"reason": "The test calls usePlugin, which was removed. utils.usePlugin is gone; plugin from appState() or workerState() gives the same functions (README, Upgrading from 2.2). appbee stays on v2: nobody uses it yet."
 			}
 		]
+	},
+	"2.6.0": {
+		"api": [
+			{
+				"export": "Encrypt",
+				"check": "input",
+				"reason": "reencrypt was added to what utils.useEncrypt() gives. Only code that makes an Encrypt or a Utils of its own, such as a test double, has to add it; code that uses encrypt and decrypt is not affected."
+			},
+			{
+				"export": "Utils",
+				"check": "input",
+				"reason": "reencrypt was added to what utils.useEncrypt() gives. Only code that makes an Encrypt or a Utils of its own, such as a test double, has to add it; code that uses encrypt and decrypt is not affected."
+			}
+		]
 	}
 }

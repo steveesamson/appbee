@@ -378,10 +378,15 @@ export type Hash = {
 	verify: (plain: string, hash: string) => Promise<boolean>;
 	hash: (plain: string) => Promise<string | undefined>;
 };
-/** Two-way, for secrets the app must read back. Both reject when they fail. */
+/** Two-way, for secrets the app must read back. They all reject when they fail. */
 export type Encrypt = {
 	encrypt: (plain: string) => Promise<string>;
 	decrypt: (stored: string) => Promise<string>;
+	/**
+	 * For changing `encryptionKey`: gives the value encrypted with the current key. One that already
+	 * is comes back as it is, so only what changed needs to be stored.
+	 */
+	reencrypt: (stored: string) => Promise<string>;
 };
 /** The settings appbee itself reads from config/security.ts. They belong on `core` only. */
 export type SecurityCore = (
@@ -404,6 +409,11 @@ export type SecurityCore = (
 	 * not the same as `tokenSecret`. What it encrypted can't be read without it.
 	 */
 	encryptionKey?: string;
+	/**
+	 * Keys that `encryptionKey` replaced. `decrypt` tries them after it, and nothing is encrypted
+	 * with them. Take one out once `reencrypt` has been over every stored value.
+	 */
+	previousEncryptionKeys?: string[];
 };
 
 /**

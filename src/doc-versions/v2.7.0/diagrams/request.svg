@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="704" viewBox="0 0 680 704" role="img" aria-labelledby="title desc">
+	<title id="title">The path of a request</title>
+	<desc id="desc">A request passes each step from top to bottom. The boxes on the right are answers that end it early.</desc>
+	<style>
+		text { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-anchor: middle; }
+		.title { font-size: 15px; font-weight: 600; }
+		.sub { font-size: 13px; }
+		.arrow { fill: none; stroke: #6B6B76; stroke-width: 1.5; marker-end: url(#head); }
+	</style>
+	<defs>
+		<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+			<path d="M0 0L10 5L0 10z" fill="#6B6B76"/>
+		</marker>
+	</defs>
+	<rect x="0.5" y="0.5" width="679" height="703" rx="12" fill="#FFFFFF" stroke="#D9D9E0"/>
+	<rect x="40" y="30" width="320" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="200" y="54" fill="#2C2C33">Request</text>
+	<text class="sub" x="200" y="73" fill="#6B6B76">HTTP or Socket.IO</text>
+	<rect x="40" y="114" width="320" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="200" y="138" fill="#085041">appbee checks the token</text>
+	<text class="sub" x="200" y="157" fill="#0F6E56">Sets req.currentUser</text>
+	<path class="arrow" d="M200 86V112"/>
+	<rect x="40" y="198" width="320" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="200" y="222" fill="#085041">appbee picks the connection</text>
+	<text class="sub" x="200" y="241" fill="#0F6E56">core, or the tenant&#x27;s</text>
+	<path class="arrow" d="M200 170V196"/>
+	<rect x="40" y="282" width="320" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7"/>
+	<text class="title" x="200" y="306" fill="#3C3489">Your middlewares</text>
+	<text class="sub" x="200" y="325" fill="#534AB7">middlewares/, on every route</text>
+	<path class="arrow" d="M200 254V280"/>
+	<rect x="40" y="366" width="320" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7"/>
+	<text class="title" x="200" y="390" fill="#3C3489">Your policies</text>
+	<text class="sub" x="200" y="409" fill="#534AB7">config/policy.ts, per route</text>
+	<path class="arrow" d="M200 338V364"/>
+	<rect x="40" y="450" width="320" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="200" y="474" fill="#085041">Guards and validation</text>
+	<text class="sub" x="200" y="493" fill="#0F6E56">Default handlers: the model&#x27;s schema</text>
+	<path class="arrow" d="M200 422V448"/>
+	<rect x="40" y="534" width="320" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="200" y="558" fill="#085041">Model</text>
+	<text class="sub" x="200" y="577" fill="#0F6E56">Reads or writes the database</text>
+	<path class="arrow" d="M200 506V532"/>
+	<rect x="40" y="618" width="320" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="200" y="642" fill="#2C2C33">Answer</text>
+	<text class="sub" x="200" y="661" fill="#6B6B76">JSON</text>
+	<path class="arrow" d="M200 590V616"/>
+	<rect x="420" y="198" width="220" height="56" rx="8" fill="#FCEBEB" stroke="#A32D2D"/>
+	<text class="title" x="530" y="222" fill="#791F1F">401, 403 or 503</text>
+	<text class="sub" x="530" y="241" fill="#A32D2D">Multi-tenant: no such tenant</text>
+	<path class="arrow" d="M362 226H418"/>
+	<rect x="420" y="366" width="220" height="56" rx="8" fill="#FCEBEB" stroke="#A32D2D"/>
+	<text class="title" x="530" y="390" fill="#791F1F">Refused</text>
+	<text class="sub" x="530" y="409" fill="#A32D2D">With the status your policy gives</text>
+	<path class="arrow" d="M362 394H418"/>
+	<rect x="420" y="450" width="220" height="56" rx="8" fill="#FCEBEB" stroke="#A32D2D"/>
+	<text class="title" x="530" y="474" fill="#791F1F">400</text>
+	<text class="sub" x="530" y="493" fill="#A32D2D">Not valid</text>
+	<path class="arrow" d="M362 478H418"/>
+</svg>

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="334" viewBox="0 0 680 334" role="img" aria-labelledby="title desc">
+	<title id="title">The server and the worker</title>
+	<desc id="desc">Clients talk to the server. The server and the worker exchange jobs and events through Redis, and both use the databases. Crons run in the worker.</desc>
+	<style>
+		text { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-anchor: middle; }
+		.title { font-size: 15px; font-weight: 600; }
+		.sub { font-size: 13px; }
+		.arrow { fill: none; stroke: #6B6B76; stroke-width: 1.5; marker-end: url(#head); }
+	</style>
+	<defs>
+		<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+			<path d="M0 0L10 5L0 10z" fill="#6B6B76"/>
+		</marker>
+	</defs>
+	<rect x="0.5" y="0.5" width="679" height="333" rx="12" fill="#FFFFFF" stroke="#D9D9E0"/>
+	<rect x="40" y="30" width="200" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="140" y="54" fill="#2C2C33">Clients</text>
+	<text class="sub" x="140" y="73" fill="#6B6B76">HTTP and Socket.IO</text>
+	<rect x="440" y="30" width="200" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="540" y="54" fill="#2C2C33">Your schedules</text>
+	<text class="sub" x="540" y="73" fill="#6B6B76">crons/</text>
+	<rect x="40" y="136" width="200" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7"/>
+	<text class="title" x="140" y="160" fill="#3C3489">Server: serve()</text>
+	<text class="sub" x="140" y="179" fill="#534AB7">Routes, sockets, models</text>
+	<rect x="290" y="136" width="100" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="340" y="160" fill="#2C2C33">Redis</text>
+	<text class="sub" x="340" y="179" fill="#6B6B76">config/bus.ts</text>
+	<rect x="440" y="136" width="200" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="540" y="160" fill="#085041">Worker: work()</text>
+	<text class="sub" x="540" y="179" fill="#0F6E56">Jobs, crons, models</text>
+	<rect x="230" y="248" width="220" height="56" rx="8" fill="#F3F3F5" stroke="#6B6B76"/>
+	<text class="title" x="340" y="272" fill="#2C2C33">Databases</text>
+	<text class="sub" x="340" y="291" fill="#6B6B76">config/store.ts</text>
+	<path class="arrow" d="M140 88V134" marker-start="url(#head)"/>
+	<path class="arrow" d="M540 88V134"/>
+	<path class="arrow" d="M242 164H288" marker-start="url(#head)"/>
+	<path class="arrow" d="M392 164H438" marker-start="url(#head)"/>
+	<path class="arrow" d="M140 192V276H228"/>
+	<path class="arrow" d="M540 192V276H452"/>
+</svg>

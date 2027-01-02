@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="432" viewBox="0 0 680 432" role="img" aria-labelledby="title desc">
+	<title id="title">Adding a tenant while the app runs</title>
+	<desc id="desc">Four steps you take run down the left. The token from the last one starts the first request, and appbee&#x27;s four steps run down the right.</desc>
+	<style>
+		text { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-anchor: middle; }
+		.title { font-size: 15px; font-weight: 600; }
+		.sub { font-size: 13px; }
+		.arrow { fill: none; stroke: #6B6B76; stroke-width: 1.5; marker-end: url(#head); }
+	</style>
+	<defs>
+		<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+			<path d="M0 0L10 5L0 10z" fill="#6B6B76"/>
+		</marker>
+	</defs>
+	<rect x="0.5" y="0.5" width="679" height="431" rx="12" fill="#FFFFFF" stroke="#D9D9E0"/>
+	<text class="title" x="185" y="46" fill="#3C3489">You, once per tenant</text>
+	<text class="title" x="495" y="46" fill="#085041">appbee, on the first request</text>
+	<rect x="40" y="70" width="290" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7"/>
+	<text class="title" x="185" y="94" fill="#3C3489">1. Create the database</text>
+	<text class="sub" x="185" y="113" fill="#534AB7">shop_initech</text>
+	<rect x="380" y="70" width="260" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="510" y="94" fill="#085041">Check the token</text>
+	<text class="sub" x="510" y="113" fill="#0F6E56">Read its tenant</text>
+	<rect x="40" y="158" width="290" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7"/>
+	<text class="title" x="185" y="182" fill="#3C3489">2. Run your migrations</text>
+	<text class="sub" x="185" y="201" fill="#534AB7">Tables, indexes, first data</text>
+	<rect x="380" y="158" width="260" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="510" y="182" fill="#085041">Call resolve(&#x27;initech&#x27;)</text>
+	<text class="sub" x="510" y="201" fill="#0F6E56">Find the record</text>
+	<path class="arrow" d="M185 126V156"/>
+	<path class="arrow" d="M510 126V156"/>
+	<rect x="40" y="246" width="290" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7"/>
+	<text class="title" x="185" y="270" fill="#3C3489">3. Create the Tenants record</text>
+	<text class="sub" x="185" y="289" fill="#534AB7">The tenant is live from here</text>
+	<rect x="380" y="246" width="260" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="510" y="270" fill="#085041">Open the connection</text>
+	<text class="sub" x="510" y="289" fill="#0F6E56">Later requests reuse it</text>
+	<path class="arrow" d="M185 214V244"/>
+	<path class="arrow" d="M510 214V244"/>
+	<rect x="40" y="334" width="290" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7"/>
+	<text class="title" x="185" y="358" fill="#3C3489">4. Issue tokens</text>
+	<text class="sub" x="185" y="377" fill="#534AB7">tenant: &#x27;initech&#x27;</text>
+	<rect x="380" y="334" width="260" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+	<text class="title" x="510" y="358" fill="#085041">Answer from shop_initech</text>
+	<text class="sub" x="510" y="377" fill="#0F6E56">No restart</text>
+	<path class="arrow" d="M185 302V332"/>
+	<path class="arrow" d="M510 302V332"/>
+	<path class="arrow" d="M332 362H355V98H378"/>
+</svg>

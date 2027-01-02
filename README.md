@@ -37,6 +37,13 @@ Install the drivers for the stores you use:
 | Oracle     | `oracledb`             |
 | Redis bus  | `redis` (5.1 or later) |
 
+## Upgrading from 2.6
+
+- `previousEncryptionKeys` in `config/security.ts` and `reencrypt` from `utils.useEncrypt()` are new:
+  with them you can change `encryptionKey` while the app runs (see
+  [Changing the encryption key](#changing-the-encryption-key)). If you had a setting of your own named
+  `previousEncryptionKeys` on `core`, rename it.
+
 ## Upgrading from 2.5
 
 - `req.rawBody` is new: the body exactly as it was sent, for checking a webhook's signature (see
@@ -402,8 +409,8 @@ export default defineSecret({
 });
 ```
 
-`core` is required, and it alone holds `tokenSecret`, `tokenExpiresIn` and `encryptionKey`: one secret
-signs and checks the tokens of every tenant, and one key encrypts for all of them (see Encrypted
+`core` is required, and it alone holds `tokenSecret`, `tokenExpiresIn`, `encryptionKey` and
+`previousEncryptionKeys`: one secret signs and checks the tokens of every tenant, and one key encrypts for all of them (see Encrypted
 fields). Add your own settings next to them, and in a multi-tenant app give each tenant a key of its
 own, named as in `config/store.ts`. appbee doesn't read your settings; it hands them back with
 `utils.useSecurity`. Give their shape as the type argument, leaving out appbee's own:
@@ -447,7 +454,7 @@ post('/pay', async (req, res) => {
   no tenant is passed, or when `config/security.ts` has no key for it. A tenant only needs a key if
   your code reads its settings. One found through `config/tenants.ts` can bring its settings with
   it (see Adding tenants without a restart).
-- `tokenSecret`, `tokenExpiresIn` or `encryptionKey` on a tenant stops the app at start-up: appbee uses
+- `tokenSecret`, `tokenExpiresIn`, `encryptionKey` or `previousEncryptionKeys` on a tenant stops the app at start-up: appbee uses
   `core`'s.
 - Call it inside handlers, jobs and functions, after `serve` or `work` has loaded the
   configuration; before that it throws.
@@ -2578,7 +2585,7 @@ a 503 is logged, not sent.
 
 - `store` must be the same kind as `core`, SQL or MongoDB. Anything else answers 503.
 - `security` is what `utils.useSecurity(tenant)` returns for the tenant. It comes before the
-  tenant's key in `config/security.ts`, and can't hold `tokenSecret`, `tokenExpiresIn` or `encryptionKey`.
+  tenant's key in `config/security.ts`, and can't hold any setting that only `core` may.
 - A name in `config/store.ts` always means that connection; `resolve` isn't called for it.
 - `resolve` runs once for requests that arrive together, however many they are.
 - `config/tenants.ts` needs `useMultiTenant: true`, and is ignored with a warning without it.
@@ -3189,7 +3196,7 @@ post('/me/password', async (req, res) => {
 
 ## Encrypted fields
 
-`utils.useEncrypt()` resolves to `{ encrypt, decrypt }`, for secrets your app must read back, such as
+`utils.useEncrypt()` resolves to `{ encrypt, decrypt, reencrypt }`, for secrets your app must read back, such as
 a tenant's database password or a customer's API key. Which one to use depends on whether you ever
 need the value again:
 
@@ -3252,8 +3259,9 @@ const { decrypt } = await utils.useEncrypt();
 const apiKey = await decrypt(integration.apiKey);
 ```
 
-- **Keep the key safe.** Without it, nothing it encrypted can be read again. Changing it has the same
-  effect, so back it up, and give the same key to every server and worker.
+- **Keep the key safe.** Without it, nothing it encrypted can be read again. Back it up, and give the
+  same key to every server and worker. To replace it, see
+  [Changing the encryption key](#changing-the-encryption-key).
 - `encryptionKey` belongs on `core`, and one key serves every tenant; on a tenant it stops the app at
   start-up. In production, so does one shorter than 32 characters.
 - Encryption is AES-256-GCM. `decrypt` throws when the key is a different one, when the stored value
@@ -3264,6 +3272,45 @@ const apiKey = await decrypt(integration.apiKey);
   the field.
 - An encrypted value starts with `v1.` and is about a third longer than the text, plus 41 characters:
   a 20-character password takes 67. Give the column room for it.
+
+### Changing the encryption key
+
+1. Give every server and worker the new key, and the old one in `previousEncryptionKeys`. From then on
+   `encrypt` uses the new one, and `decrypt` reads what either encrypted:
+
+   ```ts
+   // config/security.ts
+   export default defineSecret({
+   	core: {
+   		tokenSecret: process.env.APP_SECRET!,
+   		encryptionKey: process.env.APP_ENCRYPTION_KEY!,
+   		previousEncryptionKeys: process.env.APP_ENCRYPTION_KEY_OLD
+   			? [process.env.APP_ENCRYPTION_KEY_OLD]
+   			: []
+   	}
+   });
+   ```
+
+2. Go over every encrypted field and store what `reencrypt` gives. It answers with the same text when
+   the new key made the value already, so this can be stopped and started again:
+
+   ```ts
+   const { reencrypt } = await utils.useEncrypt();
+   const { data } = await model.Integrations(req).find({ query: {}, limit: 0, relaxExclude: true });
+   for (const { id, apiKey } of data) {
+   	const moved = await reencrypt(apiKey);
+   	// The old value in the query keeps a change that someone made in between.
+   	if (moved !== apiKey) {
+   		await model.Integrations(req).update({ query: { id, apiKey }, data: { apiKey: moved } });
+   	}
+   }
+   ```
+
+3. When a run finds nothing left to change, take the old key out of `previousEncryptionKeys`. Keep it
+   for as long as you keep backups made before the change: they can't be read without it.
+
+A server that has only the old key can't read what one with the new key stored. With more than one,
+first give them all the new key as a previous one, then swap the two.
 
 ## Policies
 
